@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import type { TouchEvent } from "react";
 import {
   ChevronLeft,
@@ -163,15 +163,20 @@ export function AttachmentLightbox({
   return (
     <Modal
       title={current.attachment.filename}
-      subtitle={subtitleParts.join(" · ")}
+      subtitle={
+        <span className="attachment-lightbox-meta">
+          {subtitleParts.map((part, idx) => (
+            <Fragment key={`${idx}-${part}`}>
+              {idx > 0 && <span aria-hidden="true">·</span>}
+              <span className="attachment-lightbox-meta-item">{part}</span>
+            </Fragment>
+          ))}
+        </span>
+      }
       onClose={onClose}
       className="attachment-lightbox-modal"
     >
-      <div
-        className={`attachment-lightbox-body ${zoomed ? "is-zoomed" : ""}`}
-        onTouchStart={handleTouchStart}
-        onTouchEnd={handleTouchEnd}
-      >
+      <div className="attachment-lightbox-stage">
         {items.length > 1 && (
           <IconButton
             className="attachment-lightbox-nav prev"
@@ -183,27 +188,33 @@ export function AttachmentLightbox({
           </IconButton>
         )}
 
-        {displayUrl ? (
-          <img
-            className={`attachment-lightbox-image ${zoomed ? "is-zoomed" : ""}`}
-            src={displayUrl}
-            alt={current.attachment.filename}
-            onDoubleClick={toggleZoom}
-          />
-        ) : (
-          <div className="attachment-lightbox-placeholder" role="status">
-            {upgrading ? (
-              <>
-                <LoaderCircle size={ICON.lg} className="spin" aria-hidden="true" />
-                <span>正在加载原图…</span>
-              </>
-            ) : fullDenied ? (
-              <span>图片暂时无法访问</span>
-            ) : (
-              <span>原图加载失败</span>
-            )}
-          </div>
-        )}
+        <div
+          className={`attachment-lightbox-body ${zoomed ? "is-zoomed" : ""}`}
+          onTouchStart={handleTouchStart}
+          onTouchEnd={handleTouchEnd}
+        >
+          {displayUrl ? (
+            <img
+              className={`attachment-lightbox-image ${zoomed ? "is-zoomed" : ""}`}
+              src={displayUrl}
+              alt={current.attachment.filename}
+              onDoubleClick={toggleZoom}
+            />
+          ) : (
+            <div className="attachment-lightbox-placeholder" role="status">
+              {upgrading ? (
+                <>
+                  <LoaderCircle size={ICON.lg} className="spin" aria-hidden="true" />
+                  <span>正在加载原图…</span>
+                </>
+              ) : fullDenied ? (
+                <span>图片暂时无法访问</span>
+              ) : (
+                <span>原图加载失败</span>
+              )}
+            </div>
+          )}
+        </div>
 
         {items.length > 1 && (
           <IconButton
@@ -256,11 +267,12 @@ export function AttachmentLightbox({
         )}
       </div>
 
-      <div className="modal-actions">
+      <div className="modal-actions attachment-lightbox-actions">
         {current.messageId && onLocateMessage && (
           <Button
             type="button"
             variant="secondary"
+            className="attachment-lightbox-locate"
             onClick={() => {
               onClose();
               onLocateMessage(current.messageId!);

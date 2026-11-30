@@ -189,11 +189,6 @@
     gap: var(--space-5);
     margin-bottom: var(--space-6);
   }
-  .agents-summary {
-    margin: var(--space-2_5) 0;
-    color: var(--text-muted);
-    font-size: var(--font-base);
-  }
   .agents-heading p {
     line-height: var(--lh-relaxed);
     color: var(--text-muted);

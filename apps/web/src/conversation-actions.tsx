@@ -1,4 +1,4 @@
-import { MessageSquarePlus, Plus, Users } from "lucide-react";
+import { MessageSquarePlus, SquarePen, Users } from "lucide-react";
 import { usePopover } from "./popover";
 import { ICON } from "./icons";
 
@@ -33,7 +33,7 @@ export function ConversationActions({
         aria-controls={id}
         onClick={() => setOpen(!expanded)}
       >
-        <Plus size={ICON.lg} aria-hidden="true" />
+        <SquarePen size={ICON.md} aria-hidden="true" />
       </button>
       {expanded && (
         <div

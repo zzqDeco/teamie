@@ -515,23 +515,36 @@ describe("PR-2 global cross-conversation search UI", () => {
     });
     expect(host.querySelectorAll(".global-search-card")).toHaveLength(0);
 
-    // 4) Selected sender stays represented in <select> when pinyin filter narrows options, and clears on workspace change.
-    const senderSelect = host.querySelector<HTMLSelectElement>(
+    // 4) Selected sender stays represented in unified searchable sender picker when pinyin filter narrows options, and clears on workspace change.
+    const senderTrigger = host.querySelector<HTMLButtonElement>(
       "#global-search-sender-select",
     )!;
     await act(async () => {
-      setInputValue(senderSelect, "u-2");
+      senderTrigger.click();
     });
-    expect(senderSelect.value).toBe("u-2");
+    const peerOption = Array.from(
+      host.querySelectorAll<HTMLButtonElement>(".search-sender-option"),
+    ).find((opt) => opt.textContent?.includes("陈工"))!;
+    expect(peerOption).toBeDefined();
+    await act(async () => {
+      peerOption.click();
+    });
+    expect(senderTrigger.textContent).toContain("陈工");
+
+    await act(async () => {
+      senderTrigger.click();
+    });
     const senderFilterInput = host.querySelector<HTMLInputElement>(
       ".search-sender-filter-input",
     )!;
     await act(async () => {
       setInputValue(senderFilterInput, "不存在的姓名");
     });
-    expect(senderSelect.value).toBe("u-2");
+    expect(senderTrigger.textContent).toContain("陈工");
     expect(
-      Array.from(senderSelect.options).some((opt) => opt.value === "u-2"),
+      Array.from(
+        host.querySelectorAll<HTMLButtonElement>(".search-sender-option"),
+      ).some((opt) => opt.getAttribute("aria-selected") === "true" && opt.textContent?.includes("陈工")),
     ).toBe(true);
 
     // Switching workspace clears senderId cleanly.
@@ -541,7 +554,7 @@ describe("PR-2 global cross-conversation search UI", () => {
     await act(async () => {
       setInputValue(wsSelect, "ws-2");
     });
-    expect(senderSelect.value).toBe("");
+    expect(senderTrigger.textContent).toContain("全部成员");
     expect(host.querySelector('[data-testid="loc"]')?.textContent).not.toContain(
       "senderId=",
     );

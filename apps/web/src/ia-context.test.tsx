@@ -266,7 +266,7 @@ describe("workspace apps page", () => {
     await mount("/app/w/team/c/general");
     await click('.sidebar-page-link[href="/app/w/team/apps"]');
     expect(location()).toBe("/app/w/team/apps");
-    expect(find(".sidebar-page-link").getAttribute("aria-current")).toBe("page");
+    expect(find('.sidebar-page-link[href="/app/w/team/apps"]').getAttribute("aria-current")).toBe("page");
     expect(find('nav.page-tabs a[aria-current="page"]').textContent).toContain("应用");
     expect(document.title).toBe(`${team.name} · 应用 · Teamie`);
     expect(find('[aria-label="已安装的应用"]').textContent).toContain(installedApp.name);

@@ -301,6 +301,71 @@
     border-color: var(--brand);
     background: var(--brand);
   }
+  .selection-radio {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    border: 1.5px solid var(--field-border);
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--surface);
+    transition: border-color var(--dur-fast) var(--ease-standard);
+  }
+  .selected .selection-radio {
+    border-color: var(--brand);
+  }
+  .selected .selection-radio::after {
+    content: "";
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--brand);
+  }
+  .page-intro {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-4);
+    flex-wrap: wrap;
+    margin-bottom: var(--space-6);
+  }
+  .page-intro-copy {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-2);
+    flex: 1 1 260px;
+    min-width: 0;
+  }
+  .page-intro-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1_5);
+    flex-wrap: wrap;
+  }
+  .page-intro-title {
+    margin: 0;
+    font-size: var(--font-2xl);
+    font-weight: 600;
+    letter-spacing: -0.4px;
+    color: var(--text-strong);
+    line-height: var(--lh-heading);
+  }
+  .page-intro-description {
+    margin: 0;
+    font-size: var(--font-base);
+    line-height: var(--lh-relaxed);
+    color: var(--text-muted);
+  }
+  .page-intro-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    flex-shrink: 0;
+    margin-left: auto;
+  }
   .copy-input {
     display: flex;
     align-items: center;

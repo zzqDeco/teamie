@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { BookOpen, CheckCheck, Code2, Copy } from "lucide-react";
+import { BookOpen, CheckCheck, Copy } from "lucide-react";
 import { copyToClipboard } from "../clipboard";
 import { ICON } from "../icons";
 import { toast } from "../toast";
-import { BadgePill, Button, Tabs } from "../ui";
+import { BadgePill, Button, PageIntro, Tabs } from "../ui";
 
 type HandbookTopicId =
   | "architecture"
@@ -192,20 +192,15 @@ export function DeveloperHandbook() {
 
   return (
     <div className="admin-view">
-      <div className="admin-heading">
-        <div>
+      <PageIntro
+        eyebrow={
           <BadgePill tone="brand" className="platform-role-badge">
             <BookOpen size={ICON.xs} aria-hidden="true" />
             开发者接入与提审手册 · 协议 v1
           </BadgePill>
-          <p>
-            本手册面向第三方应用开发者，完整说明如何自部署符合 Teamie 平台协议的外部 Web UI 与 Streamable HTTP MCP Server，并通过四阶段拨测上架应用市场。
-          </p>
-        </div>
-        <span className="admin-heading-icon">
-          <Code2 size={ICON.xl} />
-        </span>
-      </div>
+        }
+        description="本手册面向第三方应用开发者，完整说明如何自部署符合 Teamie 平台协议的外部 Web UI 与 Streamable HTTP MCP Server，并通过四阶段拨测上架应用市场。"
+      />
 
       <Tabs
         className="dev-handbook-nav"

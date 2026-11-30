@@ -17,13 +17,18 @@ export function ConversationAppFrame({
   conversationId,
   workspaceId,
   user,
+  reloadSignal = 0,
+  showInlineReload = true,
 }: {
   app: MarketplaceApp;
   conversationId: string;
   workspaceId: string;
   user: User;
+  reloadSignal?: number;
+  showInlineReload?: boolean;
 }) {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const lastReloadSignal = useRef(reloadSignal);
   const requests = useRef<{
     generation: number;
     initialInFlight: Promise<ConversationAppSessionResp> | null;
@@ -175,6 +180,17 @@ export function ConversationAppFrame({
     void fetchSession();
   }, [fetchSession]);
 
+  useEffect(() => {
+    if (reloadSignal === lastReloadSignal.current) return;
+    lastReloadSignal.current = reloadSignal;
+    if (sameOriginBlocked) return;
+    reloadApp();
+  }, [reloadApp, reloadSignal, sameOriginBlocked]);
+
+  const hasDraftBadge = Boolean(app.servingDraft || session?.app.servingDraft);
+  const isRefreshingSession = Boolean(loading && session);
+  const showFrameBar = hasDraftBadge || isRefreshingSession || showInlineReload;
+
   return (
     <>
       {sameOriginBlocked ? (
@@ -196,25 +212,27 @@ export function ConversationAppFrame({
           </Button>
         </div>
       ) : null}
-      <div className="mp-frame-bar">
-        <span className="mp-frame-meta">
-          {(app.servingDraft || session?.app.servingDraft) && (
-            <BadgePill tone="neutral">测试草稿</BadgePill>
+      {showFrameBar && (
+        <div className="mp-frame-bar">
+          <span className="mp-frame-meta">
+            {hasDraftBadge && <BadgePill tone="neutral">测试草稿</BadgePill>}
+            {isRefreshingSession && (
+              <span className="mp-frame-status" role="status">
+                正在刷新会话…
+              </span>
+            )}
+          </span>
+          {showInlineReload && (
+            <IconButton
+              label="重新加载应用"
+              disabled={loading || sameOriginBlocked}
+              onClick={reloadApp}
+            >
+              <RefreshCw size={ICON.xs} />
+            </IconButton>
           )}
-          {loading && session && (
-            <span className="mp-frame-status" role="status">
-              正在刷新会话…
-            </span>
-          )}
-        </span>
-        <IconButton
-          label="重新加载应用"
-          disabled={loading || sameOriginBlocked}
-          onClick={reloadApp}
-        >
-          <RefreshCw size={ICON.xs} />
-        </IconButton>
-      </div>
+        </div>
+      )}
       {loading && !session && !sameOriginBlocked && !error && (
         <div className="mp-frame-loading" role="status">
           <LoaderCircle size={ICON.md} className="spin" aria-hidden="true" />

@@ -29,6 +29,37 @@
     outline: none;
     color: var(--text-strong);
   }
+
+  .search-sender-search-box {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1_5);
+    padding: 0 var(--space-2);
+    border: 1px solid var(--field-border);
+    border-radius: var(--r-sm);
+    background: var(--bg);
+    color: var(--text-muted);
+  }
+
+  .search-sender-search-box:focus-within {
+    border-color: var(--brand-text);
+    box-shadow: var(--focus-halo);
+  }
+
+  .search-sender-filter-input,
+  .search-sender-filter-input:focus,
+  .search-sender-filter-input:focus-visible {
+    flex: 1;
+    min-width: 0;
+    width: auto;
+    border: 0;
+    outline: none;
+    box-shadow: none;
+    background: transparent;
+    padding: var(--space-1_5) 0;
+    font-size: var(--font-sm);
+    color: var(--text-strong);
+  }
 }
 
 @layer features {
@@ -87,36 +118,154 @@
     display: flex;
     flex-wrap: wrap;
     align-items: flex-end;
-    gap: var(--space-2_5);
+    gap: var(--space-3);
   }
 
   .search-filter-field {
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
+    min-width: 0;
     font-size: var(--font-sm);
     color: var(--text-muted);
   }
 
-  .search-filter-field select,
-  .search-filter-field input {
-    min-height: 34px;
-    padding: var(--space-1) var(--space-2_5);
-    border: 1px solid var(--border-strong);
-    border-radius: var(--r-sm);
-    background: var(--bg);
-    color: var(--text-strong);
-    font-size: var(--font-sm);
+  .search-filter-field > label {
+    margin: 0;
+    font-size: var(--font-xs);
+    font-weight: 500;
+    color: var(--text-muted);
+    line-height: var(--lh-tight);
   }
 
-  .search-sender-inputs {
-    display: flex;
+  .search-filter-field select,
+  .search-filter-field input[type="date"],
+  .search-sender-trigger {
+    min-height: 36px;
+    height: 36px;
+    margin: 0;
+    padding: var(--space-1) var(--space-8) var(--space-1) var(--space-2_5);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--r-sm);
+    background-color: var(--bg);
+    color: var(--text-strong);
+    font-size: var(--font-sm);
+    line-height: var(--lh-ui);
+    width: auto;
+    min-width: 140px;
+  }
+
+  .search-filter-field input[type="date"] {
+    padding-right: var(--space-2_5);
+  }
+
+  .search-sender-field {
+    position: relative;
+  }
+
+  .search-sender-trigger {
+    display: inline-flex;
     align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: var(--space-1) var(--space-2_5);
+    cursor: pointer;
+    text-align: left;
+    transition: border-color var(--dur-fast), box-shadow var(--dur-fast), background var(--dur-fast);
+  }
+
+  .search-sender-trigger:hover {
+    background: var(--hover-bg);
+  }
+
+  .search-sender-trigger:focus-visible {
+    border-color: var(--brand-text);
+    box-shadow: var(--focus-halo);
+  }
+
+  .search-sender-trigger.is-selected {
+    border-color: var(--brand);
+    color: var(--brand-text);
+    font-weight: 500;
+  }
+
+  .search-sender-trigger-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 160px;
+  }
+
+  .search-sender-popover {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    z-index: var(--z-popover);
+    width: 260px;
+    max-width: calc(100vw - 24px);
+    padding: var(--space-2);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--r-md);
+    background: var(--surface);
+    box-shadow: var(--shadow-pop);
+    display: flex;
+    flex-direction: column;
     gap: var(--space-1_5);
   }
 
-  .search-sender-filter-input {
-    width: 128px;
+  .search-sender-clear {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: var(--r-xs);
+    color: var(--text-muted);
+  }
+
+  .search-sender-clear:hover {
+    background: var(--hover-bg);
+    color: var(--text-strong);
+  }
+
+  .search-sender-options {
+    display: flex;
+    flex-direction: column;
+    max-height: 220px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+
+  .search-sender-option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    width: 100%;
+    min-height: 36px;
+    padding: var(--space-1_5) var(--space-2);
+    border-radius: var(--r-sm);
+    text-align: left;
+    font-size: var(--font-sm);
+    color: var(--text-strong);
+  }
+
+  .search-sender-option:hover,
+  .search-sender-option:focus-visible {
+    background: var(--hover-bg);
+  }
+
+  .search-sender-option.selected {
+    background: var(--selected-bg);
+    color: var(--brand-text);
+    font-weight: 600;
+  }
+
+  .search-sender-empty {
+    padding: var(--space-3) var(--space-2);
+    text-align: center;
+    font-size: var(--font-sm);
+    color: var(--text-muted);
   }
 
   .search-filter-dates {
@@ -125,13 +274,20 @@
     gap: var(--space-2);
   }
 
+  .search-filter-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
   .search-filter-chip,
   .search-filter-reset {
     display: inline-flex;
     align-items: center;
     gap: var(--space-1_5);
-    min-height: 34px;
-    padding: var(--space-1_5) var(--space-3);
+    min-height: 36px;
+    height: 36px;
+    padding: 0 var(--space-3);
     border: 1px solid var(--border-strong);
     border-radius: var(--r-pill);
     background: var(--surface);
@@ -139,6 +295,7 @@
     font-size: var(--font-sm);
     font-weight: 500;
     cursor: pointer;
+    white-space: nowrap;
     transition: background var(--dur-fast), border-color var(--dur-fast);
   }
 
@@ -333,12 +490,48 @@
       padding: var(--space-3) var(--space-3_5);
     }
 
-    .global-search-scroll {
-      padding: var(--space-3) var(--space-3) var(--space-6);
+    .global-search-filters {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--space-2_5);
+      align-items: end;
     }
 
-    .search-sender-inputs {
+    .search-filter-field select,
+    .search-filter-field input[type="date"],
+    .search-sender-trigger {
+      width: 100%;
+      min-width: 0;
+      min-height: 40px;
+      height: 40px;
+    }
+
+    .search-sender-trigger-label {
+      max-width: none;
+    }
+
+    .search-sender-popover {
+      width: min(300px, calc(100vw - 28px));
+    }
+
+    .search-filter-dates,
+    .search-filter-actions {
+      grid-column: 1 / -1;
       flex-wrap: wrap;
+    }
+
+    .search-filter-dates > .search-filter-field {
+      flex: 1 1 0;
+    }
+
+    .search-filter-chip,
+    .search-filter-reset {
+      min-height: 40px;
+      height: 40px;
+    }
+
+    .global-search-scroll {
+      padding: var(--space-3) var(--space-3) var(--space-6);
     }
 
     .global-search-card-source time {

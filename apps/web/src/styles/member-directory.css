@@ -69,20 +69,15 @@
   .members-empty p {
     font-size: var(--font-base);
   }
-  .members-summary {
-    color: var(--text-muted);
-    font-size: var(--font-base);
-    overflow-wrap: anywhere;
-  }
-  .members-summary b {
-    color: var(--text-strong);
-    font-weight: 600;
-  }
   .members-heading p {
     margin-top: var(--space-2);
     color: var(--text-muted);
     font-size: var(--font-base);
     overflow-wrap: anywhere;
+  }
+  .members-heading b {
+    color: var(--text-strong);
+    font-weight: 600;
   }
   .member-search > svg {
     flex-shrink: 0;

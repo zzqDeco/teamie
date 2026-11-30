@@ -231,6 +231,7 @@ export function FormRow({
 }) {
   return <div className={`form-row ${className}`.trim()}>{children}</div>;
 }
+export { PageIntro } from "./page-intro";
 export function SwitchField({
   checked,
   onChange,
@@ -460,7 +461,7 @@ export function Modal({
   discardMessage = "放弃未保存的更改？",
 }: {
   title: string;
-  subtitle?: string;
+  subtitle?: ReactNode;
   children: ReactNode;
   onClose: () => void;
   className?: string;
