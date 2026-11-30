@@ -8,7 +8,7 @@ import type { Announcement, User } from "@teamie/api-client";
 import { useAuth } from "./auth";
 import { errorText } from "./errors";
 import { MessageBody } from "./markdown";
-import { BadgePill, Button, ConfirmDialog, EmptyState, Notice, Tabs } from "./ui";
+import { BadgePill, Button, ConfirmDialog, EmptyState, Notice, PageIntro, Tabs } from "./ui";
 import { ICON } from "./icons";
 import {
   announcementsHistoryQueryKey,
@@ -159,20 +159,15 @@ function AdminAnnouncementsManager({
 
   return (
     <div className="admin-view platform-announcements-view">
-      <div className="admin-heading">
-        <div>
+      <PageIntro
+        eyebrow={
           <BadgePill tone="brand" className="platform-role-badge">
             <ShieldCheck size={ICON.xs} aria-hidden="true" />
             平台管理员
           </BadgePill>
-          <p>
-            面向全体人类用户（弹窗 + 历史回看）与已启用 Agent 发布版本更新或平台行为通知。
-          </p>
-        </div>
-        <span className="admin-heading-icon">
-          <Megaphone size={ICON.xl} />
-        </span>
-      </div>
+        }
+        description="面向全体人类用户（弹窗 + 历史回看）与已启用 Agent 发布版本更新或平台行为通知。"
+      />
 
       {!publishEnabled && (
         <Notice kind="info">

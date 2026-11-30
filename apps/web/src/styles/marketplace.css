@@ -102,6 +102,13 @@
     background: var(--surface-sunken);
     border-bottom: 1px solid var(--border);
   }
+  .mp-tabbar-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-0_5);
+    flex-shrink: 0;
+    padding-bottom: var(--space-1);
+  }
   .mp-pane-tabs {
     display: flex;
     align-items: stretch;

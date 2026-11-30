@@ -28,7 +28,7 @@ import {
   agentFailureText,
   canManageAgent,
 } from "./agent-management";
-import { BadgePill, Button, ConfirmDialog, EmptyState, Notice } from "./ui";
+import { BadgePill, Button, ConfirmDialog, EmptyState, Notice, PageIntro } from "./ui";
 import { toast } from "./toast";
 import { ICON } from "./icons";
 import {
@@ -77,17 +77,18 @@ export function MyAgents({
     !!data.capabilities["agents.create"];
   return (
     <div className="agents-view">
-      <div className="agents-heading">
-        <div>
-          <p className="agents-summary">共 {agents.length} 个 Agent</p>
-        </div>
-        {canCreate && (
-          <Button onClick={() => setCreating(true)}>
-            <Plus size={ICON.sm} />
-            创建 Agent
-          </Button>
-        )}
-      </div>
+      <PageIntro
+        className="agents-heading"
+        description={`共 ${agents.length} 个 Agent`}
+        actions={
+          canCreate ? (
+            <Button onClick={() => setCreating(true)}>
+              <Plus size={ICON.sm} />
+              创建 Agent
+            </Button>
+          ) : undefined
+        }
+      />
       {query.isLoading ? (
         <div className="agents-empty">
           <LoaderCircle size={ICON.xl} className="spin" />

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Blocks, LoaderCircle, PauseCircle, Plus, RefreshCw, Settings2, X } from "lucide-react";
@@ -184,6 +184,9 @@ export function ConversationAppsPane(props: {
     visible,
   ]);
 
+  const [reloadSignals, setReloadSignals] = useState<Record<string, number>>(
+    {},
+  );
   const liveTabs = marketplaceEnabled ? controller.liveTabs : [];
   if (!visible && liveTabs.length === 0) {
     return null;
@@ -201,6 +204,23 @@ export function ConversationAppsPane(props: {
   const showActiveLiveStage = Boolean(
     hasForegroundSurface && marketplaceEnabled && foregroundActiveTab?.live,
   );
+  const activeTabSameOriginBlocked = (() => {
+    if (!foregroundActiveTab) return true;
+    try {
+      return (
+        new URL(foregroundActiveTab.app.webUrl).origin ===
+        window.location.origin
+      );
+    } catch {
+      return true;
+    }
+  })();
+
+  function reloadActiveTab() {
+    if (!foregroundActiveTab || activeTabSameOriginBlocked) return;
+    const key = foregroundActiveTab.instanceKey;
+    setReloadSignals((prev) => ({ ...prev, [key]: (prev[key] ?? 0) + 1 }));
+  }
 
   return (
     <>
@@ -250,6 +270,8 @@ export function ConversationAppsPane(props: {
             openTabs={activeOpenTabs}
             activeTabAppId={activeSlice.activeTabAppId}
             launcherOpen={isLauncherView}
+            canReloadActiveTab={showActiveLiveStage && !activeTabSameOriginBlocked}
+            onReloadActiveTab={reloadActiveTab}
             controller={controller}
             onClose={onClose}
             onOpenWorkspaceApps={onOpenWorkspaceApps}
@@ -284,6 +306,8 @@ export function ConversationAppsPane(props: {
                   conversationId={tab.conversationId}
                   workspaceId={tab.workspaceId}
                   user={user}
+                  reloadSignal={reloadSignals[tab.instanceKey] ?? 0}
+                  showInlineReload={false}
                 />
               </div>
             );
@@ -338,6 +362,8 @@ function ConversationAppsForeground({
   openTabs,
   activeTabAppId,
   launcherOpen,
+  canReloadActiveTab,
+  onReloadActiveTab,
   controller,
   onClose,
   onOpenWorkspaceApps,
@@ -356,6 +382,8 @@ function ConversationAppsForeground({
   openTabs: OpenedAppTab[];
   activeTabAppId: string | null;
   launcherOpen: boolean;
+  canReloadActiveTab: boolean;
+  onReloadActiveTab: () => void;
   controller: ConversationAppTabsController;
   onClose: () => void;
   onOpenWorkspaceApps: () => void;
@@ -405,7 +433,6 @@ function ConversationAppsForeground({
                 <li key={app.id} className="mp-readonly-card">
                   <div className="mp-frame-meta">
                     <b>{app.name}</b>
-                    <BadgePill>{app.slug}</BadgePill>
                     {app.servingDraft && (
                       <BadgePill tone="neutral">测试草稿</BadgePill>
                     )}
@@ -501,14 +528,27 @@ function ConversationAppsForeground({
                   );
                 })}
               </div>
-              <IconButton
-                label="打开新应用"
-                className={`mp-tab-add${launcherOpen ? " active" : ""}`}
-                aria-pressed={launcherOpen}
-                onClick={() => controller.openLauncher(conversation.id)}
-              >
-                <Plus size={ICON.sm} />
-              </IconButton>
+              <div className="mp-tabbar-actions">
+                <IconButton
+                  label="打开新应用"
+                  size="sm"
+                  className={`mp-tab-add${launcherOpen ? " active" : ""}`}
+                  aria-pressed={launcherOpen}
+                  onClick={() => controller.openLauncher(conversation.id)}
+                >
+                  <Plus size={ICON.sm} />
+                </IconButton>
+                {!launcherOpen && (
+                  <IconButton
+                    label="重新加载应用"
+                    size="sm"
+                    disabled={!canReloadActiveTab}
+                    onClick={onReloadActiveTab}
+                  >
+                    <RefreshCw size={ICON.xs} />
+                  </IconButton>
+                )}
+              </div>
             </div>
           )}
 
@@ -616,7 +656,6 @@ function ConversationAppsLauncher({
               >
                 <span className="mp-frame-meta">
                   <b>{app.name}</b>
-                  <BadgePill>{app.slug}</BadgePill>
                   {app.servingDraft && (
                     <BadgePill tone="neutral">测试草稿</BadgePill>
                   )}

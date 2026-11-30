@@ -173,10 +173,18 @@
     .conversation-header {
       height: auto;
       min-height: calc(var(--header-h-mobile) + env(safe-area-inset-top));
-      padding: env(safe-area-inset-top) max(var(--space-2_5), env(safe-area-inset-right)) 0 max(var(--space-1_5), env(safe-area-inset-left));
-      gap: var(--space-2);
+      padding: env(safe-area-inset-top) max(var(--space-2), env(safe-area-inset-right)) 0 max(var(--space-1_5), env(safe-area-inset-left));
+      gap: var(--space-1_5);
     }
-    .conversation-header-actions > .icon-button {
+    .conversation-header > div:nth-of-type(1) {
+      flex: 1;
+      min-width: 0;
+    }
+    .conversation-header-actions {
+      gap: var(--space-0_5);
+    }
+    .conversation-header-actions > .icon-button,
+    .conversation-header-actions .conversation-header-more > .icon-button {
       width: 44px;
       height: 44px;
     }
@@ -314,12 +322,6 @@
     .agent-delete-section p {
       font-size: var(--font-sm);
     }
-    .admin-heading {
-      gap: var(--space-2_5);
-    }
-    .admin-heading-icon {
-      display: none;
-    }
     .admin-generate p {
       font-size: var(--font-sm);
     }
@@ -385,6 +387,13 @@
       min-width: 0;
       padding: var(--space-3);
       font-size: var(--font-base);
+    }
+    .modal-actions.attachment-lightbox-actions {
+      flex-wrap: wrap;
+    }
+    .modal-actions.attachment-lightbox-actions > .attachment-lightbox-locate {
+      flex: 1 0 100%;
+      margin-right: 0;
     }
     .group-member-row > .button {
       font-size: var(--font-base);

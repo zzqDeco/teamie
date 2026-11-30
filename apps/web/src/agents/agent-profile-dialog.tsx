@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { EyeOff, Hash, LoaderCircle, RefreshCw } from "lucide-react";
+import { Building2, EyeOff, LoaderCircle, RefreshCw } from "lucide-react";
 import { api } from "@teamie/api-client";
 import type { Agent, ModelCatalog, Workspace } from "@teamie/api-client";
 import { useAuth } from "../auth";
@@ -40,14 +40,14 @@ export function WorkspaceChips({
                 to={`/app/w/${id}/members`}
                 aria-label={`查看 ${ws.name} 成员目录`}
               >
-                <Hash size={ICON.xs} />
+                <Building2 size={ICON.xs} aria-hidden="true" />
                 {ws.name}
               </Link>
             );
           }
           return (
             <span key={id}>
-              <Hash size={ICON.xs} />
+              <Building2 size={ICON.xs} aria-hidden="true" />
               {ws?.name || "工作空间"}
             </span>
           );

@@ -16,6 +16,7 @@ import {
   Modal,
   ModalCloseButton,
   Notice,
+  PageIntro,
 } from "./ui";
 import { ICON } from "./icons";
 
@@ -141,14 +142,16 @@ function AdminUsers({ user }: { user: User }) {
   const expired = !!currentDialog?.created && Date.parse(currentDialog.created.reset.expiresAt) <= now;
   const link = currentDialog?.created && !expired ? new URL(currentDialog.created.url, location.origin).href : "";
   return (
-    <div className="admin-view platform-users-view">
-      <div className="admin-heading">
-        <div>
-          <BadgePill tone="brand" className="platform-role-badge"><ShieldCheck size={ICON.xs} aria-hidden="true" />平台管理员</BadgePill>
-          <p>为已核实身份的用户提供一次性密码重置链接。</p>
-        </div>
-        <span className="admin-heading-icon"><Users size={ICON.xl} /></span>
-      </div>
+    <div className="admin-view">
+      <PageIntro
+        eyebrow={
+          <BadgePill tone="brand" className="platform-role-badge">
+            <ShieldCheck size={ICON.xs} aria-hidden="true" />
+            平台管理员
+          </BadgePill>
+        }
+        description="为已核实身份的用户提供一次性密码重置链接。"
+      />
       <form className="platform-user-search" onSubmit={search} role="search">
         <label><Search size={ICON.md} aria-hidden="true" /><span className="sr-only">搜索用户名称或邮箱</span><input type="search" value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="搜索名称或邮箱" maxLength={200} /></label>
         <Button type="submit" variant="secondary">搜索</Button>

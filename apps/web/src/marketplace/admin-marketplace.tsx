@@ -21,6 +21,7 @@ import {
   DataList,
   EmptyState,
   Notice,
+  PageIntro,
   Tabs,
 } from "../ui";
 import { toast } from "../toast";
@@ -227,20 +228,20 @@ function AdminMarketplaceCatalog({
 
   return (
     <div className="admin-view">
-      <div className="admin-heading">
-        <div>
+      <PageIntro
+        eyebrow={
           <BadgePill tone="brand" className="platform-role-badge">
             <ShieldCheck size={ICON.xs} aria-hidden="true" />
             平台管理员
           </BadgePill>
-          <p>
-            审核社区开发者提审的外部 Web + MCP 服务并维护官方直发应用。通过审核后，工作空间所有者即可安装至小组。
-          </p>
-        </div>
-        <Button type="button" onClick={() => setCreatingOfficial(true)}>
-          <Plus size={ICON.sm} /> 上架官方应用
-        </Button>
-      </div>
+        }
+        description="审核社区开发者提审的外部 Web + MCP 服务并维护官方直发应用。通过审核后，工作空间所有者即可安装至小组。"
+        actions={
+          <Button type="button" onClick={() => setCreatingOfficial(true)}>
+            <Plus size={ICON.sm} /> 上架官方应用
+          </Button>
+        }
+      />
 
       {!marketplaceEnabled && (
         <Notice kind="info">

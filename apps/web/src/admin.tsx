@@ -21,7 +21,7 @@ import type {
 import { useAuth } from "./auth";
 import { errorText } from "./errors";
 import { formatDateTime } from "./format-datetime";
-import { BadgePill, Button, ConfirmDialog, EmptyState, IconButton, Notice } from "./ui";
+import { BadgePill, Button, ConfirmDialog, EmptyState, IconButton, Notice, PageIntro } from "./ui";
 import { toast } from "./toast";
 import { ICON } from "./icons";
 export type InviteStatus = "available" | "used" | "revoked" | "expired";
@@ -145,18 +145,15 @@ export function PlatformInvitations() {
   const link = created ? new URL(created.url, location.origin).href : "";
   return (
     <div className="admin-view">
-      <div className="admin-heading">
-        <div>
+      <PageIntro
+        eyebrow={
           <BadgePill tone="brand" className="platform-role-badge">
             <ShieldCheck size={ICON.xs} aria-hidden="true" />
             平台管理员
           </BadgePill>
-          <p>一次性邀请码，7 天内有效。</p>
-        </div>
-        <span className="admin-heading-icon">
-          <KeyRound size={ICON.xl} />
-        </span>
-      </div>
+        }
+        description="一次性邀请码，7 天内有效。"
+      />
       <Notice kind="error">{!revoking ? error : ""}</Notice>
       <div className="admin-generate">
         <div>

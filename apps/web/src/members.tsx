@@ -32,7 +32,7 @@ import {
   presenceClassName,
   usePresenceMap,
 } from "./engagement-store";
-import { BadgePill, Button, ConfirmDialog, DataList, EmptyState, Notice } from "./ui";
+import { BadgePill, Button, ConfirmDialog, DataList, EmptyState, Notice, PageIntro } from "./ui";
 import { ICON } from "./icons";
 
 export function WorkspaceMembers({
@@ -134,20 +134,23 @@ export function WorkspaceMembers({
 
   return (
     <div className="members-view">
-      <div className="members-heading">
-        <div>
-          <p className="members-summary">
+      <PageIntro
+        className="members-heading"
+        description={
+          <>
             <b>{workspace.name}</b> · 共 {members.length} 位成员
-          </p>
-        </div>
-        {owner ? (
-          <Button onClick={() => setInviting(true)}>
-            <UserPlus size={ICON.sm} /> 邀请成员
-          </Button>
-        ) : (
-          <span className="members-invite-hint">请联系空间创建者邀请</span>
-        )}
-      </div>
+          </>
+        }
+        actions={
+          owner ? (
+            <Button onClick={() => setInviting(true)}>
+              <UserPlus size={ICON.sm} /> 邀请成员
+            </Button>
+          ) : (
+            <span className="members-invite-hint">请联系空间创建者邀请</span>
+          )
+        }
+      />
       <label className="member-search">
         <Search size={ICON.md} aria-hidden="true" />
         <span className="sr-only">搜索成员</span>

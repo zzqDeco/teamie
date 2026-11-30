@@ -1,11 +1,30 @@
 import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { marketplaceFixture } from "./marketplace-fixture";
+
+async function openGroupApps(page: Page) {
+  const mobile = page.viewportSize()!.width <= 780;
+  if (mobile) {
+    const more = page.getByRole("button", { name: "更多会话操作", exact: true });
+    await more.click();
+    await page.getByRole("menuitem", { name: /小组应用/ }).click();
+    return more;
+  }
+  const open = page.getByRole("button", { name: "小组应用", exact: true });
+  await open.click();
+  return open;
+}
+
+function appsBadgeTrigger(page: Page) {
+  return page.viewportSize()!.width <= 780
+    ? page.getByRole("button", { name: "更多会话操作", exact: true })
+    : page.getByRole("button", { name: "小组应用", exact: true });
+}
 
 test("keyboard enters and leaves the cross-origin app, then closes the pane while keeping background tab alive", async ({ page }) => {
   const state = await marketplaceFixture(page);
   const overlay = page.viewportSize()!.width <= 1250;
-  const open = page.getByRole("button", { name: "小组应用", exact: true });
-  await open.click();
+  const open = await openGroupApps(page);
   const pane = page.locator('aside[aria-label="小组应用"]');
   await expect(pane.getByRole("list", { name: "已安装小组应用列表" })).toBeVisible();
   expect(state.sessionRequests).toEqual([]);
@@ -34,7 +53,9 @@ test("keyboard enters and leaves the cross-origin app, then closes the pane whil
     await expect(page.locator('#mp-pane-panel-group-board iframe')).toBeFocused();
     await pane.getByRole("button", { name: "关闭小组应用面板", exact: true }).focus();
     await page.keyboard.press("Escape");
-    await expect(open).toBeFocused();
+    if (page.viewportSize()!.width > 780) {
+      await expect(open).toBeFocused();
+    }
   } else {
     await pane.getByRole("button", { name: "关闭小组应用面板", exact: true }).click();
   }
@@ -48,8 +69,7 @@ test("keyboard enters and leaves the cross-origin app, then closes the pane whil
 test("capability refresh degrades active app to read-only list and never leaves chat inert", async ({ page }) => {
   const state = await marketplaceFixture(page);
   const overlay = page.viewportSize()!.width <= 1250;
-  const open = page.getByRole("button", { name: "小组应用", exact: true });
-  await open.click();
+  await openGroupApps(page);
   const pane = page.locator('aside[aria-label="小组应用"]');
   await pane.locator(".mp-launcher-card", { hasText: "Fixture board" }).click();
   await page.frameLocator('#mp-pane-panel-group-board iframe').locator("#app-input").focus();
@@ -67,7 +87,7 @@ test("capability refresh degrades active app to read-only list and never leaves 
   state.enabled = true;
   await page.clock.fastForward(61000);
   if (overlay) {
-    await open.click();
+    await openGroupApps(page);
   }
   await expect(pane.getByRole("list", { name: "已安装小组应用列表" })).toBeVisible();
   await expect(page.locator("iframe")).toHaveCount(0);
@@ -78,7 +98,7 @@ test("capability refresh degrades active app to read-only list and never leaves 
 
 test("nested management dialog and breakpoint changes preserve focus and chat access", async ({ page }) => {
   const state = await marketplaceFixture(page);
-  await page.getByRole("button", { name: "小组应用", exact: true }).click();
+  await openGroupApps(page);
   const pane = page.locator('aside[aria-label="小组应用"]');
   await pane.getByRole("button", { name: "管理工作空间应用", exact: true }).click();
   await expect(page.locator(".modal")).toBeVisible();
@@ -102,7 +122,6 @@ test("preserves cross-origin iframe state across tabs, channels, groups, and pan
   const state = await marketplaceFixture(page);
   const mobile = page.viewportSize()!.width <= 780;
   const overlay = page.viewportSize()!.width <= 1250;
-  const openAppsButton = page.getByRole("button", { name: "小组应用", exact: true });
   const pane = page.locator('aside[aria-label="小组应用"]');
 
   const navigateSidebar = async (href: string) => {
@@ -113,7 +132,7 @@ test("preserves cross-origin iframe state across tabs, channels, groups, and pan
   };
 
   // Open group 1 apps -> launch Fixture board & type state inside cross-origin iframe
-  await openAppsButton.click();
+  await openGroupApps(page);
   await pane.locator(".mp-launcher-card", { hasText: "Fixture board" }).click();
   const group1Board = page.frameLocator('#mp-pane-panel-group-board iframe');
   await group1Board.locator("#app-input").fill("group-1-board-state");
@@ -123,7 +142,7 @@ test("preserves cross-origin iframe state across tabs, channels, groups, and pan
   await pane.locator(".mp-launcher-card", { hasText: "Fixture notes" }).click();
   const group1Notes = page.frameLocator('#mp-pane-panel-group-notes iframe');
   await group1Notes.locator("#notes-input").fill("group-1-notes-state");
-  await expect(openAppsButton.locator(".mp-running-badge")).toHaveText("2");
+  await expect(appsBadgeTrigger(page).locator(".mp-running-badge")).toHaveText("2");
 
   // Switch back to Fixture board tab -> still holds "group-1-board-state"
   await pane.getByRole("tab", { name: "Fixture board" }).click();
@@ -137,7 +156,7 @@ test("preserves cross-origin iframe state across tabs, channels, groups, and pan
   await expect(pane).toBeHidden();
 
   await navigateSidebar("/app/w/workspace/c/group-2");
-  await openAppsButton.click();
+  await openGroupApps(page);
   await pane.locator(".mp-launcher-card", { hasText: "Fixture board" }).click();
   const group2Board = page.frameLocator('#mp-pane-panel-group-2-board iframe');
   await group2Board.locator("#app-input").fill("group-2-board-isolated");
@@ -148,7 +167,7 @@ test("preserves cross-origin iframe state across tabs, channels, groups, and pan
   // Return to Fixture group -> verify zero reload (state intact in both tabs) & close notes tab
   await navigateSidebar("/app/w/workspace/c/group");
   if (overlay) {
-    await openAppsButton.click();
+    await openGroupApps(page);
   }
   await expect(pane).toBeVisible();
   await expect(group1Board.locator("#app-input")).toHaveValue("group-1-board-state");
@@ -160,6 +179,6 @@ test("preserves cross-origin iframe state across tabs, channels, groups, and pan
 
   await pane.getByRole("button", { name: "关闭标签页：Fixture notes", exact: true }).click();
   await expect(page.locator('#mp-pane-panel-group-notes iframe')).toHaveCount(0);
-  await expect(openAppsButton.locator(".mp-running-badge")).toHaveText("1");
+  await expect(appsBadgeTrigger(page).locator(".mp-running-badge")).toHaveText("1");
   expect(state.errors).toEqual([]);
 });

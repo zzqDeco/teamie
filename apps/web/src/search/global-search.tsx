@@ -499,7 +499,7 @@ export function GlobalSearchView({
             全局搜索
           </h1>
           <p className="global-search-subtitle">
-            支持多词空格 AND 检索与双引号短语，跨全部已授权工作空间查找消息与附件
+            用空格分隔多个关键词，用引号搜索完整短语
           </p>
         </div>
       </header>
@@ -550,6 +550,7 @@ export function GlobalSearchView({
           workspaceMap={workspaceMap}
           scopedConversations={scopedConversations}
           membersByWorkspace={membersByWorkspace}
+          allSenders={allSenders}
           filteredSenders={filteredSenders}
           userId={userId}
           effectiveWorkspaceId={effectiveWorkspaceId}

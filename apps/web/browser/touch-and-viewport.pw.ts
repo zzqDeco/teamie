@@ -228,11 +228,27 @@ test("long-press on touch opens action sheet without ghost-clicking any menu ite
   await expect(sheet).toBeVisible();
   expect(mutations.filter((m) => !m.endsWith("/read"))).toEqual([]);
 
+  // #163 #4: No action item under the lifted finger keeps a stuck hover/active background.
+  const stuckHighlightCount = await sheet.locator(".message-sheet-action").evaluateAll((els) =>
+    els.filter((el) => {
+      const bg = getComputedStyle(el).backgroundColor;
+      return bg !== "rgba(0, 0, 0, 0)" && bg !== "transparent";
+    }).length,
+  );
+  expect(stuckHighlightCount).toBe(0);
+
   // A subsequent deliberate tap on "回复" works immediately.
   const replyButton = sheet.locator(".message-sheet-action", { hasText: "回复" });
   await replyButton.tap();
   await expect(sheet).toHaveCount(0);
   await expect(page.locator(".reply-preview")).toBeVisible();
+
+  // #163 #3: Tapping the "..." more button on touch opens the bottom action sheet instead of overlapping text.
+  await page.locator("#message-m8 .message-more-button").tap();
+  await expect(sheet).toBeVisible();
+  await expect(page.locator("#message-m8 .message-actions")).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
 });
 
 test("visualViewport pinch-zoom preserves shell height and iOS keyboard offsetTop aligns fixed shell", async ({

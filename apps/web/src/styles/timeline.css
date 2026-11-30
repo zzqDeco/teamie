@@ -124,9 +124,20 @@
     text-align: left;
     cursor: pointer;
   }
-  .message-sheet-action:hover,
+  .message-sheet-action:active,
   .message-sheet-action:focus-visible {
     background: var(--hover-bg);
+  }
+  @media (hover: hover) {
+    .message-sheet-action:hover {
+      background: var(--hover-bg);
+    }
+  }
+  @media (hover: none), (pointer: coarse) {
+    .message-sheet-reactions .reaction-picker-emoji:hover:not(:active) {
+      background: transparent;
+      border-color: transparent;
+    }
   }
   .message-sheet-action:focus-visible {
     outline: var(--focus-ring);

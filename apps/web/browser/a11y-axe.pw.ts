@@ -252,19 +252,24 @@ for (const theme of ["light", "dark"] as const) {
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       await expectNoSeriousA11yViolations(page, `chat (${theme})`);
 
-      // 1b. Expanded emoji reaction picker popover
+      // 1b. Expanded message action sheet (mobile) or emoji reaction picker popover (desktop/tablet)
       const row = page.locator("#message-m2");
       await row.hover();
       const moreBtn = row.locator(".message-more-button");
       if (await moreBtn.isVisible()) {
         await moreBtn.click();
+        await expect(page.locator(".message-action-sheet")).toBeVisible();
+        await expectNoSeriousA11yViolations(page, `message action sheet (${theme})`);
+        await page.keyboard.press("Escape");
+        await expect(page.locator(".message-action-sheet")).toBeHidden();
+      } else {
+        await row.locator('button[aria-label="添加表情回应"]').click();
+        await page.locator('button[aria-label="更多表情"]').click();
+        await expect(page.locator(".emoji-panel-grid")).toBeVisible();
+        await expectNoSeriousA11yViolations(page, `emoji picker (${theme})`);
+        await page.keyboard.press("Escape");
+        await expect(page.locator(".reaction-picker-popover")).toBeHidden();
       }
-      await row.locator('button[aria-label="添加表情回应"]').click();
-      await page.locator('button[aria-label="更多表情"]').click();
-      await expect(page.locator(".emoji-panel-grid")).toBeVisible();
-      await expectNoSeriousA11yViolations(page, `emoji picker (${theme})`);
-      await page.keyboard.press("Escape");
-      await expect(page.locator(".reaction-picker-popover")).toBeHidden();
 
       // 2. Search modal inside conversation
       await page.locator('button[aria-label="搜索会话"]').click();
@@ -295,6 +300,11 @@ for (const theme of ["light", "dark"] as const) {
       await page.goto("/app/admin");
       await expect(page.locator(".admin-view")).toBeVisible();
       await expectNoSeriousA11yViolations(page, `admin (${theme})`);
+
+      // 7. Global search page
+      await page.goto("/app/search");
+      await expect(page.locator(".global-search-view")).toBeVisible();
+      await expectNoSeriousA11yViolations(page, `global search (${theme})`);
     });
   });
 }
