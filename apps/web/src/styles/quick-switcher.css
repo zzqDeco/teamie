@@ -8,29 +8,6 @@
     flex-shrink: 0;
     margin: var(--space-3_5) var(--space-3) var(--space-2);
   }
-  .sidebar-global-search-link {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 40px;
-    min-height: 40px;
-    flex-shrink: 0;
-    border: 1px solid var(--border-strong);
-    border-radius: var(--r-md);
-    background: var(--surface);
-    color: var(--text-muted);
-    transition: background var(--dur-fast), border-color var(--dur-fast), color var(--dur-fast);
-  }
-  .sidebar-global-search-link:hover {
-    background: var(--hover-bg);
-    border-color: var(--brand);
-    color: var(--brand-text);
-  }
-  .sidebar-global-search-link.active {
-    background: var(--selected-bg);
-    border-color: var(--brand);
-    color: var(--brand-text);
-  }
   .quick-switcher {
     display: flex;
     flex-direction: column;

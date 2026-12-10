@@ -21,7 +21,7 @@ import {
 } from "../marketplace/marketplace-labels";
 import { usePageTitleDetail } from "../shell/page-title";
 import { toast } from "../toast";
-import { BadgePill, Button, ConfirmDialog, Notice, SwitchField } from "../ui";
+import { BadgePill, Button, ConfirmDialog, Notice, PageIntro, SwitchField } from "../ui";
 import {
   DeveloperAppCredentialsSection,
   DeveloperAppPublishedDiff,
@@ -337,15 +337,15 @@ export function DeveloperAppDetail({
         </div>
       </div>
 
-      <div className="admin-heading">
-        <div>
-          <h2>{app.draftName || app.name}</h2>
-          <p>
+      <PageIntro
+        title={app.draftName || app.name}
+        description={
+          <>
             Slug：<code>{app.slug}</code> · Agent 工具前缀：{" "}
             <code>mcp__{sanitizeMcpToolSegment(app.slug)}__*</code>
-          </p>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {!marketplaceEnabled && (
         <Notice kind="info">

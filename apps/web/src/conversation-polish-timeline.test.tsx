@@ -241,7 +241,8 @@ describe("message rows", () => {
     expect(sheet).not.toBeNull();
     const labels = [...sheet.querySelectorAll(".message-sheet-action")].map((b) => b.textContent);
     expect(labels).toEqual(expect.arrayContaining(["回复", "复制文本", "复制消息链接"]));
-    expect(sheet.querySelectorAll(".message-sheet-reactions button").length).toBe(8);
+    expect(sheet.querySelectorAll(".message-sheet-reactions button:not(.reaction-picker-more)").length).toBe(8);
+    expect(sheet.querySelector('.message-sheet-reactions button[aria-label="更多表情"]')).not.toBeNull();
     const reply = [...sheet.querySelectorAll<HTMLButtonElement>(".message-sheet-action")].find((b) => b.textContent === "回复")!;
     await act(async () => reply.click());
     expect(document.querySelector(".message-action-sheet")).toBeNull();

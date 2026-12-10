@@ -30,6 +30,7 @@ import {
   DataList,
   EmptyState,
   Notice,
+  PageIntro,
 } from "../ui";
 import { toast } from "../toast";
 import { ICON } from "../icons";
@@ -143,20 +144,15 @@ export function DeveloperAppsList({
 
   return (
     <div className="admin-view">
-      <div className="admin-heading">
-        <div>
+      <PageIntro
+        eyebrow={
           <BadgePill tone="brand" className="platform-role-badge">
             <Code2 size={ICON.xs} aria-hidden="true" />
             开放生态
           </BadgePill>
-          <p>
-            使用你的 Teamie 账号接入自部署的外部小组应用（Web UI + Streamable HTTP MCP Server），支持人类成员与 Agent 在小组中同场协作或同台博弈。
-          </p>
-        </div>
-        <span className="admin-heading-icon">
-          <Code2 size={ICON.xl} />
-        </span>
-      </div>
+        }
+        description="使用你的 Teamie 账号接入自部署的外部小组应用（Web UI + Streamable HTTP MCP Server），支持人类成员与 Agent 在小组中同场协作或同台博弈。"
+      />
 
       {!marketplaceEnabled && (
         <Notice kind="info">

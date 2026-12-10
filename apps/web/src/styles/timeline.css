@@ -101,6 +101,9 @@
     padding-bottom: var(--space-3);
     border-bottom: 1px solid var(--border);
   }
+  .message-sheet-emoji-panel {
+    padding-top: var(--space-3);
+  }
   .message-sheet-actions {
     list-style: none;
     margin: var(--space-2) 0 0;
@@ -124,9 +127,20 @@
     text-align: left;
     cursor: pointer;
   }
-  .message-sheet-action:hover,
+  .message-sheet-action:active,
   .message-sheet-action:focus-visible {
     background: var(--hover-bg);
+  }
+  @media (hover: hover) {
+    .message-sheet-action:hover {
+      background: var(--hover-bg);
+    }
+  }
+  @media (hover: none), (pointer: coarse) {
+    .message-sheet-reactions .reaction-picker-emoji:not(.active):hover:not(:active) {
+      background: transparent;
+      border-color: transparent;
+    }
   }
   .message-sheet-action:focus-visible {
     outline: var(--focus-ring);

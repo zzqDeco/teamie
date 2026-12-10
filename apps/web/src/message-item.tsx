@@ -317,7 +317,7 @@ export const MessageItem = memo(function MessageItem({
             inputRef.current?.focus();
           }
         }}
-        className={`message ${highlighted ? "located" : ""} ${compact ? "compact" : ""} ${relevantToMe ? "relevant-to-me" : ""} ${message.status || ""} ${message.retractedAt ? "retracted" : ""} ${actionsOpen || pickerOpen || overflowOpen ? "actions-open" : ""}`}
+        className={`message ${highlighted ? "located" : ""} ${compact ? "compact" : ""} ${relevantToMe ? "relevant-to-me" : ""} ${message.status || ""} ${message.retractedAt ? "retracted" : ""} ${actionsOpen || pickerOpen || overflowOpen ? "actions-open" : ""} ${sheetOpen ? "sheet-open" : ""}`}
       >
         <div className="message-avatar">
           {!compact ? (
@@ -520,8 +520,20 @@ export const MessageItem = memo(function MessageItem({
                 label={`消息操作：${message.senderName}`}
                 className="message-more-button"
                 tabIndex={actionTabIndex}
-                aria-expanded={actionsOpen}
-                onClick={() => setActionMessageId(actionsOpen ? "" : message.id)}
+                aria-expanded={actionsOpen || sheetOpen}
+                onClick={() => {
+                  const preferSheet =
+                    typeof window !== "undefined" &&
+                    typeof window.matchMedia === "function" &&
+                    window.matchMedia("(hover: none), (pointer: coarse), (max-width: 780px)")
+                      .matches;
+                  if (preferSheet && canOpenSheet) {
+                    setActionMessageId("");
+                    setSheetOpen(true);
+                    return;
+                  }
+                  setActionMessageId(actionsOpen ? "" : message.id);
+                }}
               >
                 <MoreHorizontal size={ICON.md} />
               </IconButton>
@@ -604,6 +616,7 @@ export const MessageItem = memo(function MessageItem({
           <MessageActionSheet
             conversationId={conversationId}
             message={message}
+            userId={userId}
             permissions={{
               canReact,
               canForward: canForward && Boolean(onForward),

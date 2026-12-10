@@ -98,32 +98,39 @@ export function PwaInstallSettingsCard() {
       aria-label="安装到桌面或主屏幕"
     >
       <h3>安装应用</h3>
-      <p className="field-help">
-        将 Teamie 安装到桌面或手机主屏幕，获得独立窗口、应用图标角标与断网只读浏览体验。
-      </p>
       {isStandalone ? (
-        <p className="pwa-install-status" role="status">
-          <Smartphone size={ICON.sm} aria-hidden="true" />
-          当前已作为独立应用运行。
-        </p>
+        <>
+          <p className="field-help">
+            将 Teamie 安装到桌面或手机主屏幕，获得独立窗口、应用图标角标与断网只读浏览体验。
+          </p>
+          <p className="pwa-install-status" role="status">
+            <Smartphone size={ICON.sm} aria-hidden="true" />
+            当前已作为独立应用运行。
+          </p>
+        </>
       ) : canPromptInstall ? (
-        <Button
-          type="button"
-          variant="secondary"
-          busy={busy}
-          onClick={() => void install()}
-        >
-          <Download size={ICON.sm} aria-hidden="true" />
-          安装到桌面 / 主屏幕
-        </Button>
+        <>
+          <p className="field-help">
+            将 Teamie 安装到桌面或手机主屏幕，获得独立窗口、应用图标角标与断网只读浏览体验。
+          </p>
+          <Button
+            type="button"
+            variant="secondary"
+            busy={busy}
+            onClick={() => void install()}
+          >
+            <Download size={ICON.sm} aria-hidden="true" />
+            安装到桌面 / 主屏幕
+          </Button>
+        </>
       ) : showIosGuide ? (
-        <p className="pwa-install-steps">
+        <p className="field-help pwa-install-steps">
           在 Safari 底部工具栏点击分享按钮{" "}
-          <Share size={ICON.xs} aria-hidden="true" />，选择「添加到主屏幕」即可安装。
+          <Share size={ICON.xs} aria-hidden="true" />，选择「添加到主屏幕」，获得独立窗口、应用图标角标与断网只读浏览体验。
         </p>
       ) : (
-        <p className="pwa-install-steps">
-          可通过浏览器地址栏或菜单中的「安装应用 / 添加到主屏幕」将 Teamie 安装为独立应用。
+        <p className="field-help">
+          可通过浏览器地址栏或菜单中的「安装应用 / 添加到主屏幕」将 Teamie 安装为独立应用，获得应用图标角标与断网只读浏览体验。
         </p>
       )}
     </section>

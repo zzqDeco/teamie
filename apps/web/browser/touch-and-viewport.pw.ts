@@ -66,6 +66,7 @@ async function mountConversationFixture(page: Page) {
           "im.marketplace.enabled": true,
           "im.attachments.enabled": true,
           "im.reactions.create": true,
+          "im.notifications.configure": true,
           "im.messages.forward": true,
           "im.messages.pin": true,
           "im.messages.save": true,
@@ -98,6 +99,13 @@ async function mountConversationFixture(page: Page) {
       json = { saved: { conversationId: group.id, messageId: "m8", savedAt: user.createdAt } };
     } else if (path.endsWith("/unread")) {
       json = { conversationId: group.id, manualUnreadSeq: 8 };
+    } else if (path.includes("/reactions/")) {
+      json = {
+        reactions: [{ emoji: "🚀", count: 1, userIds: [user.id] }],
+        reactionsVersion: 1,
+      };
+    } else if (path.endsWith("/notification-level")) {
+      json = { conversationId: group.id, notificationLevel: "muted" };
     } else if (path.endsWith("/apps")) {
       json = { apps: [] };
     } else if (path.endsWith("/agents")) {
@@ -228,11 +236,74 @@ test("long-press on touch opens action sheet without ghost-clicking any menu ite
   await expect(sheet).toBeVisible();
   expect(mutations.filter((m) => !m.endsWith("/read"))).toEqual([]);
 
+  // #163 #4: No action item under the lifted finger keeps a stuck hover/active background.
+  const stuckHighlightCount = await sheet.locator(".message-sheet-action").evaluateAll((els) =>
+    els.filter((el) => {
+      const bg = getComputedStyle(el).backgroundColor;
+      return bg !== "rgba(0, 0, 0, 0)" && bg !== "transparent";
+    }).length,
+  );
+  expect(stuckHighlightCount).toBe(0);
+
   // A subsequent deliberate tap on "回复" works immediately.
   const replyButton = sheet.locator(".message-sheet-action", { hasText: "回复" });
   await replyButton.tap();
   await expect(sheet).toHaveCount(0);
   await expect(page.locator(".reply-preview")).toBeVisible();
+
+  // #163 #3: Tapping the "..." more button on touch opens the bottom action sheet instead of overlapping text.
+  await page.locator("#message-m8 .message-more-button").tap();
+  await expect(sheet).toBeVisible();
+  await expect(page.locator("#message-m8 .message-actions")).toBeHidden();
+
+  // Touch devices retain full searchable emoji picker access inside MessageActionSheet.
+  await sheet.getByRole("button", { name: "更多表情", exact: true }).tap();
+  const emojiSearch = sheet.locator(".emoji-panel-search");
+  await expect(emojiSearch).toBeVisible();
+  await emojiSearch.fill("rocket");
+  const rocketBtn = sheet.locator(".emoji-panel-grid button", { hasText: "🚀" }).first();
+  await expect(rocketBtn).toBeVisible();
+  await rocketBtn.tap();
+  await expect(sheet).toHaveCount(0);
+  expect(mutations.some((m) => m.includes("/reactions/"))).toBe(true);
+});
+
+test("compact conversation header overflow menu scrolls within short landscape viewports", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 667, height: 375 });
+  const { mutations } = await mountConversationFixture(page);
+  mutations.length = 0;
+
+  const moreBtn = page.getByRole("button", { name: "更多会话操作", exact: true });
+  await expect(moreBtn).toBeVisible();
+  await moreBtn.click();
+
+  const menu = page.locator(".conversation-header-more-menu");
+  await expect(menu).toBeVisible();
+  const metrics = await menu.evaluate((el) => {
+    const rect = el.getBoundingClientRect();
+    const cs = getComputedStyle(el);
+    return {
+      bottom: rect.bottom,
+      overflowY: cs.overflowY,
+      scrollHeight: el.scrollHeight,
+      clientHeight: el.clientHeight,
+    };
+  });
+  expect(metrics.bottom).toBeLessThanOrEqual(375);
+  expect(metrics.overflowY).toBe("auto");
+  expect(metrics.scrollHeight).toBeGreaterThan(metrics.clientHeight);
+
+  // Scrolling inside the menu reaches the bottom notification choice ("静音").
+  const muteItem = menu.getByRole("menuitemradio", { name: /静音/ });
+  await muteItem.scrollIntoViewIfNeeded();
+  const muteBox = await muteItem.boundingBox();
+  expect(muteBox).not.toBeNull();
+  expect(muteBox!.y + muteBox!.height).toBeLessThanOrEqual(375);
+  await muteItem.click();
+  await expect(menu).toHaveCount(0);
+  expect(mutations.some((m) => m.endsWith("/notification-level"))).toBe(true);
 });
 
 test("visualViewport pinch-zoom preserves shell height and iOS keyboard offsetTop aligns fixed shell", async ({

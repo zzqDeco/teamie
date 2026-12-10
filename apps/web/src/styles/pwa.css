@@ -51,6 +51,20 @@
     align-items: flex-start;
   }
 
+  .pwa-install-card > h3 {
+    margin-bottom: var(--space-2);
+  }
+
+  .pwa-install-card > .field-help {
+    margin: 0;
+    line-height: var(--lh-relaxed);
+  }
+
+  .pwa-install-card > .button,
+  .pwa-install-card > .pwa-install-status {
+    margin-top: var(--space-3);
+  }
+
   .pwa-install-status {
     display: inline-flex;
     align-items: center;
@@ -64,13 +78,9 @@
   }
 
   .pwa-install-steps {
-    margin: 0;
     display: inline-flex;
     align-items: center;
     flex-wrap: wrap;
     gap: var(--space-1);
-    color: var(--text-muted);
-    font-size: var(--font-sm);
-    line-height: var(--lh-relaxed);
   }
 }

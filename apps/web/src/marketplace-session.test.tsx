@@ -226,16 +226,15 @@ it("remounts the iframe on explicit reload, recovers via error retry button, and
   );
   expect(retryBtn).toBeDefined();
 
-  // Clicking retry recovers and mounts iframe; frame bar omits duplicate name/slug
+  // Clicking retry recovers and mounts iframe; empty frame bar is omitted while reload lives in tab bar
   await act(async () => retryBtn!.click());
   await flush();
   const firstFrame = frame(appA);
   expect(firstFrame).not.toBeNull();
-  expect(host.querySelector(".mp-frame-bar")?.textContent).not.toContain(appA.name);
-  expect(host.querySelector(".mp-frame-bar")?.textContent).not.toContain(appA.slug);
+  expect(host.querySelector(".mp-frame-bar")).toBeNull();
 
-  // Explicit reload button unmounts old iframe and mounts a brand-new iframe with fresh token
-  const reloadBtn = host.querySelector<HTMLButtonElement>('[aria-label="重新加载应用"]');
+  // Explicit reload button in tab bar unmounts old iframe and mounts a brand-new iframe with fresh token
+  const reloadBtn = host.querySelector<HTMLButtonElement>('.mp-browser-tabbar [aria-label="重新加载应用"]');
   expect(reloadBtn).not.toBeNull();
   await act(async () => reloadBtn!.click());
   await flush();

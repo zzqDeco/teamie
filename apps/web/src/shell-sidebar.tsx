@@ -11,7 +11,7 @@ import {
   PencilLine,
   Plus,
   Search,
-  SlidersHorizontal,
+  TextSearch,
   Users,
   X,
 } from "lucide-react";
@@ -526,22 +526,22 @@ export function ShellSidebar({
             <span>搜索与切换</span>
             <kbd aria-hidden="true">{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ K" : "Ctrl K"}</kbd>
           </button>
-          <Link
-            to="/app/search"
-            className={`sidebar-global-search-link ${isSearchPage ? "active" : ""}`}
-            title={
-              /Mac|iPhone|iPad/.test(navigator.platform)
-                ? "全局消息搜索 (⌘⇧F)"
-                : "全局消息搜索 (Ctrl+Shift+F)"
-            }
-            aria-label="全局消息搜索"
-            aria-keyshortcuts="Control+Shift+F Meta+Shift+F"
-            aria-current={isSearchPage ? "page" : undefined}
-            onClick={onCloseSidebar}
-          >
-            <SlidersHorizontal size={ICON.sm} aria-hidden="true" />
-          </Link>
         </div>
+        <Link
+          to="/app/search"
+          className={`sidebar-page-link ${isSearchPage ? "active" : ""}`}
+          title={
+            /Mac|iPhone|iPad/.test(navigator.platform)
+              ? "全局搜索 (⌘⇧F)"
+              : "全局搜索 (Ctrl+Shift+F)"
+          }
+          aria-keyshortcuts="Control+Shift+F Meta+Shift+F"
+          aria-current={isSearchPage ? "page" : undefined}
+          onClick={onCloseSidebar}
+        >
+          <TextSearch size={ICON.sm} aria-hidden="true" />
+          <span>全局搜索</span>
+        </Link>
         {workspace && (
           <Link
             to={`/app/w/${workspace.id}/apps`}

@@ -5,7 +5,7 @@ import { Blocks, Code2 } from "lucide-react";
 import { api } from "@teamie/api-client";
 import type { DeveloperMarketplaceApp, MarketplaceApp, Workspace } from "@teamie/api-client";
 import { errorText } from "../errors";
-import { BadgePill, Button, ConfirmDialog, DataList, EmptyState, Notice } from "../ui";
+import { BadgePill, Button, ConfirmDialog, DataList, EmptyState, Notice, PageIntro } from "../ui";
 import { toast } from "../toast";
 import { ICON } from "../icons";
 
@@ -134,7 +134,7 @@ export function WorkspaceAppsPanel({
         <div className="member-directory-identity">
           <div>
             <b>
-              {name} <BadgePill>{app.slug}</BadgePill>
+              {name}
               {app.isOfficial ? (
                 <BadgePill tone="success">官方</BadgePill>
               ) : publisher ? (
@@ -279,11 +279,14 @@ export function WorkspaceAppsPage({
 }) {
   return (
     <div className="members-view workspace-apps-view">
-      <div className="members-heading">
-        <p className="members-summary">
-          <b>{workspace.name}</b> · 安装后的应用在所有小组中对人类成员与 Agent 开放
-        </p>
-      </div>
+      <PageIntro
+        className="members-heading"
+        description={
+          <>
+            <b>{workspace.name}</b> · 安装后的应用在所有小组中对人类成员与 Agent 开放
+          </>
+        }
+      />
       <WorkspaceAppsPanel
         workspace={workspace}
         isOwner={isOwner}

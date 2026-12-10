@@ -305,7 +305,8 @@
   }
   .message.compact:hover .compact-time,
   .message.compact:focus-within .compact-time,
-  .message.compact.actions-open .compact-time {
+  .message.compact.actions-open .compact-time,
+  .message.compact.sheet-open .compact-time {
     opacity: 1;
   }
   .message-actions {

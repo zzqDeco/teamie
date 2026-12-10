@@ -519,9 +519,7 @@ export function ConversationTargetPicker({
               </span>
               <span className="forward-target-meta">
                 <b>
-                  <span className="forward-target-name">
-                    {conv.type === "channel" ? `# ${name}` : name}
-                  </span>
+                  <span className="forward-target-name">{name}</span>
                   {peerMember?.kind === "agent" && <AgentBadge compact />}
                 </b>
                 <small>
@@ -533,9 +531,7 @@ export function ConversationTargetPicker({
                   {isCurrent ? " · 当前对话" : ""}
                 </small>
               </span>
-              <span className="selection-check">
-                {isSelected && <Check size={ICON.xs} />}
-              </span>
+              <span className="selection-radio" aria-hidden="true" />
             </button>
           );
         })}

@@ -92,7 +92,10 @@ export async function markMessageAsUnread(conversationId: string, message: Messa
 }
 
 function messageSnippet(msg?: Message, fallback = "") {
-  if (msg?.body) return msg.body;
+  if (msg?.body) {
+    const clean = plainPreview(msg.body);
+    if (clean) return clean;
+  }
   if (msg?.attachments?.length) return `[${msg.attachments.length} 个文件]`;
   if (msg?.forwarded) return `[转发自 ${msg.forwarded.senderName}]`;
   return fallback;

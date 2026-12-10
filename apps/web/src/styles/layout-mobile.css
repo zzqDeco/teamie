@@ -207,7 +207,7 @@
       flex-direction: row;
       position: absolute;
       right: var(--space-2);
-      top: 38px;
+      top: calc(100% - 2px);
       border: 1px solid var(--border-strong);
       border-radius: var(--r-md);
       background: var(--surface);
@@ -222,7 +222,7 @@
       flex-direction: row;
       position: absolute;
       right: var(--space-2);
-      top: 38px;
+      top: calc(100% - 2px);
       border: 1px solid var(--border-strong);
       border-radius: var(--r-md);
       background: var(--surface);
@@ -246,15 +246,20 @@
       margin-right: var(--space-5);
       margin: var(--space-5) var(--space-4);
     }
-    .side-pane {
+    .side-pane,
+    .side-pane.members-pane,
+    .side-pane.gallery-pane,
+    .side-pane.mp-apps-pane {
       box-shadow: var(--shadow-lg);
       z-index: var(--z-side-pane);
-    }
-    .side-pane.members-pane {
-      width: 260px;
-    }
-    .side-pane.mp-apps-pane {
       width: 100%;
+      max-width: 100%;
+    }
+    .attachment-lightbox-stage {
+      height: min(50dvh, 380px);
+    }
+    .attachment-lightbox-body {
+      padding: var(--space-2);
     }
     .sync-banner {
       gap: var(--space-1_5);
@@ -307,11 +312,6 @@
     }
     .admin-view {
       padding: var(--space-6) var(--space-4_5) max(var(--space-7), env(safe-area-inset-bottom));
-    }
-    .admin-heading h2 {
-      flex-wrap: wrap;
-      gap: var(--space-2_5);
-      font-size: var(--font-3xl);
     }
     .admin-generate {
       padding-top: var(--space-1);
