@@ -616,6 +616,7 @@ export const MessageItem = memo(function MessageItem({
           <MessageActionSheet
             conversationId={conversationId}
             message={message}
+            userId={userId}
             permissions={{
               canReact,
               canForward: canForward && Boolean(onForward),

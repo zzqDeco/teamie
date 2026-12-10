@@ -1,7 +1,9 @@
+import { useState } from "react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   Bookmark,
+  ChevronUp,
   Copy,
   CornerUpLeft,
   CornerUpRight,
@@ -9,6 +11,7 @@ import {
   MailWarning,
   Pencil,
   Pin,
+  Plus,
   Trash2,
 } from "lucide-react";
 import type { Message } from "@teamie/api-client";
@@ -21,6 +24,7 @@ import {
   toggleMessagePin,
   toggleMessageSave,
 } from "./collaboration-ui";
+import { EmojiPanel } from "./emoji-panel";
 import { messagePreviewText } from "./plain-preview";
 import { reactionAriaLabel } from "./emoji-recent";
 
@@ -44,6 +48,7 @@ export type MessageSheetPermissions = {
 export function MessageActionSheet({
   conversationId,
   message,
+  userId,
   permissions: p,
   onClose,
   onReact,
@@ -56,6 +61,7 @@ export function MessageActionSheet({
 }: {
   conversationId: string;
   message: Message;
+  userId: string;
   permissions: MessageSheetPermissions;
   onClose: () => void;
   onReact: (emoji: string) => void;
@@ -66,6 +72,11 @@ export function MessageActionSheet({
   onEdit: () => void;
   onRetract: () => void;
 }) {
+  const [emojiExpanded, setEmojiExpanded] = useState(false);
+  const selectReaction = (emoji: string) => {
+    onClose();
+    onReact(emoji);
+  };
   const action = (
     label: string,
     icon: ReactNode,
@@ -97,42 +108,70 @@ export function MessageActionSheet({
     >
       {p.canReact && (
         <div className="message-sheet-reactions" role="group" aria-label="添加表情回应">
-          {COMMON_REACTION_EMOJIS.map((emoji) => (
-            <button
-              key={emoji}
-              type="button"
-              className="reaction-picker-emoji"
-              aria-label={reactionAriaLabel(emoji)}
-              onClick={() => {
-                onClose();
-                onReact(emoji);
-              }}
-            >
-              {emoji}
-            </button>
-          ))}
+          {COMMON_REACTION_EMOJIS.map((emoji) => {
+            const active = !!message.reactions
+              ?.find((item) => item.emoji === emoji)
+              ?.userIds.includes(userId);
+            return (
+              <button
+                key={emoji}
+                type="button"
+                className={`reaction-picker-emoji${active ? " active" : ""}`}
+                aria-pressed={active}
+                aria-label={reactionAriaLabel(emoji)}
+                onClick={() => selectReaction(emoji)}
+              >
+                {emoji}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            className={`reaction-picker-emoji reaction-picker-more${emojiExpanded ? " active" : ""}`}
+            aria-label={emojiExpanded ? "收起更多表情" : "更多表情"}
+            aria-expanded={emojiExpanded}
+            title={emojiExpanded ? "收起更多表情" : "更多表情"}
+            onClick={() => setEmojiExpanded((open) => !open)}
+          >
+            {emojiExpanded ? (
+              <ChevronUp size={ICON.sm} aria-hidden="true" />
+            ) : (
+              <Plus size={ICON.sm} aria-hidden="true" />
+            )}
+          </button>
         </div>
       )}
-      <ul className="message-sheet-actions">
-        {action("回复", <CornerUpLeft size={ICON.md} />, onReply)}
-        {p.canForward && action("转发", <CornerUpRight size={ICON.md} />, onForward)}
-        {(p.canPin || p.isPinned) &&
-          action(p.isPinned ? "取消置顶" : "置顶", <Pin size={ICON.md} />, () =>
-            void toggleMessagePin(conversationId, message, p.isPinned),
-          )}
-        {(p.canSave || p.isSaved) &&
-          action(p.isSaved ? "取消收藏" : "收藏", <Bookmark size={ICON.md} />, () =>
-            void toggleMessageSave(conversationId, message, p.isSaved),
-          )}
-        {p.canMarkUnread &&
-          action("标为未读", <MailWarning size={ICON.md} />, () =>
-            void markMessageAsUnread(conversationId, message),
-          )}
-        {!!message.body && action("复制文本", <Copy size={ICON.md} />, onCopyText)}
-        {action("复制消息链接", <Link2 size={ICON.md} />, onCopyLink)}
-        {p.isOwn && p.canEdit && action("编辑消息", <Pencil size={ICON.md} />, onEdit)}
-        {p.isOwn && p.canRetract && action("撤回消息", <Trash2 size={ICON.md} />, onRetract, true)}
-      </ul>
+      {p.canReact && emojiExpanded ? (
+        <div className="message-sheet-emoji-panel">
+          <EmojiPanel
+            userId={userId}
+            reactions={message.reactions}
+            onSelect={selectReaction}
+            autoFocusSearch
+          />
+        </div>
+      ) : (
+        <ul className="message-sheet-actions">
+          {action("回复", <CornerUpLeft size={ICON.md} />, onReply)}
+          {p.canForward && action("转发", <CornerUpRight size={ICON.md} />, onForward)}
+          {(p.canPin || p.isPinned) &&
+            action(p.isPinned ? "取消置顶" : "置顶", <Pin size={ICON.md} />, () =>
+              void toggleMessagePin(conversationId, message, p.isPinned),
+            )}
+          {(p.canSave || p.isSaved) &&
+            action(p.isSaved ? "取消收藏" : "收藏", <Bookmark size={ICON.md} />, () =>
+              void toggleMessageSave(conversationId, message, p.isSaved),
+            )}
+          {p.canMarkUnread &&
+            action("标为未读", <MailWarning size={ICON.md} />, () =>
+              void markMessageAsUnread(conversationId, message),
+            )}
+          {!!message.body && action("复制文本", <Copy size={ICON.md} />, onCopyText)}
+          {action("复制消息链接", <Link2 size={ICON.md} />, onCopyLink)}
+          {p.isOwn && p.canEdit && action("编辑消息", <Pencil size={ICON.md} />, onEdit)}
+          {p.isOwn && p.canRetract && action("撤回消息", <Trash2 size={ICON.md} />, onRetract, true)}
+        </ul>
+      )}
     </Modal>,
     document.body,
   );

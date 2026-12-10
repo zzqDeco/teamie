@@ -96,7 +96,7 @@ export function EmojiPanel({
     const input = searchRef.current;
     if (!input) return;
     didAutoFocusRef.current = true;
-    const popover = input.closest(".reaction-picker-popover");
+    const popover = input.closest(".reaction-picker-popover, .message-action-sheet");
     const active = document.activeElement;
     if (
       !active ||
@@ -111,7 +111,7 @@ export function EmojiPanel({
     if (!autoFocusSearch || !failed || catalog) return;
     const button = retryRef.current;
     if (!button) return;
-    const popover = button.closest(".reaction-picker-popover");
+    const popover = button.closest(".reaction-picker-popover, .message-action-sheet");
     const active = document.activeElement;
     if (
       !active ||

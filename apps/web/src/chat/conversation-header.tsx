@@ -192,12 +192,34 @@ export function ConversationHeader({
           ?.focus({ preventScroll: true });
       }
     };
+    const menu = moreWrapRef.current?.querySelector<HTMLElement>(
+      ".conversation-header-more-menu",
+    );
+    const syncMaxHeight = () => {
+      if (!menu) return;
+      const rect = menu.getBoundingClientRect();
+      const viewport = window.visualViewport;
+      const viewportBottom = viewport
+        ? viewport.offsetTop + viewport.height
+        : window.innerHeight;
+      if (viewportBottom > 0 && rect.top >= 0) {
+        const available = Math.max(120, Math.floor(viewportBottom - rect.top - 12));
+        menu.style.maxHeight = `${available}px`;
+      }
+    };
+    syncMaxHeight();
     moreWrapRef.current
       ?.querySelector<HTMLElement>('[role="menuitem"], [role="menuitemradio"]')
       ?.focus({ preventScroll: true });
+    window.addEventListener("resize", syncMaxHeight);
+    window.visualViewport?.addEventListener("resize", syncMaxHeight);
+    window.visualViewport?.addEventListener("scroll", syncMaxHeight);
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown, true);
     return () => {
+      window.removeEventListener("resize", syncMaxHeight);
+      window.visualViewport?.removeEventListener("resize", syncMaxHeight);
+      window.visualViewport?.removeEventListener("scroll", syncMaxHeight);
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown, true);
     };

@@ -318,10 +318,20 @@
     right: 0;
     width: 272px;
     max-width: calc(100vw - 24px);
+    max-height: calc(
+      var(--app-height, 100dvh) - var(--header-h-mobile) -
+        env(safe-area-inset-top) - env(safe-area-inset-bottom) - 16px
+    );
+    overflow-y: auto;
+    overscroll-behavior: contain;
     box-shadow: var(--shadow-pop);
     display: flex;
     flex-direction: column;
     gap: var(--space-0_5);
+  }
+
+  .conversation-header-more-menu > * {
+    flex-shrink: 0;
   }
 
   .header-menu-badge {

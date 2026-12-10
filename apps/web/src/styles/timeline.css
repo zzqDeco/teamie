@@ -101,6 +101,9 @@
     padding-bottom: var(--space-3);
     border-bottom: 1px solid var(--border);
   }
+  .message-sheet-emoji-panel {
+    padding-top: var(--space-3);
+  }
   .message-sheet-actions {
     list-style: none;
     margin: var(--space-2) 0 0;
@@ -134,7 +137,7 @@
     }
   }
   @media (hover: none), (pointer: coarse) {
-    .message-sheet-reactions .reaction-picker-emoji:hover:not(:active) {
+    .message-sheet-reactions .reaction-picker-emoji:not(.active):hover:not(:active) {
       background: transparent;
       border-color: transparent;
     }

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Check, ChevronDown, Paperclip, RotateCcw, Search, X } from "lucide-react";
 import type { Conversation, Workspace } from "@teamie/api-client";
 import { ICON } from "../icons";
@@ -6,6 +7,18 @@ import { conversationName } from "../messages";
 import type { Participant } from "../participants";
 
 export type DatePreset = "any" | "7d" | "30d" | "custom";
+
+function isSenderSearchComposing(
+  event: Pick<ReactKeyboardEvent<HTMLInputElement>, "keyCode"> & {
+    nativeEvent?: { isComposing?: boolean; keyCode?: number };
+  },
+) {
+  return Boolean(
+    event.nativeEvent?.isComposing ||
+      event.keyCode === 229 ||
+      event.nativeEvent?.keyCode === 229,
+  );
+}
 
 export function GlobalSearchFilters({
   workspaces,
@@ -61,6 +74,7 @@ export function GlobalSearchFilters({
   onReset: () => void;
 }) {
   const [senderOpen, setSenderOpen] = useState(false);
+  const senderComposingRef = useRef(false);
   const senderWrapRef = useRef<HTMLDivElement>(null);
   const senderSearchRef = useRef<HTMLInputElement>(null);
   const senderListId = useId();
@@ -92,7 +106,12 @@ export function GlobalSearchFilters({
       }
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
+      if (
+        event.key === "Escape" &&
+        !senderComposingRef.current &&
+        !event.isComposing &&
+        event.keyCode !== 229
+      ) {
         event.stopPropagation();
         setSenderOpen(false);
         senderWrapRef.current
@@ -103,6 +122,7 @@ export function GlobalSearchFilters({
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown, true);
     return () => {
+      senderComposingRef.current = false;
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown, true);
     };
@@ -187,10 +207,27 @@ export function GlobalSearchFilters({
                 type="search"
                 value={senderFilterText}
                 onChange={(event) => onSenderFilterTextChange(event.target.value)}
+                onCompositionStart={() => {
+                  senderComposingRef.current = true;
+                }}
+                onCompositionEnd={() => {
+                  senderComposingRef.current = false;
+                }}
+                onBlur={() => {
+                  senderComposingRef.current = false;
+                }}
                 onKeyDown={(event) => {
-                  if (event.key === "Enter" && filteredSenders.length === 1) {
-                    event.preventDefault();
-                    selectSender(filteredSenders[0]!.userId);
+                  if (event.key === "Enter") {
+                    if (
+                      senderComposingRef.current ||
+                      isSenderSearchComposing(event)
+                    ) {
+                      return;
+                    }
+                    if (filteredSenders.length === 1) {
+                      event.preventDefault();
+                      selectSender(filteredSenders[0]!.userId);
+                    }
                   }
                 }}
                 placeholder="输入拼音或姓名搜索成员"
