@@ -60,7 +60,7 @@ jobs:
   images:
     needs: [validate, verify]
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
       # Apply the same compatible attestation format to Docker CLI mirrors.
       BUILDX_NO_DEFAULT_OCI_ARTIFACT: "1"
@@ -82,9 +82,9 @@ jobs:
           - {service: llm-gateway, dockerfile: services/llm-gateway/Dockerfile, upstream: ""}
           - {service: sandbox, dockerfile: services/sandbox/Dockerfile, upstream: ""}
           - {service: sandbox-runner, dockerfile: services/sandbox/runner/Dockerfile, upstream: ""}
-          - {service: caddy, dockerfile: "", upstream: "caddy:2.11.7-alpine"}
-          - {service: postgres, dockerfile: "", upstream: "postgres:17-alpine"}
-          - {service: redis, dockerfile: "", upstream: "redis:7.4-alpine"}
+          - {service: caddy, dockerfile: "", upstream: "caddy:2.11.7-alpine@sha256:e70b164da81ef698b3ad19af799ea6086ce6d9e48ed4079eb9fe26f6fbf14ee5"}
+          - {service: postgres, dockerfile: "", upstream: "postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73"}
+          - {service: redis, dockerfile: "", upstream: "redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe"}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
