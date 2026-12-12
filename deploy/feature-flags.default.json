@@ -1,5 +1,5 @@
 {
-  "revision": "im-collab-v2",
+  "revision": "im-collab-v2-push",
   "flags": {
     "auth.public_signup": false,
     "auth.password_reset": true,
@@ -36,6 +36,6 @@
     "im.messages.save": true,
     "im.unread.mark": true,
     "im.mentions.broadcast": true,
-    "im.push.web": false
+    "im.push.web": true
   }
 }

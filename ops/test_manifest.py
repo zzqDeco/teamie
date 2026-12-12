@@ -1193,5 +1193,60 @@ class PushManifestV4Test(unittest.TestCase):
             # Second run is idempotent.
             self.assertFalse(manifest.ensure_host_env(str(env_file), v4))
 
+    def test_ensure_host_env_provisions_vapid_once_and_preserves_custom_values(self):
+        v4 = self._v4_manifest("v0.5.3", "d")
+        with tempfile.TemporaryDirectory() as tmp:
+            env_file = Path(tmp) / "production.env"
+            env_file.write_text(
+                "APP_ORIGIN=https://teamie.example.com/\n"
+                "POSTGRES_MARKETPLACE_PASSWORD=" + "m" * 64 + "\n"
+                "MARKETPLACE_DATABASE_URL=postgres://teamie_marketplace:" + "m" * 64 + "@postgres:5432/teamie_marketplace?sslmode=disable\n"
+                "POSTGRES_PUSH_PASSWORD=" + "p" * 64 + "\n"
+                "PUSH_DATABASE_URL=postgres://teamie_push:" + "p" * 64 + "@postgres:5432/teamie_push?sslmode=disable\n"
+                "PUSH_SERVICE_TOKEN=" + "s" * 64 + "\n"
+                "REALTIME_RPC_TOKEN=" + "r" * 64 + "\n"
+                "PUSH_VAPID_PUBLIC_KEY=\n"
+                "PUSH_VAPID_PRIVATE_KEY=\n"
+                "PUSH_VAPID_SUBJECT=\n",
+                encoding="utf-8",
+            )
+            env_file.chmod(0o600)
+            self.assertTrue(manifest.ensure_host_env(str(env_file), v4))
+            first_text = env_file.read_text(encoding="utf-8")
+            parsed = dict(
+                line.split("=", 1)
+                for line in first_text.splitlines()
+                if "=" in line and not line.startswith("#")
+            )
+            pub = parsed["PUSH_VAPID_PUBLIC_KEY"]
+            priv = parsed["PUSH_VAPID_PRIVATE_KEY"]
+            sub = parsed["PUSH_VAPID_SUBJECT"]
+            self.assertEqual(sub, "https://teamie.example.com")
+            self.assertEqual(len(manifest._decode_base64url(pub, "pub")), 65)
+            self.assertEqual(manifest._decode_base64url(pub, "pub")[0], 0x04)
+            self.assertEqual(len(manifest._decode_base64url(priv, "priv")), 32)
+            # Empty placeholder lines were updated in-place without duplicates.
+            self.assertEqual(first_text.count("PUSH_VAPID_PUBLIC_KEY="), 1)
+            self.assertEqual(first_text.count("PUSH_VAPID_PRIVATE_KEY="), 1)
+            self.assertEqual(first_text.count("PUSH_VAPID_SUBJECT="), 1)
+            # Subsequent deploys never rotate or rewrite VAPID keys.
+            self.assertFalse(manifest.ensure_host_env(str(env_file), v4))
+            self.assertEqual(env_file.read_text(encoding="utf-8"), first_text)
+
+            # Partial VAPID config fails closed (never silently overwritten).
+            env_file.write_text(
+                "APP_ORIGIN=https://teamie.example.com\n"
+                "POSTGRES_MARKETPLACE_PASSWORD=" + "m" * 64 + "\n"
+                "MARKETPLACE_DATABASE_URL=postgres://teamie_marketplace:" + "m" * 64 + "@postgres:5432/teamie_marketplace?sslmode=disable\n"
+                "POSTGRES_PUSH_PASSWORD=" + "p" * 64 + "\n"
+                "PUSH_DATABASE_URL=postgres://teamie_push:" + "p" * 64 + "@postgres:5432/teamie_push?sslmode=disable\n"
+                "PUSH_SERVICE_TOKEN=" + "s" * 64 + "\n"
+                "REALTIME_RPC_TOKEN=" + "r" * 64 + "\n"
+                "PUSH_VAPID_PUBLIC_KEY=" + pub + "\n",
+                encoding="utf-8",
+            )
+            env_file.chmod(0o600)
+            self.assertFalse(manifest.ensure_host_env(str(env_file), v4))
+
 
 if __name__ == "__main__": unittest.main()
