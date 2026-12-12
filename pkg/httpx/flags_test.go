@@ -46,19 +46,26 @@ func TestPrivateContextFlagDoesNotBecomeBrowserCapability(t *testing.T) {
 	if !loaded.Flags["im.announcements.publish"] {
 		t.Fatal("expected im.announcements.publish to default on when omitted from valid older flag files")
 	}
-	if err := os.WriteFile(path, []byte(`{"revision":"announcements-off","flags":{"im.announcements.publish":false}}`), 0600); err != nil {
+	if !loaded.Flags["im.push.web"] {
+		t.Fatal("expected im.push.web to default on when omitted from valid older flag files")
+	}
+	if err := os.WriteFile(path, []byte(`{"revision":"announcements-off","flags":{"im.announcements.publish":false,"im.push.web":false}}`), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if (Flags{Path: path}).Load().Flags["im.announcements.publish"] {
+	disabled := (Flags{Path: path}).Load()
+	if disabled.Flags["im.announcements.publish"] {
 		t.Fatal("expected explicit im.announcements.publish=false to disable announcement publishing")
+	}
+	if disabled.Flags["im.push.web"] {
+		t.Fatal("expected explicit im.push.web=false to disable web push")
 	}
 }
 
 func TestDefaultFeatureFlagsEnableIMCollaborationCapabilities(t *testing.T) {
 	defaultPath := filepath.Join("..", "..", "deploy", "feature-flags.default.json")
 	loaded := (Flags{Path: defaultPath}).Load()
-	if loaded.Revision != "im-collab-v2" {
-		t.Fatalf("expected revision im-collab-v2, got %q", loaded.Revision)
+	if loaded.Revision != "im-collab-v2-push" {
+		t.Fatalf("expected revision im-collab-v2-push, got %q", loaded.Revision)
 	}
 	for _, key := range []string{
 		"im.messages.forward",
@@ -66,6 +73,7 @@ func TestDefaultFeatureFlagsEnableIMCollaborationCapabilities(t *testing.T) {
 		"im.messages.save",
 		"im.unread.mark",
 		"im.mentions.broadcast",
+		"im.push.web",
 	} {
 		if !loaded.Flags[key] {
 			t.Fatalf("expected %s enabled in default feature flags", key)
@@ -73,11 +81,5 @@ func TestDefaultFeatureFlagsEnableIMCollaborationCapabilities(t *testing.T) {
 		if !(Flags{}).Load().Flags[key] {
 			t.Fatalf("expected %s enabled in built-in default snapshot", key)
 		}
-	}
-	if loaded.Flags["im.push.web"] {
-		t.Fatal("expected im.push.web disabled by default in shipped feature flags")
-	}
-	if (Flags{}).Load().Flags["im.push.web"] {
-		t.Fatal("expected im.push.web disabled by default in built-in snapshot")
 	}
 }

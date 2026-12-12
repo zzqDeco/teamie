@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Release metadata validation and ephemeral registry authentication."""
 import argparse
+import base64
 import datetime as dt
 import hashlib
 import json
@@ -303,7 +304,16 @@ def validate_config(config, host_env, release_manifest=None):
         vapid_sub = str(push_env.get("PUSH_VAPID_SUBJECT") or "").strip()
         if any((vapid_pub, vapid_priv, vapid_sub)):
             require(all((vapid_pub, vapid_priv, vapid_sub)), "VAPID public key, private key and subject must all be set together")
-            require(vapid_sub.lower().startswith(("mailto:", "https://")), "PUSH_VAPID_SUBJECT must start with mailto: or https://")
+            pub_bytes = _decode_base64url(vapid_pub, "PUSH_VAPID_PUBLIC_KEY")
+            priv_bytes = _decode_base64url(vapid_priv, "PUSH_VAPID_PRIVATE_KEY")
+            require(len(pub_bytes) == 65 and pub_bytes[0] == 0x04,
+                    "PUSH_VAPID_PUBLIC_KEY must be a base64url-encoded 65-byte uncompressed P-256 public key")
+            require(len(priv_bytes) == 32,
+                    "PUSH_VAPID_PRIVATE_KEY must be a base64url-encoded 32-byte P-256 private key")
+            require(vapid_sub.lower().startswith(("mailto:", "https://"))
+                    and not any(ch in vapid_sub for ch in " \t\r\n\x00")
+                    and len(vapid_sub) <= 256,
+                    "PUSH_VAPID_SUBJECT must start with mailto: or https://")
         push_tokens.append(push_token)
         require(len(set(credentials + push_tokens)) == len(credentials + push_tokens), "database and push credentials must be independent")
     requires_realtime_rpc = (
@@ -364,6 +374,68 @@ def validate_config(config, host_env, release_manifest=None):
     return origin
 
 
+def _decode_base64url(raw, label):
+    text = str(raw or "").strip().rstrip("=")
+    require(bool(text) and re.fullmatch(r"[A-Za-z0-9_-]+", text) is not None,
+            f"{label} must be valid base64url")
+    pad = (-len(text)) % 4
+    require(pad != 3, f"{label} is not valid base64url")
+    try:
+        return base64.urlsafe_b64decode(text + ("=" * pad))
+    except Exception as exc:
+        raise ValueError(f"{label} is not valid base64url") from exc
+
+
+def _read_der_tlv(data, offset):
+    require(offset + 2 <= len(data), "truncated DER structure")
+    tag = data[offset]
+    length = data[offset + 1]
+    pos = offset + 2
+    if length & 0x80:
+        nbytes = length & 0x7F
+        require(1 <= nbytes <= 4 and pos + nbytes <= len(data), "invalid DER length")
+        length = int.from_bytes(data[pos:pos + nbytes], "big")
+        pos += nbytes
+    end = pos + length
+    require(end <= len(data), "DER element exceeds buffer")
+    return tag, data[pos:end], end
+
+
+def _parse_sec1_p256_der(der):
+    tag, body, end = _read_der_tlv(der, 0)
+    require(tag == 0x30 and end == len(der), "unexpected ECPrivateKey DER envelope")
+    tag, ver, pos = _read_der_tlv(body, 0)
+    require(tag == 0x02 and ver == b"\x01", "unsupported ECPrivateKey version")
+    tag, priv, pos = _read_der_tlv(body, pos)
+    require(tag == 0x04 and 1 <= len(priv) <= 32, "invalid P-256 private key OCTET STRING")
+    priv = priv.rjust(32, b"\x00")
+    pub = None
+    while pos < len(body):
+        tag, val, pos = _read_der_tlv(body, pos)
+        if tag == 0xA1:
+            btag, bitstr, bend = _read_der_tlv(val, 0)
+            require(btag == 0x03 and bend == len(val) and len(bitstr) == 66 and bitstr[0] == 0x00,
+                    "invalid P-256 public key BIT STRING")
+            pub = bitstr[1:]
+    require(pub is not None and len(pub) == 65 and pub[0] == 0x04, "missing uncompressed P-256 public key")
+    return (
+        base64.urlsafe_b64encode(pub).rstrip(b"=").decode("ascii"),
+        base64.urlsafe_b64encode(priv).rstrip(b"=").decode("ascii"),
+    )
+
+
+def _generate_vapid_keypair():
+    gen = subprocess.run(
+        ["openssl", "ecparam", "-name", "prime256v1", "-genkey", "-noout"],
+        capture_output=True, check=True,
+    )
+    der = subprocess.run(
+        ["openssl", "ec", "-outform", "DER"],
+        input=gen.stdout, capture_output=True, check=True,
+    )
+    return _parse_sec1_p256_der(der.stdout)
+
+
 def ensure_host_env(host_env, release_manifest):
     validate(release_manifest)
     env_path = Path(host_env)
@@ -418,16 +490,61 @@ def ensure_host_env(host_env, release_manifest):
             push_token = secrets.token_hex(32)
         existing_values.add(push_token)
         addition_lines.append(f"PUSH_SERVICE_TOKEN={push_token}\n")
+    has_vapid_pub = bool(entries.get("PUSH_VAPID_PUBLIC_KEY"))
+    has_vapid_priv = bool(entries.get("PUSH_VAPID_PRIVATE_KEY"))
+    has_vapid_sub = bool(entries.get("PUSH_VAPID_SUBJECT"))
+    vapid_additions = {}
+    origin = (entries.get("APP_ORIGIN") or entries.get("SITE_ADDRESS") or "").strip().rstrip("/")
+    if (
+        needs_push
+        and not any((has_vapid_pub, has_vapid_priv, has_vapid_sub))
+        and origin.lower().startswith("https://")
+        and not any(ch in origin for ch in " \t\r\n\x00")
+        and len(origin) <= 256
+    ):
+        vapid_pub, vapid_priv = _generate_vapid_keypair()
+        vapid_additions = {
+            "PUSH_VAPID_PUBLIC_KEY": vapid_pub,
+            "PUSH_VAPID_PRIVATE_KEY": vapid_priv,
+            "PUSH_VAPID_SUBJECT": origin,
+        }
     if needs_realtime_rpc and not entries.get("REALTIME_RPC_TOKEN"):
         rt_token = secrets.token_hex(32)
         while rt_token in existing_values:
             rt_token = secrets.token_hex(32)
         existing_values.add(rt_token)
         addition_lines.append(f"REALTIME_RPC_TOKEN={rt_token}\n")
-    if not addition_lines:
+    if not addition_lines and not vapid_additions:
         return False
+    if vapid_additions:
+        written = set()
+        rewritten_lines = []
+        for raw_line in raw_text.splitlines(keepends=True):
+            line_ending = "\n" if raw_line.endswith("\n") else ""
+            body = raw_line[:-1] if line_ending else raw_line
+            stripped = body.strip()
+            export_prefix = ""
+            candidate = stripped
+            if candidate.startswith("export ") and "=" in candidate[7:]:
+                export_prefix = "export "
+                candidate = candidate[7:].lstrip()
+            if stripped and not stripped.startswith("#") and "=" in candidate:
+                k, v = candidate.split("=", 1)
+                k = k.strip()
+                if k in vapid_additions and not v.strip().strip("'\""):
+                    if k not in written:
+                        rewritten_lines.append(f"{export_prefix}{k}={vapid_additions[k]}{line_ending or chr(10)}")
+                        written.add(k)
+                    continue
+            rewritten_lines.append(raw_line)
+        base_text = "".join(rewritten_lines)
+        for k, v in vapid_additions.items():
+            if k not in written:
+                addition_lines.append(f"{k}={v}\n")
+    else:
+        base_text = raw_text
     addition = "".join(addition_lines)
-    updated = raw_text + ("" if not raw_text or raw_text.endswith("\n") else "\n") + addition
+    updated = base_text + ("" if not addition or not base_text or base_text.endswith("\n") else "\n") + addition
     fd, tmp_name = tempfile.mkstemp(prefix=".production.env.", dir=str(env_path.parent))
     try:
         os.chmod(fd, 0o600)

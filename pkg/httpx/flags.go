@@ -33,13 +33,14 @@ var Implemented = map[string]bool{
 
 var defaultEnabledWhenOmitted = map[string]bool{
 	"im.announcements.publish": true,
+	"im.push.web":              true,
 }
 
 // Load reads and intersects the feature-flag file with Implemented capabilities, failing closed on error.
 func (f Flags) Load() Snapshot {
 	s := Snapshot{Revision: "default-v1", Flags: map[string]bool{}}
 	for k, v := range Implemented {
-		s.Flags[k] = v && k != "auth.public_signup" && k != "im.push.web" && !strings.HasPrefix(k, "agents.")
+		s.Flags[k] = v && k != "auth.public_signup" && !strings.HasPrefix(k, "agents.")
 	}
 	if f.Path == "" {
 		return s
