@@ -375,10 +375,11 @@ def validate_config(config, host_env, release_manifest=None):
 
 
 def _decode_base64url(raw, label):
-    text = str(raw or "").strip()
-    require(bool(text) and "=" not in text and re.fullmatch(r"[A-Za-z0-9_-]+", text) is not None,
-            f"{label} must be unpadded base64url")
+    text = str(raw or "").strip().rstrip("=")
+    require(bool(text) and re.fullmatch(r"[A-Za-z0-9_-]+", text) is not None,
+            f"{label} must be valid base64url")
     pad = (-len(text)) % 4
+    require(pad != 3, f"{label} is not valid base64url")
     try:
         return base64.urlsafe_b64decode(text + ("=" * pad))
     except Exception as exc:

@@ -1225,6 +1225,15 @@ class PushManifestV4Test(unittest.TestCase):
             self.assertEqual(len(manifest._decode_base64url(pub, "pub")), 65)
             self.assertEqual(manifest._decode_base64url(pub, "pub")[0], 0x04)
             self.assertEqual(len(manifest._decode_base64url(priv, "priv")), 32)
+            # Standard padded base64url VAPID keys remain accepted, matching Go's DecodeBase64URL.
+            self.assertEqual(
+                manifest._decode_base64url(pub + "==", "pub"),
+                manifest._decode_base64url(pub, "pub"),
+            )
+            self.assertEqual(
+                manifest._decode_base64url(priv + "=", "priv"),
+                manifest._decode_base64url(priv, "priv"),
+            )
             # Empty placeholder lines were updated in-place without duplicates.
             self.assertEqual(first_text.count("PUSH_VAPID_PUBLIC_KEY="), 1)
             self.assertEqual(first_text.count("PUSH_VAPID_PRIVATE_KEY="), 1)
