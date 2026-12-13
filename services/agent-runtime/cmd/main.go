@@ -21,11 +21,8 @@ import (
 	"teamie/services/agent-runtime/internal/infra/rpcclient"
 )
 
-var BuildVersion = "unreleased"
-var BuildSHA = "unknown"
-
 func main() {
-	stopLogging := observability.Configure("teamie.agent-runtime", BuildVersion, BuildSHA)
+	stopLogging := observability.Configure("teamie.agent-runtime", httpx.BuildVersion, httpx.BuildSHA)
 	defer stopLogging()
 	for _, k := range []string{"DATABASE_URL", "AGENT_RUNTIME_TOKEN", "IM_PRINCIPAL_RUNTIME_TOKEN", "GATEWAY_RUNTIME_TOKEN", "SANDBOX_RUNTIME_TOKEN"} {
 		if os.Getenv(k) == "" {
@@ -89,8 +86,8 @@ func main() {
 	h := server.Default(server.WithHostPorts(httpx.Env("HTTP_ADDR", ":8085")), server.WithMaxRequestBodySize(16384))
 	(&httpadapter.Handler{
 		App:     appSvc,
-		Version: BuildVersion,
-		SHA:     BuildSHA,
+		Version: httpx.BuildVersion,
+		SHA:     httpx.BuildSHA,
 	}).RegisterRoutes(h)
 	ctrl := httpx.DrainControllerFor(h)
 
