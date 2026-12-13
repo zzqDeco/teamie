@@ -54,11 +54,13 @@ jobs:
   verify:
     needs: validate
     uses: ./.github/workflows/ci.yml
+    with:
+      skip_containers: true
     permissions:
       contents: read
 
   images:
-    needs: [validate, verify]
+    needs: [validate]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -68,7 +70,7 @@ jobs:
       contents: read
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 8
       matrix:
         include:
           - {service: identity, dockerfile: services/identity/Dockerfile, upstream: ""}
@@ -136,8 +138,8 @@ jobs:
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.revision=${{ needs.validate.outputs.sha }}
             org.opencontainers.image.version=${{ needs.validate.outputs.version }}
+          # Read warm BuildKit layers cached by main CI without writing dead per-release caches.
           cache-from: type=gha,scope=${{ matrix.service }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
       - name: Mirror infrastructure image to ACR
         if: matrix.upstream != ''
         id: mirror
@@ -176,7 +178,7 @@ jobs:
           retention-days: 30
 
   manifest:
-    needs: [validate, images]
+    needs: [validate, verify, images]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
