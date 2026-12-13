@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [main]
   workflow_call:
+    inputs:
+      run_containers:
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -73,9 +77,31 @@ jobs:
         env:
           DATABASE_URL_TEST: postgres://postgres:ci-only-postgres@127.0.0.1:5432/teamie_test?sslmode=disable
         run: |
-          for module in pkg contracts/gen/im services/identity services/chat services/realtime services/marketplace services/push; do
-            (cd "$module" && go test -race ./... && go vet ./... && go build ./...)
-          done
+          logs=$(mktemp -d)
+          trap 'rm -rf "$logs"' EXIT
+          run_lane() {
+            local log=$1
+            shift
+            (
+              set -euo pipefail
+              for module in "$@"; do
+                printf '=== %s ===\n' "$module"
+                (cd "$module" && go test -race ./... && go vet ./... && go build ./...)
+              done
+            ) >"$log" 2>&1
+          }
+          # services/identity uses per-test isolated PostgreSQL schemas and no Redis, so it can
+          # overlap safely with the remaining IM modules on the 4-vCPU runner.
+          run_lane "$logs/identity.log" services/identity &
+          pid_identity=$!
+          run_lane "$logs/im.log" pkg contracts/gen/im services/chat services/realtime services/marketplace services/push &
+          pid_im=$!
+          status=0
+          wait "$pid_identity" || status=1
+          wait "$pid_im" || status=1
+          cat "$logs/identity.log"
+          cat "$logs/im.log"
+          exit "$status"
       - name: Full HTTP and WebSocket acceptance against disposable processes
         run: bash ops/ci-acceptance.sh
 
@@ -125,9 +151,31 @@ jobs:
           TEAMIE_RUNTIME_TEST_DATABASE_URL: postgres://postgres:ci-only-postgres@127.0.0.1:5432/runtime_test?sslmode=disable
           DATABASE_URL_TEST: postgres://postgres:ci-only-postgres@127.0.0.1:5432/teamie_test?sslmode=disable
         run: |
-          for module in contracts/gen/agent services/agent-control services/agent-runtime services/llm-gateway services/sandbox; do
-            (cd "$module" && go test -race -timeout 300s ./... && go vet ./... && go build ./...)
-          done
+          logs=$(mktemp -d)
+          trap 'rm -rf "$logs"' EXIT
+          run_lane() {
+            local log=$1
+            shift
+            (
+              set -euo pipefail
+              for module in "$@"; do
+                printf '=== %s ===\n' "$module"
+                (cd "$module" && go test -race -timeout 300s ./... && go vet ./... && go build ./...)
+              done
+            ) >"$log" 2>&1
+          }
+          # services/agent-runtime tests against the dedicated runtime_test database while the
+          # remaining agent modules use teamie_test, allowing safe 2-lane parallelism.
+          run_lane "$logs/runtime.log" services/agent-runtime &
+          pid_runtime=$!
+          run_lane "$logs/agents.log" contracts/gen/agent services/agent-control services/llm-gateway services/sandbox &
+          pid_agents=$!
+          status=0
+          wait "$pid_runtime" || status=1
+          wait "$pid_agents" || status=1
+          cat "$logs/runtime.log"
+          cat "$logs/agents.log"
+          exit "$status"
       - name: Verify operator isolation evidence with the real Sandbox runner
         run: |
           (cd services/sandbox && go build -o "$RUNNER_TEMP/sandboxctl" ./cmd/sandboxctl)
@@ -146,11 +194,12 @@ jobs:
           POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
 
   containers:
+    if: ${{ github.event_name != 'workflow_call' || inputs.run_containers }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 11
       matrix:
         include:
           - {service: identity, dockerfile: services/identity/Dockerfile}
