@@ -608,9 +608,13 @@ func TestGlobalSearchFileTypeClassificationForwardedAndHTTPValidation(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	binAtt, err := s.UploadAttachment(ctx, owner.ID, ch1.ID, "archive-bundle.bin", []byte{0xde, 0xad, 0xbe, 0xef})
+	// Include NUL/control bytes so http.DetectContentType sniffs application/octet-stream (not text/plain).
+	binAtt, err := s.UploadAttachment(ctx, owner.ID, ch1.ID, "archive-bundle.bin", []byte{0x00, 0xff, 0xfe, 0x01, 0xde, 0xad, 0xbe, 0xef})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if binAtt.MediaType != "application/octet-stream" {
+		t.Fatalf("expected binary attachment mediaType application/octet-stream, got %q", binAtt.MediaType)
 	}
 
 	mImg, _, err := s.SendWithAttachments(ctx, owner, ch1.ID, httpx.ID(), "截图", nil, []string{imgAtt.ID})
