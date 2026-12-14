@@ -1167,4 +1167,31 @@ describe("model gateway ops & usage endpoints", () => {
       "admin-token",
     );
   });
+
+  it("encodes fileType filter on global message search", async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ items: [] }), { status: 200 }),
+      );
+    vi.stubGlobal("fetch", fetch);
+    const client = new TeamieClient();
+    client.csrfToken = "user-token";
+
+    await client.searchGlobalMessages({
+      conversationId: "c-1",
+      senderId: "u-2",
+      fileType: "document",
+      limit: 20,
+    });
+
+    const url = new URL(fetch.mock.calls[0][0], "https://example.test");
+    expect(url.pathname).toBe(IDL_ROUTES.SearchMessages.path);
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      conversationId: "c-1",
+      senderId: "u-2",
+      fileType: "document",
+      limit: "20",
+    });
+  });
 });

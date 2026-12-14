@@ -1,27 +1,53 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
-import { CornerUpLeft, LoaderCircle, Search } from "lucide-react";
+import { LoaderCircle, Search } from "lucide-react";
 import { api } from "@teamie/api-client";
-import type { Attachment, Message, MessagePage } from "@teamie/api-client";
-import { MessageAttachments } from "./attachments";
-import { useChatState } from "./chat";
+import type {
+  GlobalSearchOptions,
+  Member,
+  MessagePage,
+  SearchFileType,
+} from "@teamie/api-client";
+import { useChat, useChatState } from "./chat";
 import { errorText } from "./errors";
 import { chatStore, reconcileMessages } from "./store";
-import { AgentBadge } from "./agent-ui";
 import { Button, IconButton, Modal, Notice, Tabs } from "./ui";
 import { ICON } from "./icons";
-import { plainPreview, searchSnippet } from "./chat/plain-preview";
-import { formatDateTime } from "./format-datetime";
 import { isComposingKey } from "./mentions";
+import { ConversationSearchFilters } from "./search/conversation-search-filters";
+import type { ConversationSenderOption } from "./search/conversation-search-filters";
+import {
+  ConversationSearchResultItem,
+  matchesMessageBody,
+  matchingAttachments,
+} from "./search/conversation-search-item";
+import {
+  isInvertedDateTimeRange,
+  isoDateTimeBoundary,
+  presetStartIso,
+} from "./search/search-filters-util";
+import type { DatePreset } from "./search/search-filters-util";
 import "./styles/conversation-search.css";
 
 type SearchResult = MessagePage & {
   key: string;
+  cursor?: string;
+  frozenAfter?: string;
+  frozenBefore?: string;
+  usedGlobalApi: boolean;
   error: string;
   loadingMore: boolean;
 };
 type SearchMode = "messages" | "files";
-type RememberedSearch = { query: string; mode: SearchMode };
+type RememberedSearch = {
+  query: string;
+  mode: SearchMode;
+  senderId: string;
+  datePreset: DatePreset;
+  customAfter: string;
+  customBefore: string;
+  fileType: "" | SearchFileType;
+};
 
 // Last keyword/mode per account and conversation, in memory only. The whole
 // map is dropped whenever the signed-in account changes (or signs out), so a
@@ -37,61 +63,6 @@ chatStore.subscribe(() => {
 const memoryKey = (userId: string, conversationId: string) =>
   `${userId}\u0000${conversationId}`;
 
-function resolveSnippet(body: string, query: string) {
-  const preview = plainPreview(body);
-  const queryLower = query.toLowerCase();
-  const source =
-    preview &&
-    (!queryLower ||
-      preview.toLowerCase().includes(queryLower) ||
-      !body.toLowerCase().includes(queryLower))
-      ? preview
-      : body;
-  return searchSnippet(source, query, 120);
-}
-
-function formatSnippetText(body: string, query: string): string {
-  const snippet = resolveSnippet(body, query);
-  return `${snippet.truncatedStart ? "…" : ""}${snippet.text}${snippet.truncatedEnd ? "…" : ""}`;
-}
-
-/** Plain-text window around the first match, with literal matches marked. */
-function Snippet({ body, query }: { body: string; query: string }) {
-  const snippet = resolveSnippet(body, query);
-  const literal = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const parts = query
-    ? snippet.text.split(new RegExp(`(${literal})`, "giu"))
-    : [snippet.text];
-  return (
-    <>
-      {snippet.truncatedStart && "…"}
-      {parts.map((part, i) => (i % 2 ? <mark key={i}>{part}</mark> : part))}
-      {snippet.truncatedEnd && "…"}
-    </>
-  );
-}
-
-function matchingAttachments(
-  message: Message,
-  termLower: string,
-): Attachment[] {
-  const files = [
-    ...(message.attachments || []),
-    ...(message.forwarded?.attachments || []),
-  ];
-  return termLower
-    ? files.filter((file) => file.filename.toLowerCase().includes(termLower))
-    : files;
-}
-
-function matchesMessageBody(message: Message, termLower: string): boolean {
-  return (
-    Boolean(termLower) &&
-    (message.body.toLowerCase().includes(termLower) ||
-      Boolean(message.forwarded?.body.toLowerCase().includes(termLower)))
-  );
-}
-
 export function ConversationSearch({
   conversationId,
   onClose,
@@ -101,6 +72,7 @@ export function ConversationSearch({
   onClose: () => void;
   onLocate: (messageId: string) => void;
 }) {
+  const chat = useChat();
   const snapshot = useChatState();
   // The account this dialog was opened for; keywords are only remembered
   // while that account is still the signed-in one.
@@ -110,6 +82,18 @@ export function ConversationSearch({
   );
   const [query, setQuery] = useState(restored?.query ?? "");
   const [mode, setMode] = useState<SearchMode>(restored?.mode ?? "messages");
+  const [senderId, setSenderId] = useState(restored?.senderId ?? "");
+  const [datePreset, setDatePreset] = useState<DatePreset>(
+    restored?.datePreset ?? "any",
+  );
+  const [customAfter, setCustomAfter] = useState(restored?.customAfter ?? "");
+  const [customBefore, setCustomBefore] = useState(
+    restored?.customBefore ?? "",
+  );
+  const [fileType, setFileType] = useState<"" | SearchFileType>(
+    restored?.fileType ?? "",
+  );
+  const [workspaceMembers, setWorkspaceMembers] = useState<Member[]>([]);
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<SearchResult | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -118,14 +102,55 @@ export function ConversationSearch({
   const requests = useRef(new Set<AbortController>());
   const sequence = useRef(0);
   const generation = chatStore.generation;
+  const conversation = snapshot.conversations[conversationId];
+  const workspaceId = conversation?.workspaceId || "";
+  const workspaceKnown = Boolean(
+    workspaceId && chat.data?.workspaces?.some((w) => w.id === workspaceId),
+  );
+
+  useEffect(() => {
+    if (!workspaceKnown) {
+      setWorkspaceMembers([]);
+      return;
+    }
+    let active = true;
+    void api
+      .members(workspaceId)
+      .then((res) => {
+        if (active) setWorkspaceMembers(res.members || []);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [workspaceId, workspaceKnown]);
+
   const term = query.trim();
   const valid = Array.from(term).length <= 200;
-  const enabled = valid && (mode === "files" || !!term);
+  const invertedCustomDates =
+    datePreset === "custom" &&
+    isInvertedDateTimeRange(customAfter, "", customBefore, "");
+  const hasTimeFilter =
+    datePreset === "today" ||
+    datePreset === "7d" ||
+    datePreset === "30d" ||
+    (datePreset === "custom" && Boolean(customAfter || customBefore));
+  const hasAdvancedFilter = Boolean(senderId || fileType || hasTimeFilter);
+  const hasAnyFilter = Boolean(senderId || fileType || datePreset !== "any");
+  const enabled =
+    valid &&
+    !invertedCustomDates &&
+    (mode === "files" || Boolean(term) || hasAdvancedFilter);
   const key = JSON.stringify([
     conversationId,
     generation,
     mode,
     term,
+    senderId,
+    fileType,
+    datePreset,
+    datePreset === "custom" ? customAfter : "",
+    datePreset === "custom" ? customBefore : "",
     revision,
   ]);
   const page = result?.key === key ? result : null;
@@ -135,6 +160,38 @@ export function ConversationSearch({
     ...(mode === "files" ? { content: "files" as const } : {}),
   };
 
+  const senderOptions = useMemo(() => {
+    const map = new Map<string, ConversationSenderOption>();
+    const allowedIds =
+      conversation &&
+      conversation.type !== "channel" &&
+      conversation.memberIds.length > 0
+        ? new Set(conversation.memberIds)
+        : null;
+    for (const member of workspaceMembers) {
+      if (allowedIds && !allowedIds.has(member.userId)) continue;
+      map.set(member.userId, {
+        userId: member.userId,
+        displayName: member.displayName,
+        kind: member.kind,
+      });
+    }
+    for (const msg of [
+      ...(snapshot.messages[conversationId] || []),
+      ...(page?.messages || []),
+    ]) {
+      if (!msg.senderId || map.has(msg.senderId)) continue;
+      map.set(msg.senderId, {
+        userId: msg.senderId,
+        displayName: msg.senderName || msg.senderId,
+        kind: msg.senderKind,
+      });
+    }
+    return [...map.values()].sort((a, b) =>
+      a.displayName.localeCompare(b.displayName, "zh-Hans-CN"),
+    );
+  }, [conversation, conversationId, page?.messages, snapshot.messages, workspaceMembers]);
+
   useEffect(() => {
     input.current?.focus();
     if (selectRestored.current) input.current?.select();
@@ -143,9 +200,36 @@ export function ConversationSearch({
   useEffect(() => {
     if (!owner || chatStore.getSnapshot().userId !== owner) return;
     const entry = memoryKey(owner, conversationId);
-    if (query.trim() || mode !== "messages") remembered.set(entry, { query, mode });
-    else remembered.delete(entry);
-  }, [owner, conversationId, query, mode]);
+    if (
+      query.trim() ||
+      mode !== "messages" ||
+      senderId ||
+      fileType ||
+      datePreset !== "any"
+    ) {
+      remembered.set(entry, {
+        query,
+        mode,
+        senderId,
+        datePreset,
+        customAfter,
+        customBefore,
+        fileType,
+      });
+    } else {
+      remembered.delete(entry);
+    }
+  }, [
+    owner,
+    conversationId,
+    query,
+    mode,
+    senderId,
+    datePreset,
+    customAfter,
+    customBefore,
+    fileType,
+  ]);
   useEffect(() => {
     const operation = ++sequence.current;
     const activeRequests = requests.current;
@@ -158,33 +242,92 @@ export function ConversationSearch({
       ? setTimeout(
           () => {
             activeRequests.add(controller);
+            if (!hasAdvancedFilter) {
+              void api
+                .searchMessages(
+                  conversationId,
+                  {
+                    q: term,
+                    ...(mode === "files" ? { content: "files" as const } : {}),
+                  },
+                  controller.signal,
+                )
+                .then((response) => {
+                  if (current())
+                    setResult({
+                      ...response,
+                      key,
+                      usedGlobalApi: false,
+                      error: "",
+                      loadingMore: false,
+                    });
+                })
+                .catch((error) => {
+                  if (current())
+                    setResult({
+                      key,
+                      messages: [],
+                      hasMore: false,
+                      usedGlobalApi: false,
+                      loadingMore: false,
+                      error: errorText(error),
+                    });
+                })
+                .finally(() => activeRequests.delete(controller));
+              return;
+            }
+            const frozenAfter =
+              datePreset === "today" ||
+              datePreset === "7d" ||
+              datePreset === "30d"
+                ? presetStartIso(datePreset)
+                : datePreset === "custom"
+                  ? isoDateTimeBoundary(customAfter, "", false)
+                  : undefined;
+            const frozenBefore =
+              datePreset === "custom"
+                ? isoDateTimeBoundary(customBefore, "", true)
+                : undefined;
+            const reqOptions: GlobalSearchOptions = {
+              conversationId,
+              limit: 20,
+            };
+            if (term) reqOptions.q = term;
+            if (senderId) reqOptions.senderId = senderId;
+            if (fileType) reqOptions.fileType = fileType;
+            else if (mode === "files") reqOptions.hasFiles = true;
+            if (frozenAfter) reqOptions.after = frozenAfter;
+            if (frozenBefore) reqOptions.before = frozenBefore;
             void api
-              .searchMessages(
-                conversationId,
-                {
-                  q: term,
-                  ...(mode === "files" ? { content: "files" as const } : {}),
-                },
-                controller.signal,
-              )
+              .searchGlobalMessages(reqOptions, controller.signal)
               .then((response) => {
-                if (current())
+                if (current()) {
                   setResult({
-                    ...response,
                     key,
+                    messages: response.items.map((it) => it.message),
+                    hasMore: Boolean(response.cursor),
+                    cursor: response.cursor,
+                    frozenAfter,
+                    frozenBefore,
+                    usedGlobalApi: true,
                     error: "",
                     loadingMore: false,
                   });
+                }
               })
               .catch((error) => {
-                if (current())
+                if (current()) {
                   setResult({
                     key,
                     messages: [],
                     hasMore: false,
+                    frozenAfter,
+                    frozenBefore,
+                    usedGlobalApi: true,
                     loadingMore: false,
                     error: errorText(error),
                   });
+                }
               })
               .finally(() => activeRequests.delete(controller));
           },
@@ -197,7 +340,20 @@ export function ConversationSearch({
       activeRequests.forEach((request) => request.abort());
       activeRequests.clear();
     };
-  }, [conversationId, generation, mode, term, key, enabled]);
+  }, [
+    conversationId,
+    customAfter,
+    customBefore,
+    datePreset,
+    enabled,
+    fileType,
+    generation,
+    hasAdvancedFilter,
+    key,
+    mode,
+    senderId,
+    term,
+  ]);
 
   async function more() {
     if (!page?.hasMore || page.loadingMore || !page.messages.length) return;
@@ -210,22 +366,55 @@ export function ConversationSearch({
     requests.current.add(controller);
     setResult({ ...page, error: "", loadingMore: true });
     try {
-      const response = await api.searchMessages(
-        conversationId,
-        { ...options, beforeSeq: page.messages[0].seq },
-        controller.signal,
-      );
-      if (current())
-        setResult((old) =>
-          old?.key === key
-            ? {
-                ...old,
-                messages: reconcileMessages(old.messages, response.messages),
-                hasMore: response.hasMore,
-                loadingMore: false,
-              }
-            : old,
+      if (page.usedGlobalApi) {
+        const reqOptions: GlobalSearchOptions = {
+          conversationId,
+          limit: 20,
+          cursor: page.cursor,
+        };
+        if (term) reqOptions.q = term;
+        if (senderId) reqOptions.senderId = senderId;
+        if (fileType) reqOptions.fileType = fileType;
+        else if (mode === "files") reqOptions.hasFiles = true;
+        if (page.frozenAfter) reqOptions.after = page.frozenAfter;
+        if (page.frozenBefore) reqOptions.before = page.frozenBefore;
+        const response = await api.searchGlobalMessages(
+          reqOptions,
+          controller.signal,
         );
+        if (current())
+          setResult((old) =>
+            old?.key === key
+              ? {
+                  ...old,
+                  messages: reconcileMessages(
+                    old.messages,
+                    response.items.map((it) => it.message),
+                  ),
+                  hasMore: Boolean(response.cursor),
+                  cursor: response.cursor,
+                  loadingMore: false,
+                }
+              : old,
+          );
+      } else {
+        const response = await api.searchMessages(
+          conversationId,
+          { ...options, beforeSeq: page.messages[0].seq },
+          controller.signal,
+        );
+        if (current())
+          setResult((old) =>
+            old?.key === key
+              ? {
+                  ...old,
+                  messages: reconcileMessages(old.messages, response.messages),
+                  hasMore: response.hasMore,
+                  loadingMore: false,
+                }
+              : old,
+          );
+      }
     } catch (error) {
       if (current())
         setResult((old) =>
@@ -297,13 +486,26 @@ export function ConversationSearch({
             ? { ...message, forwarded: fromPage.forwarded }
             : message;
         })
-        .filter(
-          (message) =>
-            !message.retractedAt &&
-            (mode === "files"
-              ? matchingAttachments(message, termLower).length > 0
-              : matchesMessageBody(message, termLower)),
-        )
+        .filter((message) => {
+          if (message.retractedAt) return false;
+          if (senderId && message.senderId !== senderId) return false;
+          if (mode === "files") {
+            return matchingAttachments(message, termLower, fileType).length > 0;
+          }
+          if (fileType) {
+            const hasMatchingFile =
+              matchingAttachments(message, "", fileType).length > 0;
+            if (!hasMatchingFile) return false;
+            return (
+              !termLower ||
+              matchesMessageBody(message, termLower) ||
+              matchingAttachments(message, termLower, fileType).length > 0
+            );
+          }
+          return !termLower
+            ? hasAdvancedFilter
+            : matchesMessageBody(message, termLower);
+        })
         .reverse()
     : [];
   return (
@@ -344,15 +546,45 @@ export function ConversationSearch({
           )}
         </IconButton>
       </form>
+      <ConversationSearchFilters
+        senders={senderOptions}
+        senderId={senderId}
+        datePreset={datePreset}
+        customAfter={customAfter}
+        customBefore={customBefore}
+        fileType={fileType}
+        hasActiveFilters={hasAnyFilter}
+        onSenderChange={setSenderId}
+        onDatePresetChange={(next) => {
+          setDatePreset(next);
+          if (next !== "custom") {
+            setCustomAfter("");
+            setCustomBefore("");
+          }
+        }}
+        onCustomAfterChange={setCustomAfter}
+        onCustomBeforeChange={setCustomBefore}
+        onFileTypeChange={setFileType}
+        onReset={() => {
+          setSenderId("");
+          setDatePreset("any");
+          setCustomAfter("");
+          setCustomBefore("");
+          setFileType("");
+        }}
+      />
       {!valid && <Notice kind="error">关键词最多 200 个字符</Notice>}
+      {invertedCustomDates && (
+        <Notice kind="error">起始日期不能晚于结束日期</Notice>
+      )}
       <div className="search-results" aria-busy={pending}>
         {pending && (
           <p className="search-empty" role="status">
             正在查找…
           </p>
         )}
-        {!term && mode === "messages" && (
-          <p className="search-empty">输入关键词搜索</p>
+        {!term && mode === "messages" && !hasAdvancedFilter && (
+          <p className="search-empty">输入关键词或选择筛选条件搜索</p>
         )}
         {page?.error && <Notice kind="error">{page.error}</Notice>}
         {page && !page.error && !messages.length && (
@@ -365,81 +597,19 @@ export function ConversationSearch({
           className="search-result-list"
           aria-label="搜索结果"
         >
-          {messages.map((message) => {
-            const sent = formatDateTime(message.createdAt, "datetime");
-            const forwarded = message.forwarded;
-            const forwardedMatches = Boolean(
-              forwarded?.body &&
-                forwarded.body.toLowerCase().includes(termLower),
-            );
-            const snippetParts: string[] = [];
-            if (message.body || !forwardedMatches) {
-              const text = formatSnippetText(message.body, term);
-              if (text) snippetParts.push(text);
-            }
-            if (forwardedMatches && forwarded) {
-              snippetParts.push(
-                `转发自 ${forwarded.senderName}：${formatSnippetText(forwarded.body, term)}`,
-              );
-            }
-            const accessibleLabel = snippetParts.length
-              ? `${message.senderName} · ${sent} · ${snippetParts.join(" · ")}`
-              : `${message.senderName} · ${sent}`;
-            return (
-              <li key={message.id}>
-                <div className="search-result-meta">
-                  <b>{message.senderName}</b>
-                  {message.senderKind === "agent" && <AgentBadge />}
-                  <time
-                    dateTime={message.createdAt}
-                    title={formatDateTime(message.createdAt, "full")}
-                  >
-                    {sent}
-                  </time>
-                </div>
-                {mode === "messages" ? (
-                  <button
-                    type="button"
-                    data-search-result=""
-                    className="search-message-result"
-                    onClick={() => onLocate(message.id)}
-                    onKeyDown={onResultKey}
-                    aria-label={accessibleLabel}
-                  >
-                    {(message.body || !forwardedMatches) && (
-                      <span className="search-comment-snippet">
-                        <Snippet body={message.body} query={term} />
-                      </span>
-                    )}
-                    {forwardedMatches && forwarded && (
-                      <span className="search-forwarded-snippet">
-                        <span className="search-forwarded-label">
-                          转发自 {forwarded.senderName}：
-                        </span>
-                        <Snippet body={forwarded.body} query={term} />
-                      </span>
-                    )}
-                  </button>
-                ) : (
-                  <MessageAttachments
-                    conversationId={conversationId}
-                    attachments={matchingAttachments(message, termLower)}
-                  />
-                )}
-                {mode === "files" && (
-                  <button
-                    type="button"
-                    data-search-result=""
-                    className="search-source"
-                    onClick={() => onLocate(message.id)}
-                    onKeyDown={onResultKey}
-                  >
-                    <CornerUpLeft size={ICON.xs} /> 查看消息
-                  </button>
-                )}
-              </li>
-            );
-          })}
+          {messages.map((message) => (
+            <ConversationSearchResultItem
+              key={message.id}
+              conversationId={conversationId}
+              message={message}
+              mode={mode}
+              term={term}
+              termLower={termLower}
+              fileType={fileType}
+              onLocate={onLocate}
+              onResultKey={onResultKey}
+            />
+          ))}
         </ol>
         {page?.hasMore && (
           <Button

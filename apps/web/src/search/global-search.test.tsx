@@ -587,4 +587,174 @@ describe("PR-2 global cross-conversation search UI", () => {
       expect.any(AbortSignal),
     );
   });
+
+  it("supports fileType filter, freezes 7d/today window across loadMore, supports custom time-of-day, and filters ConversationSearch via global search", async () => {
+    const docHit: GlobalSearchItem = {
+      message: makeMessage("m-doc-1", "c-1", 15, "架构方案文档", {
+        attachments: [
+          {
+            id: "att-doc",
+            filename: "arch.docx",
+            mediaType: "application/zip",
+            sizeBytes: 4096,
+            sha256: "h-doc",
+          },
+        ],
+      }),
+      conversation: {
+        id: "c-1",
+        workspaceId: "ws-1",
+        name: "general",
+        type: "channel",
+      },
+      workspaceName: "研发工作空间",
+    };
+    const docHit2: GlobalSearchItem = {
+      message: makeMessage("m-doc-2", "c-1", 14, "旧方案文档"),
+      conversation: {
+        id: "c-1",
+        workspaceId: "ws-1",
+        name: "general",
+        type: "channel",
+      },
+      workspaceName: "研发工作空间",
+    };
+
+    const searchSpy = vi
+      .spyOn(api, "searchGlobalMessages")
+      .mockImplementation(async (options) => {
+        if (options?.cursor === "c-next") return { items: [docHit2] };
+        return { items: [docHit], cursor: "c-next" };
+      });
+
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter initialEntries={["/app/search?range=7d"]}>
+            <GlobalSearchView onMenu={vi.fn()} />
+            <LocationProbe />
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+    });
+    await flush(300);
+
+    const initialAfter = searchSpy.mock.calls[0]?.[0]?.after;
+    expect(initialAfter).toBeTruthy();
+
+    // Advance clock by 5 minutes before loadMore -> frozen after timestamp must NOT drift!
+    vi.advanceTimersByTime(5 * 60 * 1000);
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>(".global-search-more")!.click();
+      await Promise.resolve();
+    });
+    expect(searchSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        after: initialAfter,
+        cursor: "c-next",
+      }),
+      expect.any(AbortSignal),
+    );
+
+    // Select attachment type = document
+    const fileTypeSelect = host.querySelector<HTMLSelectElement>(
+      'select[aria-label="按附件类型筛选"]',
+    )!;
+    await act(async () => {
+      setInputValue(fileTypeSelect, "document");
+    });
+    await flush(300);
+    expect(searchSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({ fileType: "document" }),
+      expect.any(AbortSignal),
+    );
+    expect(host.querySelector('[data-testid="loc"]')?.textContent).toContain(
+      "fileType=document",
+    );
+
+    // Switch to custom date + time-of-day
+    const dateSelect = host.querySelector<HTMLSelectElement>(
+      'select[aria-label="按时间范围筛选"]',
+    )!;
+    await act(async () => {
+      setInputValue(dateSelect, "custom");
+    });
+    await act(async () => {
+      setInputValue(
+        host.querySelector<HTMLInputElement>('input[aria-label="起始日期"]')!,
+        "2026-11-24",
+      );
+    });
+    await act(async () => {
+      setInputValue(
+        host.querySelector<HTMLInputElement>('input[aria-label="结束日期"]')!,
+        "2026-11-24",
+      );
+    });
+    await act(async () => {
+      setInputValue(
+        host.querySelector<HTMLInputElement>('input[aria-label="起始时间"]')!,
+        "09:30",
+      );
+    });
+    await act(async () => {
+      setInputValue(
+        host.querySelector<HTMLInputElement>('input[aria-label="结束时间"]')!,
+        "18:15",
+      );
+    });
+    await flush(300);
+    expect(searchSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        after: new Date(2026, 10, 24, 9, 30, 0, 0).toISOString(),
+        before: new Date(2026, 10, 24, 18, 15, 59, 999).toISOString(),
+      }),
+      expect.any(AbortSignal),
+    );
+
+    // Sender popover ArrowDown moves focus from search input into listbox options
+    const senderTrigger = host.querySelector<HTMLButtonElement>(
+      "#global-search-sender-select",
+    )!;
+    await act(async () => {
+      senderTrigger.click();
+    });
+    const senderSearch = host.querySelector<HTMLInputElement>(
+      ".search-sender-filter-input",
+    )!;
+    await act(async () => {
+      senderSearch.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
+      );
+    });
+    expect(document.activeElement?.className).toContain("search-sender-option");
+
+    // In-conversation search routes sender/fileType filters through searchGlobalMessages
+    await act(async () => {
+      root.render(
+        <ConversationSearch
+          conversationId="c-1"
+          onClose={vi.fn()}
+          onLocate={vi.fn()}
+        />,
+      );
+    });
+    await flush(50);
+
+    const convFileType = host.querySelector<HTMLSelectElement>(
+      '.conv-search-filters select[aria-label="按附件类型筛选"]',
+    )!;
+    await act(async () => {
+      setInputValue(convFileType, "document");
+    });
+    await flush(50);
+    expect(searchSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        conversationId: "c-1",
+        fileType: "document",
+      }),
+      expect.any(AbortSignal),
+    );
+    expect(host.textContent).toContain("arch.docx");
+  });
 });

@@ -1796,6 +1796,9 @@ func RegisterChatHTTPServiceHertzServer(r *route.RouterGroup, srv ChatHTTPServer
 				if v := c.Query("limit"); v != "" {
 					req.Limit = &v
 				}
+				if v := c.Query("fileType"); v != "" {
+					req.FileType = &v
+				}
 				resp, err := srv.SearchMessages(ctx, &req)
 				if err != nil {
 					m.WriteDomainError(ctx, c, err)
@@ -1837,6 +1840,9 @@ func RegisterChatHTTPServiceHertzServer(r *route.RouterGroup, srv ChatHTTPServer
 			}
 			if v := c.Query("limit"); v != "" {
 				req.Limit = &v
+			}
+			if v := c.Query("fileType"); v != "" {
+				req.FileType = &v
 			}
 			resp, err := srv.SearchMessages(ctx, &req)
 			if err != nil {
@@ -3018,6 +3024,9 @@ func RegisterChatHTTPServer(mux *http.ServeMux, srv ChatHTTPServer, m HTTPRespon
 			}
 			if v := q.Get("limit"); v != "" {
 				req.Limit = &v
+			}
+			if v := q.Get("fileType"); v != "" {
+				req.FileType = &v
 			}
 			resp, err := srv.SearchMessages(r.Context(), &req)
 			if err != nil {

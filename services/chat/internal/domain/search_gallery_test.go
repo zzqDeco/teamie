@@ -51,44 +51,61 @@ func TestParseSearchTerms(t *testing.T) {
 
 func TestValidateGlobalSearchQuery(t *testing.T) {
 	// Empty query with no filters is rejected.
-	if _, err := ValidateGlobalSearchQuery("", "", "", "", "", "", "", "", 20); err == nil {
+	if _, err := ValidateGlobalSearchQuery("", "", "", "", "", "", "", "", "", 20); err == nil {
 		t.Fatal("expected error when query and filters are all empty")
 	}
 	// Only workspaceId/conversationId without any search criterion is also rejected.
-	if _, err := ValidateGlobalSearchQuery(`""`, "ws1", "c1", "", "false", "", "", "", 20); err == nil {
+	if _, err := ValidateGlobalSearchQuery(`""`, "ws1", "c1", "", "false", "", "", "", "", 20); err == nil {
 		t.Fatal("expected error when only scope IDs are supplied")
 	}
 	// Filter-only queries (senderId, hasFiles=true, after/before) are allowed.
-	q, err := ValidateGlobalSearchQuery("", "ws1", "", "u1", "true", "2026-01-01T00:00:00Z", "2026-02-01T00:00:00Z", "", 25)
+	q, err := ValidateGlobalSearchQuery("", "ws1", "", "u1", "true", "", "2026-01-01T00:00:00Z", "2026-02-01T00:00:00Z", "", 25)
 	if err != nil {
 		t.Fatalf("unexpected error for filter-only query: %v", err)
 	}
-	if q.WorkspaceID != "ws1" || q.SenderID != "u1" || !q.HasFiles || q.After == nil || q.Before == nil || q.Limit != 25 {
+	if q.WorkspaceID != "ws1" || q.SenderID != "u1" || !q.HasFiles || q.FileType != "" || q.After == nil || q.Before == nil || q.Limit != 25 {
 		t.Fatalf("unexpected parsed query: %+v", q)
 	}
+	// Valid fileType without q automatically enables HasFiles.
+	for _, ft := range []string{"image", "video", "audio", "document", "other", " IMAGE "} {
+		fq, err := ValidateGlobalSearchQuery("", "", "", "", "", ft, "", "", "", 20)
+		if err != nil {
+			t.Fatalf("expected fileType %q to succeed: %v", ft, err)
+		}
+		if !fq.HasFiles || fq.FileType == "" {
+			t.Fatalf("expected HasFiles=true and normalized FileType for %q, got %+v", ft, fq)
+		}
+	}
+	// Contradictory hasFiles=false + fileType or unsupported fileType rejected.
+	if _, err := ValidateGlobalSearchQuery("", "", "", "", "false", "image", "", "", "", 20); err == nil {
+		t.Fatal("expected error for contradictory hasFiles=false + fileType=image")
+	}
+	if _, err := ValidateGlobalSearchQuery("hi", "", "", "", "", "archive", "", "", "", 20); err == nil {
+		t.Fatal("expected error for unsupported fileType")
+	}
 	// Inverted time bounds rejected.
-	if _, err := ValidateGlobalSearchQuery("hello", "", "", "", "", "2026-03-01T00:00:00Z", "2026-02-01T00:00:00Z", "", 20); err == nil {
+	if _, err := ValidateGlobalSearchQuery("hello", "", "", "", "", "", "2026-03-01T00:00:00Z", "2026-02-01T00:00:00Z", "", 20); err == nil {
 		t.Fatal("expected error for inverted after/before")
 	}
 	// Equal timestamps allowed.
 	ts := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC).Format(time.RFC3339Nano)
-	if _, err := ValidateGlobalSearchQuery("", "", "", "", "", ts, ts, "", 20); err != nil {
+	if _, err := ValidateGlobalSearchQuery("", "", "", "", "", "", ts, ts, "", 20); err != nil {
 		t.Fatalf("equal after/before should be valid: %v", err)
 	}
 	// Invalid hasFiles, limit, timestamp, cursor rejected.
-	if _, err := ValidateGlobalSearchQuery("hi", "", "", "", "yes", "", "", "", 20); err == nil {
+	if _, err := ValidateGlobalSearchQuery("hi", "", "", "", "yes", "", "", "", "", 20); err == nil {
 		t.Fatal("expected error for invalid hasFiles")
 	}
-	if _, err := ValidateGlobalSearchQuery("hi", "", "", "", "", "not-a-time", "", "", 20); err == nil {
+	if _, err := ValidateGlobalSearchQuery("hi", "", "", "", "", "", "not-a-time", "", "", 20); err == nil {
 		t.Fatal("expected error for invalid after timestamp")
 	}
-	if _, err := ValidateGlobalSearchQuery("hi", "", "", "", "", "", "", "bad-cursor", 20); err == nil {
+	if _, err := ValidateGlobalSearchQuery("hi", "", "", "", "", "", "", "", "bad-cursor", 20); err == nil {
 		t.Fatal("expected error for invalid cursor")
 	}
-	if _, err := ValidateGlobalSearchQuery("hi", "", "", "", "", "", "", "", 0); err == nil {
+	if _, err := ValidateGlobalSearchQuery("hi", "", "", "", "", "", "", "", "", 0); err == nil {
 		t.Fatal("expected error for limit 0")
 	}
-	if _, err := ValidateGlobalSearchQuery("hi", "", "", "", "", "", "", "", 51); err == nil {
+	if _, err := ValidateGlobalSearchQuery("hi", "", "", "", "", "", "", "", "", 51); err == nil {
 		t.Fatal("expected error for limit 51")
 	}
 }

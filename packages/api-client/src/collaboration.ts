@@ -144,6 +144,7 @@ export function createCollaborationClient(state: HttpTransportState) {
       if (options.senderId) params.set("senderId", options.senderId);
       if (options.hasFiles !== undefined)
         params.set("hasFiles", String(options.hasFiles));
+      if (options.fileType) params.set("fileType", options.fileType);
       if (options.after) params.set("after", options.after);
       if (options.before) params.set("before", options.before);
       if (options.cursor) params.set("cursor", options.cursor);

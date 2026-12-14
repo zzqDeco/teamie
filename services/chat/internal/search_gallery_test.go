@@ -580,3 +580,144 @@ func TestConversationAttachmentGalleryAndThumbnailIsolation(t *testing.T) {
 		t.Fatalf("expected 2 attachments after retracting m1, got %d err=%v", len(afterRetract.Items), err)
 	}
 }
+
+func TestGlobalSearchFileTypeClassificationForwardedAndHTTPValidation(t *testing.T) {
+	ctx := context.Background()
+	s, _, ch1, owner, member := setup(t)
+
+	// Upload one attachment of each category, including sniffed-as-zip .docx and
+	// sniffed-as-octet-stream .mov to verify MIME + extension classification.
+	imgAtt, err := s.UploadAttachment(ctx, owner.ID, ch1.ID, "photo.png", encodePNG(t, 32, 24, color.NRGBA{R: 12, G: 120, B: 220, A: 255}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	vidAtt, err := s.UploadAttachment(ctx, owner.ID, ch1.ID, "demo.mov", []byte{0x00, 0x00, 0x00, 0x14, 0x66, 0x74, 0x79, 0x70})
+	if err != nil {
+		t.Fatal(err)
+	}
+	audAtt, err := s.UploadAttachment(ctx, member.ID, ch1.ID, "voice-note.m4a", []byte{0x01, 0x02, 0x03, 0x04})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// PK\x03\x04 ZIP header so http.DetectContentType sniffs application/zip!
+	docxAtt, err := s.UploadAttachment(ctx, owner.ID, ch1.ID, "Architecture_Spec.docx", []byte("PK\x03\x04fake-docx"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	txtAtt, err := s.UploadAttachment(ctx, member.ID, ch1.ID, "notes.txt", []byte("plain utf-8 notes"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	binAtt, err := s.UploadAttachment(ctx, owner.ID, ch1.ID, "archive-bundle.bin", []byte{0xde, 0xad, 0xbe, 0xef})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	mImg, _, err := s.SendWithAttachments(ctx, owner, ch1.ID, httpx.ID(), "截图", nil, []string{imgAtt.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mVid, _, err := s.SendWithAttachments(ctx, owner, ch1.ID, httpx.ID(), "录屏", nil, []string{vidAtt.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mAud, _, err := s.SendWithAttachments(ctx, member, ch1.ID, httpx.ID(), "语音", nil, []string{audAtt.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mDocx, _, err := s.SendWithAttachments(ctx, owner, ch1.ID, httpx.ID(), "设计文档", nil, []string{docxAtt.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mTxt, _, err := s.SendWithAttachments(ctx, member, ch1.ID, httpx.ID(), "纪要", nil, []string{txtAtt.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mOther, _, err := s.SendWithAttachments(ctx, owner, ch1.ID, httpx.ID(), "二进制包", nil, []string{binAtt.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Forward the video message so forwarded attachments also match fileType=video.
+	mFwdVid, _, err := s.App(nil, "").SendMessage(ctx, toDomainUser(member), domain.SendRequest{
+		ConversationID:  ch1.ID,
+		ClientMessageID: httpx.ID(),
+		Body:            "转发录屏",
+		ForwardOf:       &domain.ForwardSource{ConversationID: ch1.ID, MessageID: mVid.ID},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	assertIDs := func(name, fileType, senderID, q string, want ...string) {
+		t.Helper()
+		page, err := s.SearchMessagesWithFileType(ctx, owner.ID, q, "", ch1.ID, senderID, "", fileType, "", "", "", 20)
+		if err != nil {
+			t.Fatalf("%s failed: %v", name, err)
+		}
+		got := map[string]bool{}
+		for _, it := range page.Items {
+			got[it.Message.ID] = true
+		}
+		if len(got) != len(want) {
+			t.Fatalf("%s: got %d items (%v), want %d (%v)", name, len(got), got, len(want), want)
+		}
+		for _, id := range want {
+			if !got[id] {
+				t.Fatalf("%s: missing expected message %s in %v", name, id, got)
+			}
+		}
+	}
+
+	assertIDs("image", "image", "", "", mImg.ID)
+	assertIDs("video+forwarded", "video", "", "", mVid.ID, mFwdVid.ID)
+	assertIDs("audio", "audio", "", "", mAud.ID)
+	assertIDs("document(docx+txt)", "document", "", "", mDocx.ID, mTxt.ID)
+	assertIDs("other(bin)", "other", "", "", mOther.ID)
+	assertIDs("document+sender", "document", owner.ID, "", mDocx.ID)
+	assertIDs("document+filename-q", "document", "", "architecture_spec", mDocx.ID)
+	assertIDs("image-mismatched-filename-q", "image", "", "architecture_spec")
+
+	// Verify HTTP route forwards fileType and rejects invalid values with 400.
+	auth := newActiveTestIdentity(map[string]httpx.User{
+		"tok-owner": owner,
+	})
+	ts := httptest.NewServer((&Handler{Store: s, Identity: auth, Origin: "http://example.test"}).Routes())
+	defer ts.Close()
+	doGet := func(rawPath string) *http.Response {
+		req, err := http.NewRequest(http.MethodGet, ts.URL+rawPath, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.AddCookie(&http.Cookie{Name: "teamie_session", Value: "tok-owner"})
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp
+	}
+
+	okResp := doGet("/api/v1/messages/search?conversationId=" + url.QueryEscape(ch1.ID) + "&fileType=document")
+	defer okResp.Body.Close()
+	if okResp.StatusCode != 200 {
+		t.Fatalf("expected 200 for fileType=document, got %d", okResp.StatusCode)
+	}
+	var payload struct {
+		Items []struct {
+			Message struct {
+				ID string `json:"id"`
+			} `json:"message"`
+		} `json:"items"`
+	}
+	if err := json.NewDecoder(okResp.Body).Decode(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if len(payload.Items) != 2 {
+		t.Fatalf("expected 2 document hits over HTTP, got %d", len(payload.Items))
+	}
+
+	badResp := doGet("/api/v1/messages/search?conversationId=" + url.QueryEscape(ch1.ID) + "&fileType=exe")
+	badResp.Body.Close()
+	if badResp.StatusCode != 400 {
+		t.Fatalf("expected 400 for invalid fileType, got %d", badResp.StatusCode)
+	}
+}

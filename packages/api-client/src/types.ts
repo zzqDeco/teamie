@@ -264,12 +264,14 @@ export type GlobalSearchItem = Omit<
 export type GlobalSearchPage = Omit<GlobalSearchPageResp, "items"> & {
   items: GlobalSearchItem[];
 };
+export type SearchFileType = "image" | "video" | "audio" | "document" | "other";
 export type GlobalSearchOptions = {
   q?: string;
   workspaceId?: string;
   conversationId?: string;
   senderId?: string;
   hasFiles?: boolean;
+  fileType?: SearchFileType;
   after?: string;
   before?: string;
   cursor?: string;

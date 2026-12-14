@@ -12,6 +12,12 @@ import (
 const (
 	MaxSearchTerms      = 8
 	MaxSearchQueryRunes = 200
+
+	SearchFileTypeImage    = "image"
+	SearchFileTypeVideo    = "video"
+	SearchFileTypeAudio    = "audio"
+	SearchFileTypeDocument = "document"
+	SearchFileTypeOther    = "other"
 )
 
 type GlobalSearchItem struct {
@@ -31,6 +37,7 @@ type GlobalSearchQuery struct {
 	ConversationID string
 	SenderID       string
 	HasFiles       bool
+	FileType       string
 	After          *time.Time
 	Before         *time.Time
 	Cursor         AttentionCursor
@@ -159,8 +166,18 @@ func parseOptionalTimestamp(raw string) (*time.Time, error) {
 	return &utc, nil
 }
 
+func parseOptionalFileType(raw string) (string, error) {
+	trimmed := strings.ToLower(strings.TrimSpace(raw))
+	switch trimmed {
+	case "", SearchFileTypeImage, SearchFileTypeVideo, SearchFileTypeAudio, SearchFileTypeDocument, SearchFileTypeOther:
+		return trimmed, nil
+	default:
+		return "", ErrInvalidSearchQuery()
+	}
+}
+
 // ValidateGlobalSearchQuery parses and validates all parameters for GET /api/v1/messages/search.
-func ValidateGlobalSearchQuery(rawQ, rawWorkspaceID, rawConversationID, rawSenderID, rawHasFiles, rawAfter, rawBefore, rawCursor string, limit int) (GlobalSearchQuery, error) {
+func ValidateGlobalSearchQuery(rawQ, rawWorkspaceID, rawConversationID, rawSenderID, rawHasFiles, rawFileType, rawAfter, rawBefore, rawCursor string, limit int) (GlobalSearchQuery, error) {
 	var out GlobalSearchQuery
 	if limit < 1 || limit > 50 {
 		return out, ErrInvalidSearchQuery()
@@ -181,14 +198,25 @@ func ValidateGlobalSearchQuery(rawQ, rawWorkspaceID, rawConversationID, rawSende
 	if err != nil {
 		return out, err
 	}
+	hasFilesRaw := strings.TrimSpace(rawHasFiles)
 	hasFiles := false
-	switch strings.TrimSpace(rawHasFiles) {
+	switch hasFilesRaw {
 	case "", "false":
 		hasFiles = false
 	case "true":
 		hasFiles = true
 	default:
 		return out, ErrInvalidSearchQuery()
+	}
+	fileType, err := parseOptionalFileType(rawFileType)
+	if err != nil {
+		return out, err
+	}
+	if fileType != "" {
+		if hasFilesRaw == "false" {
+			return out, ErrInvalidSearchQuery()
+		}
+		hasFiles = true
 	}
 	after, err := parseOptionalTimestamp(rawAfter)
 	if err != nil {
@@ -214,6 +242,7 @@ func ValidateGlobalSearchQuery(rawQ, rawWorkspaceID, rawConversationID, rawSende
 		ConversationID: convID,
 		SenderID:       senderID,
 		HasFiles:       hasFiles,
+		FileType:       fileType,
 		After:          after,
 		Before:         before,
 		Cursor:         cursor,
