@@ -14,6 +14,13 @@ struct RealtimeClientFrame {
   4: optional string state (api.body="state")
 }
 
+struct ProfileStatusDTO {
+  1: optional string emoji (api.body="emoji")
+  2: optional string text (api.body="text")
+  3: optional string expiresAt (api.body="expiresAt")
+  4: optional string availability (api.body="availability")
+}
+
 struct RealtimeServerFrame {
   1: required string type (api.body="type")
   2: optional string conversationId (api.body="conversationId")
@@ -21,6 +28,8 @@ struct RealtimeServerFrame {
   4: optional string displayName (api.body="displayName")
   5: optional bool isTyping (api.body="isTyping")
   6: optional string state (api.body="state")
+  7: optional string avatarVersion (api.body="avatarVersion")
+  8: optional ProfileStatusDTO status (api.body="status")
 }
 
 struct PublishTypingReq {

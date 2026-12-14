@@ -62,6 +62,35 @@ func (s *Service) EvaluatePushRecipients(ctx context.Context, conversationID, me
 		}
 	}
 
+	if s.Identity != nil && len(eligible) > 0 {
+		lookupCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		users, idErr := s.Identity.Users(lookupCtx, eligible)
+		cancel()
+		if idErr == nil {
+			now := time.Now().UTC()
+			dnd := make(map[string]bool)
+			for _, u := range users {
+				if u.Status == nil || u.Status.Availability != "dnd" {
+					continue
+				}
+				if u.Status.ExpiresAt != nil && !u.Status.ExpiresAt.After(now) {
+					continue
+				}
+				dnd[u.ID] = true
+			}
+			if len(dnd) > 0 {
+				filtered := make([]string, 0, len(eligible))
+				for _, uid := range eligible {
+					if dnd[uid] {
+						continue
+					}
+					filtered = append(filtered, uid)
+				}
+				eligible = filtered
+			}
+		}
+	}
+
 	out.RecipientUserIDs = eligible
 	return out, nil
 }

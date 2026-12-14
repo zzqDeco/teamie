@@ -1,5 +1,6 @@
 import { Fragment, useId, useLayoutEffect, useRef, useState } from "react";
 import type { ClipboardEvent, KeyboardEvent, RefObject } from "react";
+import { userAvatarUrl } from "@teamie/api-client";
 import type { Member, Mention } from "@teamie/api-client";
 import { AgentAvatar, AgentBadge } from "./agent-ui";
 import { plainPreview } from "./chat/plain-preview";
@@ -471,6 +472,7 @@ export function MentionInput({
                   <Avatar
                     name={candidate.member.displayName}
                     seed={candidate.member.userId}
+                    avatarUrl={userAvatarUrl(candidate.member.userId, candidate.member.avatarVersion)}
                   />
                 )}
                 <span>{candidate.member.displayName}</span>

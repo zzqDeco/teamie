@@ -15,6 +15,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { userAvatarUrl } from "@teamie/api-client";
 import type {
   AttentionUnreadDTO,
   Conversation,
@@ -41,6 +42,7 @@ import {
   useUserPresence,
 } from "./engagement-store";
 import { Avatar, IconButton, Logo } from "./ui";
+import { UserStatusBadge } from "./profile/user-profile-popover";
 import { ICON } from "./icons";
 import { WorkspaceHeaderMenu } from "./shell/workspace-header-menu";
 import {
@@ -127,6 +129,7 @@ function ConversationItem({
             size="small"
             name={conversationName(conversation, user!.id, members)}
             seed={conversation.memberIds.find((id) => id !== user!.id)}
+            avatarUrl={userAvatarUrl(otherMember?.userId, otherMember?.avatarVersion)}
           />
           <i
             className={`presence-dot ${presenceClassName(presenceState)}`}
@@ -140,9 +143,13 @@ function ConversationItem({
           size="small"
           name={conversationName(conversation, user!.id, members)}
           seed={conversation.memberIds.find((id) => id !== user!.id)}
+          avatarUrl={userAvatarUrl(otherMember?.userId, otherMember?.avatarVersion)}
         />
       )}
       <span>{conversationName(conversation, user!.id, members)}</span>
+      {conversation.type === "direct" && otherMember?.kind === "human" && (
+        <UserStatusBadge status={otherMember.status} compact />
+      )}
       {conversation.type === "direct" && otherMember?.kind === "agent" && (
         <AgentBadge compact ownerName={otherMember.ownerName} />
       )}

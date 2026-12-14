@@ -3,7 +3,7 @@ import type { FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { CheckCheck, Copy, KeyRound, LoaderCircle, Search, ShieldCheck, Users } from "lucide-react";
-import { api, ApiError } from "@teamie/api-client";
+import { api, ApiError, userAvatarUrl } from "@teamie/api-client";
 import type { CreatedPasswordResetLink, User } from "@teamie/api-client";
 import { useAuth } from "./auth";
 import { formatDateTime } from "./format-datetime";
@@ -170,7 +170,7 @@ function AdminUsers({ user }: { user: User }) {
         ) : (
           <DataList>{users.map((account) => (
             <li key={account.id} className="platform-user-row">
-              <div className="platform-user-identity"><Avatar name={account.displayName} seed={account.id} /><div><b>{account.displayName}{account.id === user.id && <small>你</small>}</b><span>{account.email}</span></div></div>
+              <div className="platform-user-identity"><Avatar name={account.displayName} seed={account.id} avatarUrl={userAvatarUrl(account.id, account.avatarVersion)} /><div><b>{account.displayName}{account.id === user.id && <small>你</small>}</b><span>{account.email}</span></div></div>
               <div className="platform-user-actions"><span className="platform-user-role">{account.platformRole === "admin" ? "管理员" : "用户"}</span><Button variant="secondary" aria-label={`为 ${account.displayName} 重置密码`} onClick={() => {
                 requestSequence.current += 1;
                 setDialog({ account, scope: captureSession(), busy: false, created: null, copied: false, error: "" });
@@ -183,7 +183,7 @@ function AdminUsers({ user }: { user: User }) {
       <p className="admin-footnote"><KeyRound size={ICON.xs} />链接 1 小时内有效。生成新链接会使该用户此前未使用的链接失效。</p>
       {currentDialog && (
         <Modal title={currentDialog.created ? expired ? "重置链接已过期" : "重置链接已生成" : "生成密码重置链接"} subtitle="请先核实用户身份，再将链接私下交给本人。" busy={currentDialog.busy} onClose={close}>
-          <div className="reset-target"><Avatar name={currentDialog.account.displayName} seed={currentDialog.account.id} /><div><b>{currentDialog.account.displayName}</b><span>{currentDialog.account.email}</span></div></div>
+          <div className="reset-target"><Avatar name={currentDialog.account.displayName} seed={currentDialog.account.id} avatarUrl={userAvatarUrl(currentDialog.account.id, currentDialog.account.avatarVersion)} /><div><b>{currentDialog.account.displayName}</b><span>{currentDialog.account.email}</span></div></div>
           <Notice kind="error">{currentDialog.error}</Notice>
           {currentDialog.created ? expired ? (
             <Notice kind="info">链接已过期，请重新生成后交给用户。</Notice>

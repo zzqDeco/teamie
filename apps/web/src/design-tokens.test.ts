@@ -14,6 +14,7 @@ const modularStyleFiles = [
   "styles/shell.css",
   "styles/quick-switcher.css",
   "styles/settings.css",
+  "styles/profile.css",
   "styles/chat.css",
   "styles/markdown.css",
   "styles/members.css",

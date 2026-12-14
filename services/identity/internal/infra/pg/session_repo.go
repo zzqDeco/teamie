@@ -26,17 +26,20 @@ func (r *Repository) RetireExpiredBatchAndInsert(ctx context.Context, userID, to
 
 func (r *Repository) FindActiveHumanSession(ctx context.Context, tokenHash string) (domain.Session, bool, error) {
 	var ss domain.Session
-	err := r.DB.Conn(ctx).QueryRow(ctx, `SELECT u.id,u.email,u.display_name,u.kind,u.platform_role,u.created_at,s.csrf_token
+	var emoji, text, availability string
+	var expiresAt *time.Time
+	err := r.DB.Conn(ctx).QueryRow(ctx, `SELECT u.id,u.email,u.display_name,u.kind,u.platform_role,u.created_at,u.avatar_version,u.status_emoji,u.status_text,u.status_expires_at,u.availability,s.csrf_token
 		FROM identity_sessions s JOIN identity_users u ON u.id=s.user_id
 		WHERE s.token_hash=$1 AND s.expires_at>now() AND u.kind='human' AND u.enabled AND u.deleted_at IS NULL`,
 		tokenHash,
-	).Scan(&ss.User.ID, &ss.User.Email, &ss.User.DisplayName, &ss.User.Kind, &ss.User.PlatformRole, &ss.User.CreatedAt, &ss.CSRFToken)
+	).Scan(&ss.User.ID, &ss.User.Email, &ss.User.DisplayName, &ss.User.Kind, &ss.User.PlatformRole, &ss.User.CreatedAt, &ss.User.AvatarVersion, &emoji, &text, &expiresAt, &availability, &ss.CSRFToken)
 	if postgres.IsNoRows(err) {
 		return domain.Session{}, false, nil
 	}
 	if err != nil {
 		return domain.Session{}, false, err
 	}
+	ss.User.Status = domain.EffectiveUserStatus(emoji, text, availability, expiresAt, time.Now().UTC())
 	return ss, true, nil
 }
 

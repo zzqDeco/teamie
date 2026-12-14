@@ -7,13 +7,88 @@ import (
 	"fmt"
 )
 
+type UserStatusDTO struct {
+	Emoji        *string `thrift:"emoji,1,optional" json:"emoji,omitempty"`
+	Text         *string `thrift:"text,2,optional" json:"text,omitempty"`
+	ExpiresAt    *string `thrift:"expiresAt,3,optional" json:"expiresAt,omitempty"`
+	Availability *string `thrift:"availability,4,optional" json:"availability,omitempty"`
+}
+
+func NewUserStatusDTO() *UserStatusDTO {
+	return &UserStatusDTO{}
+}
+
+func (p *UserStatusDTO) InitDefault() {
+}
+
+var UserStatusDTO_Emoji_DEFAULT string
+
+func (p *UserStatusDTO) GetEmoji() (v string) {
+	if !p.IsSetEmoji() {
+		return UserStatusDTO_Emoji_DEFAULT
+	}
+	return *p.Emoji
+}
+
+var UserStatusDTO_Text_DEFAULT string
+
+func (p *UserStatusDTO) GetText() (v string) {
+	if !p.IsSetText() {
+		return UserStatusDTO_Text_DEFAULT
+	}
+	return *p.Text
+}
+
+var UserStatusDTO_ExpiresAt_DEFAULT string
+
+func (p *UserStatusDTO) GetExpiresAt() (v string) {
+	if !p.IsSetExpiresAt() {
+		return UserStatusDTO_ExpiresAt_DEFAULT
+	}
+	return *p.ExpiresAt
+}
+
+var UserStatusDTO_Availability_DEFAULT string
+
+func (p *UserStatusDTO) GetAvailability() (v string) {
+	if !p.IsSetAvailability() {
+		return UserStatusDTO_Availability_DEFAULT
+	}
+	return *p.Availability
+}
+
+func (p *UserStatusDTO) IsSetEmoji() bool {
+	return p.Emoji != nil
+}
+
+func (p *UserStatusDTO) IsSetText() bool {
+	return p.Text != nil
+}
+
+func (p *UserStatusDTO) IsSetExpiresAt() bool {
+	return p.ExpiresAt != nil
+}
+
+func (p *UserStatusDTO) IsSetAvailability() bool {
+	return p.Availability != nil
+}
+
+func (p *UserStatusDTO) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("UserStatusDTO(%+v)", *p)
+}
+
 type UserDTO struct {
-	ID           string `thrift:"id,1,required" json:"id"`
-	Email        string `thrift:"email,2,required" json:"email"`
-	DisplayName  string `thrift:"displayName,3,required" json:"displayName"`
-	Kind         string `thrift:"kind,4,required" json:"kind"`
-	PlatformRole string `thrift:"platformRole,5,required" json:"platformRole"`
-	CreatedAt    string `thrift:"createdAt,6,required" json:"createdAt"`
+	ID            string         `thrift:"id,1,required" json:"id"`
+	Email         string         `thrift:"email,2,required" json:"email"`
+	DisplayName   string         `thrift:"displayName,3,required" json:"displayName"`
+	Kind          string         `thrift:"kind,4,required" json:"kind"`
+	PlatformRole  string         `thrift:"platformRole,5,required" json:"platformRole"`
+	CreatedAt     string         `thrift:"createdAt,6,required" json:"createdAt"`
+	AvatarVersion *string        `thrift:"avatarVersion,7,optional" json:"avatarVersion,omitempty"`
+	Status        *UserStatusDTO `thrift:"status,8,optional" json:"status,omitempty"`
 }
 
 func NewUserDTO() *UserDTO {
@@ -45,6 +120,32 @@ func (p *UserDTO) GetPlatformRole() (v string) {
 
 func (p *UserDTO) GetCreatedAt() (v string) {
 	return p.CreatedAt
+}
+
+var UserDTO_AvatarVersion_DEFAULT string
+
+func (p *UserDTO) GetAvatarVersion() (v string) {
+	if !p.IsSetAvatarVersion() {
+		return UserDTO_AvatarVersion_DEFAULT
+	}
+	return *p.AvatarVersion
+}
+
+var UserDTO_Status_DEFAULT *UserStatusDTO
+
+func (p *UserDTO) GetStatus() (v *UserStatusDTO) {
+	if !p.IsSetStatus() {
+		return UserDTO_Status_DEFAULT
+	}
+	return p.Status
+}
+
+func (p *UserDTO) IsSetAvatarVersion() bool {
+	return p.AvatarVersion != nil
+}
+
+func (p *UserDTO) IsSetStatus() bool {
+	return p.Status != nil
 }
 
 func (p *UserDTO) String() string {
@@ -119,10 +220,12 @@ func (p *InviteWorkspaceDTO) String() string {
 }
 
 type MemberDTO struct {
-	UserId      string `thrift:"userId,1,required" json:"userId"`
-	DisplayName string `thrift:"displayName,2,required" json:"displayName"`
-	Role        string `thrift:"role,3,required" json:"role"`
-	Kind        string `thrift:"kind,4,required" json:"kind"`
+	UserId        string         `thrift:"userId,1,required" json:"userId"`
+	DisplayName   string         `thrift:"displayName,2,required" json:"displayName"`
+	Role          string         `thrift:"role,3,required" json:"role"`
+	Kind          string         `thrift:"kind,4,required" json:"kind"`
+	AvatarVersion *string        `thrift:"avatarVersion,5,optional" json:"avatarVersion,omitempty"`
+	Status        *UserStatusDTO `thrift:"status,6,optional" json:"status,omitempty"`
 }
 
 func NewMemberDTO() *MemberDTO {
@@ -146,6 +249,32 @@ func (p *MemberDTO) GetRole() (v string) {
 
 func (p *MemberDTO) GetKind() (v string) {
 	return p.Kind
+}
+
+var MemberDTO_AvatarVersion_DEFAULT string
+
+func (p *MemberDTO) GetAvatarVersion() (v string) {
+	if !p.IsSetAvatarVersion() {
+		return MemberDTO_AvatarVersion_DEFAULT
+	}
+	return *p.AvatarVersion
+}
+
+var MemberDTO_Status_DEFAULT *UserStatusDTO
+
+func (p *MemberDTO) GetStatus() (v *UserStatusDTO) {
+	if !p.IsSetStatus() {
+		return MemberDTO_Status_DEFAULT
+	}
+	return p.Status
+}
+
+func (p *MemberDTO) IsSetAvatarVersion() bool {
+	return p.AvatarVersion != nil
+}
+
+func (p *MemberDTO) IsSetStatus() bool {
+	return p.Status != nil
 }
 
 func (p *MemberDTO) String() string {

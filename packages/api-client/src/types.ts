@@ -80,6 +80,7 @@ import type {
   UpdateAdminModelRoutingReq,
   UpdateAdminWebSearchConfigReq,
   UserDTO,
+  UserStatusDTO,
   WebSearchConfigDTO,
   WorkspaceDTO,
   WorkspaceSearchItemDTO,
@@ -88,9 +89,20 @@ import type {
 
 export * from "./generated";
 
-export type User = Omit<UserDTO, "kind" | "platformRole"> & {
+export type UserAvailability = "auto" | "busy" | "dnd";
+export type UserStatus = Omit<UserStatusDTO, "availability"> & {
+  availability?: UserAvailability;
+};
+export type UpdateStatusInput = {
+  emoji?: string;
+  text?: string;
+  expiresAt?: string;
+  availability?: UserAvailability;
+};
+export type User = Omit<UserDTO, "kind" | "platformRole" | "status"> & {
   kind: "human" | "agent";
   platformRole: "admin" | "user";
+  status?: UserStatus;
 };
 export type Session = Omit<SessionResp, "user"> & { user: User };
 export type RegistrationPolicy = Omit<RegistrationMetadataResp, "mode"> & {
@@ -119,9 +131,10 @@ export type Conversation = Omit<
   canManageMembers?: boolean;
   notificationLevel?: NotificationLevel;
 };
-export type Member = Omit<MemberDTO, "role" | "kind"> & {
+export type Member = Omit<MemberDTO, "role" | "kind" | "status"> & {
   role: "owner" | "member";
   kind: "human" | "agent";
+  status?: UserStatus;
   ownerId?: string;
   ownerName?: string;
 };

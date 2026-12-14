@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"teamie/services/chat/internal/app"
 	"teamie/services/chat/internal/domain"
@@ -81,5 +82,54 @@ func TestEvaluatePushRecipients_FlagPresenceAndDeduplication(t *testing.T) {
 	res, err = svc.EvaluatePushRecipients(context.Background(), "c1", "m1", []string{"uAway", "uOnline"})
 	if err != nil || len(res.RecipientUserIDs) != 3 {
 		t.Fatalf("expected fallback to DB-eligible users on transient presence error, got %+v err=%v", res, err)
+	}
+}
+
+type pushTestIdentity struct {
+	users []domain.User
+	err   error
+}
+
+func (p pushTestIdentity) Users(context.Context, []string) ([]domain.User, error) {
+	return p.users, p.err
+}
+func (p pushTestIdentity) UsersWithActive(context.Context, []string) ([]domain.User, map[string]bool, error) {
+	return p.users, nil, p.err
+}
+func (p pushTestIdentity) Ping(context.Context) error { return nil }
+
+func TestEvaluatePushRecipients_SuppressesActiveDNDOnly(t *testing.T) {
+	future := time.Now().UTC().Add(time.Hour)
+	past := time.Now().UTC().Add(-time.Minute)
+	msgRepo := &pushTestMessages{
+		wsID:     "w1",
+		eligible: []string{"uAuto", "uBusy", "uDndActive", "uDndExpired"},
+	}
+	svc := &app.Service{
+		Messages: msgRepo,
+		Flags:    pushTestFlags{"im.push.web": true},
+		Identity: pushTestIdentity{
+			users: []domain.User{
+				{ID: "uAuto", Status: &domain.UserStatus{Availability: "auto"}},
+				{ID: "uBusy", Status: &domain.UserStatus{Emoji: "🗓", Text: "Meeting", Availability: "busy", ExpiresAt: &future}},
+				{ID: "uDndActive", Status: &domain.UserStatus{Emoji: "🔕", Text: "Focus", Availability: "dnd", ExpiresAt: &future}},
+				{ID: "uDndExpired", Status: &domain.UserStatus{Emoji: "🔕", Availability: "dnd", ExpiresAt: &past}},
+			},
+		},
+	}
+
+	res, err := svc.EvaluatePushRecipients(context.Background(), "c1", "m1", msgRepo.eligible)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !slices.Equal(res.RecipientUserIDs, []string{"uAuto", "uBusy", "uDndExpired"}) {
+		t.Fatalf("expected only active DND suppressed, got %v", res.RecipientUserIDs)
+	}
+
+	// Transient Identity RPC failure fails open to remaining eligible recipients.
+	svc.Identity = pushTestIdentity{err: errors.New("identity restarting")}
+	res, err = svc.EvaluatePushRecipients(context.Background(), "c1", "m1", msgRepo.eligible)
+	if err != nil || len(res.RecipientUserIDs) != 4 {
+		t.Fatalf("expected fail-open on transient identity error, got %+v err=%v", res, err)
 	}
 }

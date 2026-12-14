@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { Check, ChevronRight, Hash, LoaderCircle, Search, Users } from "lucide-react";
+import { userAvatarUrl } from "@teamie/api-client";
 import type { Conversation, Member } from "@teamie/api-client";
 import { AgentAvatar, AgentBadge } from "./agent-ui";
 import { conversationName } from "./composer-drafts";
@@ -11,6 +12,7 @@ import { usePinyin } from "./shell/pinyin-match";
 import type { PinyinConverter } from "./shell/pinyin-match";
 import { compareTimestampsDesc } from "./store";
 import { Avatar, Button, Notice } from "./ui";
+import { UserStatusBadge } from "./profile/user-profile-popover";
 
 const WORD_SPLIT = /[\s\-_./#·・,，、()（）]+/u;
 
@@ -132,13 +134,20 @@ export function ParticipantIdentity({
       {member.kind === "agent" ? (
         <AgentAvatar seed={member.userId} disabled={agentDisabledState(member)} />
       ) : (
-        <Avatar name={member.displayName} seed={member.userId} />
+        <Avatar
+          name={member.displayName}
+          seed={member.userId}
+          avatarUrl={userAvatarUrl(member.userId, member.avatarVersion)}
+        />
       )}
       <span className="participant-identity">
         <b>
           <span className="participant-name" title={member.displayName}>
             {member.displayName}
           </span>
+          {member.kind === "human" && (
+            <UserStatusBadge status={member.status} />
+          )}
           {member.kind === "agent" && (
             <AgentBadge compact ownerName={member.ownerName} />
           )}
@@ -514,7 +523,11 @@ export function ConversationTargetPicker({
                     disabled={agentDisabledState(peerMember)}
                   />
                 ) : (
-                  <Avatar name={name} seed={peerMember?.userId || conv.id} />
+                  <Avatar
+                    name={name}
+                    seed={peerMember?.userId || conv.id}
+                    avatarUrl={userAvatarUrl(peerMember?.userId, peerMember?.avatarVersion)}
+                  />
                 )}
               </span>
               <span className="forward-target-meta">

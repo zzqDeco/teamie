@@ -121,14 +121,48 @@ func optPositiveInt64(n int64) *int64 {
 	return &n
 }
 
+func toUserStatusDTO(st *domain.UserStatus) *chatgen.UserStatusDTO {
+	if st == nil {
+		return nil
+	}
+	if st.Emoji == "" && st.Text == "" && (st.Availability == "" || st.Availability == "auto") {
+		return nil
+	}
+	return &chatgen.UserStatusDTO{
+		Emoji:        optString(st.Emoji),
+		Text:         optString(st.Text),
+		ExpiresAt:    formatOptTime(st.ExpiresAt),
+		Availability: optString(st.Availability),
+	}
+}
+
+func fromHTTPXUserStatus(st *httpx.UserStatus) *domain.UserStatus {
+	if st == nil {
+		return nil
+	}
+	var exp *time.Time
+	if st.ExpiresAt != nil {
+		t := st.ExpiresAt.UTC()
+		exp = &t
+	}
+	return &domain.UserStatus{
+		Emoji:        st.Emoji,
+		Text:         st.Text,
+		ExpiresAt:    exp,
+		Availability: st.Availability,
+	}
+}
+
 func toUserDTO(u domain.User) *chatgen.UserDTO {
 	return &chatgen.UserDTO{
-		ID:           u.ID,
-		Email:        u.Email,
-		DisplayName:  u.DisplayName,
-		Kind:         u.Kind,
-		PlatformRole: u.PlatformRole,
-		CreatedAt:    u.CreatedAt.UTC().Format(time.RFC3339Nano),
+		ID:            u.ID,
+		Email:         u.Email,
+		DisplayName:   u.DisplayName,
+		Kind:          u.Kind,
+		PlatformRole:  u.PlatformRole,
+		CreatedAt:     u.CreatedAt.UTC().Format(time.RFC3339Nano),
+		AvatarVersion: optString(u.AvatarVersion),
+		Status:        toUserStatusDTO(u.Status),
 	}
 }
 
@@ -143,10 +177,12 @@ func toWorkspaceDTO(ws domain.Workspace) *chatgen.WorkspaceDTO {
 
 func toMemberDTO(m domain.Member) *chatgen.MemberDTO {
 	return &chatgen.MemberDTO{
-		UserId:      m.UserID,
-		DisplayName: m.DisplayName,
-		Role:        m.Role,
-		Kind:        m.Kind,
+		UserId:        m.UserID,
+		DisplayName:   m.DisplayName,
+		Role:          m.Role,
+		Kind:          m.Kind,
+		AvatarVersion: optString(m.AvatarVersion),
+		Status:        toUserStatusDTO(m.Status),
 	}
 }
 
@@ -528,12 +564,14 @@ func (a *Adapter) Routes() http.Handler {
 		return httpx.Auth(a.Auth, a.Origin, func(w http.ResponseWriter, r *http.Request, s httpx.Session) error {
 			w.Header().Set("Cache-Control", "no-store")
 			ctx := WithActor(r.Context(), domain.User{
-				ID:           s.User.ID,
-				Email:        s.User.Email,
-				DisplayName:  s.User.DisplayName,
-				Kind:         s.User.Kind,
-				PlatformRole: s.User.PlatformRole,
-				CreatedAt:    s.User.CreatedAt,
+				ID:            s.User.ID,
+				Email:         s.User.Email,
+				DisplayName:   s.User.DisplayName,
+				Kind:          s.User.Kind,
+				PlatformRole:  s.User.PlatformRole,
+				CreatedAt:     s.User.CreatedAt,
+				AvatarVersion: s.User.AvatarVersion,
+				Status:        fromHTTPXUserStatus(s.User.Status),
 			})
 			return next(w, r, ctx, s)
 		})

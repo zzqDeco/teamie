@@ -22,11 +22,14 @@ INSERT INTO restore_fixture VALUES(1,'{"owner":"ci","message":"persisted","count
 SQL
   if [[ $suffix == identity ]]; then
     cat services/identity/internal/infra/pg/migrations/001_identity.sql services/identity/internal/infra/pg/migrations/002_principals.sql \
-      services/identity/internal/infra/pg/migrations/003_password_resets.sql | "${pg[@]}" psql -U postgres -d teamie_identity -v ON_ERROR_STOP=1 >/dev/null
+      services/identity/internal/infra/pg/migrations/003_password_resets.sql \
+      services/identity/internal/infra/pg/migrations/004_avatars_and_status.sql | "${pg[@]}" psql -U postgres -d teamie_identity -v ON_ERROR_STOP=1 >/dev/null
     "${pg[@]}" psql -U postgres -d teamie_identity -v ON_ERROR_STOP=1 <<'SQL'
-INSERT INTO identity_schema_migrations(version) VALUES(2),(3) ON CONFLICT DO NOTHING;
-INSERT INTO identity_users(id,email,display_name,kind,password_hash,platform_role)
-VALUES('restore-owner','restore@example.test','Restore owner','human','fixture-password-hash','admin');
+INSERT INTO identity_schema_migrations(version) VALUES(2),(3),(4) ON CONFLICT DO NOTHING;
+INSERT INTO identity_users(id,email,display_name,kind,password_hash,platform_role,avatar_version,status_emoji,status_text,status_expires_at,availability)
+VALUES('restore-owner','restore@example.test','Restore owner','human','fixture-password-hash','admin','0123456789abcdef','💻','Deep work',now()+interval '2 hours','dnd');
+INSERT INTO identity_user_avatars(user_id,version,media_type,content)
+VALUES('restore-owner','0123456789abcdef','image/png',decode('89504e470d0a1a0a','hex'));
 INSERT INTO identity_sessions(token_hash,user_id,csrf_token,expires_at)
 VALUES('fixture-session-hash','restore-owner','fixture-csrf',now()+interval '1 hour');
 INSERT INTO registration_invites(id,code_hash,created_by,expires_at)
@@ -239,8 +242,8 @@ SQL
   fi
   if [[ $suffix == identity ]]; then
     actual=$("${pg[@]}" psql -U postgres -d restore_identity -At -v ON_ERROR_STOP=1 -c \
-      "SELECT (SELECT string_agg(version::text,',' ORDER BY version) FROM identity_schema_migrations)||':'||(SELECT count(applied_at) FROM identity_schema_migrations)||':'||u.platform_role||':'||u.password_hash||':'||(SELECT count(*) FROM identity_sessions WHERE user_id=u.id)||':'||(SELECT count(*) FROM registration_invites WHERE created_by=u.id)||':'||(SELECT count(*) FROM identity_password_resets WHERE user_id=u.id AND used_at IS NULL AND revoked_at IS NULL AND token_hash=repeat('1',64))||':'||(SELECT count(*) FROM identity_password_resets WHERE user_id=u.id AND used_at IS NOT NULL AND revoked_at IS NULL AND token_hash=repeat('2',64))||':'||(SELECT count(*) FROM identity_password_resets WHERE user_id=u.id AND used_at IS NULL AND revoked_at IS NOT NULL AND token_hash=repeat('3',64) AND created_by IS NULL) FROM identity_users u WHERE u.id='restore-owner';")
-    [[ $actual == '1,2,3:3:admin:fixture-password-hash:1:1:1:1:1' ]] || { echo 'Identity account, session, invitation and password reset restore verification failed.' >&2; exit 1; }
+      "SELECT (SELECT string_agg(version::text,',' ORDER BY version) FROM identity_schema_migrations)||':'||(SELECT count(applied_at) FROM identity_schema_migrations)||':'||u.platform_role||':'||u.password_hash||':'||u.avatar_version||':'||u.status_emoji||':'||u.status_text||':'||u.availability||':'||(SELECT encode(content,'hex') FROM identity_user_avatars WHERE user_id=u.id AND version=u.avatar_version AND media_type='image/png')||':'||(SELECT count(*) FROM identity_sessions WHERE user_id=u.id)||':'||(SELECT count(*) FROM registration_invites WHERE created_by=u.id)||':'||(SELECT count(*) FROM identity_password_resets WHERE user_id=u.id AND used_at IS NULL AND revoked_at IS NULL AND token_hash=repeat('1',64))||':'||(SELECT count(*) FROM identity_password_resets WHERE user_id=u.id AND used_at IS NOT NULL AND revoked_at IS NULL AND token_hash=repeat('2',64))||':'||(SELECT count(*) FROM identity_password_resets WHERE user_id=u.id AND used_at IS NULL AND revoked_at IS NOT NULL AND token_hash=repeat('3',64) AND created_by IS NULL) FROM identity_users u WHERE u.id='restore-owner';")
+    [[ $actual == '1,2,3,4:4:admin:fixture-password-hash:0123456789abcdef:💻:Deep work:dnd:89504e470d0a1a0a:1:1:1:1:1' ]] || { echo 'Identity account, avatar, status, session, invitation and password reset restore verification failed.' >&2; exit 1; }
   fi
   if [[ $suffix == chat ]]; then
     actual=$("${pg[@]}" psql -U postgres -d restore_chat -At -v ON_ERROR_STOP=1 -c \

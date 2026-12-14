@@ -18,14 +18,37 @@ type Server struct {
 
 var _ im.IdentityService = (*Server)(nil)
 
+func optStr(v string) *string {
+	if v == "" {
+		return nil
+	}
+	return &v
+}
+
 func toWireUser(u domain.User) *im.User {
+	var st *im.UserStatus
+	if u.Status != nil {
+		var exp *string
+		if u.Status.ExpiresAt != nil {
+			formatted := u.Status.ExpiresAt.UTC().Format(time.RFC3339Nano)
+			exp = &formatted
+		}
+		st = &im.UserStatus{
+			Emoji:        optStr(u.Status.Emoji),
+			Text:         optStr(u.Status.Text),
+			ExpiresAt:    exp,
+			Availability: optStr(u.Status.Availability),
+		}
+	}
 	return &im.User{
-		Id:           u.ID,
-		Email:        u.Email,
-		DisplayName:  u.DisplayName,
-		Kind:         u.Kind,
-		CreatedAt:    u.CreatedAt.UTC().Format(time.RFC3339Nano),
-		PlatformRole: u.PlatformRole,
+		Id:            u.ID,
+		Email:         u.Email,
+		DisplayName:   u.DisplayName,
+		Kind:          u.Kind,
+		CreatedAt:     u.CreatedAt.UTC().Format(time.RFC3339Nano),
+		PlatformRole:  u.PlatformRole,
+		AvatarVersion: optStr(u.AvatarVersion),
+		Status:        st,
 	}
 }
 

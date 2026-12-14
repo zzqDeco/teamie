@@ -19,12 +19,19 @@ var SchemaV2 string
 //go:embed migrations/003_password_resets.sql
 var SchemaV3 string
 
+//go:embed migrations/004_avatars_and_status.sql
+var SchemaV4 string
+
+// IdentitySchemaVersion is the current PostgreSQL schema version for identity.
+const IdentitySchemaVersion = 4
+
 // Migrate applies all Identity PostgreSQL schema migrations under advisory lock 704101.
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	return postgres.Migrate(ctx, pool, 704101, "identity_schema_migrations", []postgres.Migration{
 		{Version: 1, SQL: SchemaV1},
 		{Version: 2, SQL: SchemaV2},
 		{Version: 3, SQL: SchemaV3},
+		{Version: IdentitySchemaVersion, SQL: SchemaV4},
 	})
 }
 

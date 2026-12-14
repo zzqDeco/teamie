@@ -14,15 +14,38 @@ import (
 	"teamie/services/chat/internal/domain"
 )
 
+func optWireStr(v string) *string {
+	if v == "" {
+		return nil
+	}
+	return &v
+}
+
 // ToUser converts an httpx.User into the Kitex im.User wire struct.
 func ToUser(u httpx.User) *im.User {
+	var st *im.UserStatus
+	if u.Status != nil {
+		var exp *string
+		if u.Status.ExpiresAt != nil {
+			s := u.Status.ExpiresAt.UTC().Format(time.RFC3339Nano)
+			exp = &s
+		}
+		st = &im.UserStatus{
+			Emoji:        optWireStr(u.Status.Emoji),
+			Text:         optWireStr(u.Status.Text),
+			ExpiresAt:    exp,
+			Availability: optWireStr(u.Status.Availability),
+		}
+	}
 	return &im.User{
-		Id:           u.ID,
-		Email:        u.Email,
-		DisplayName:  u.DisplayName,
-		Kind:         u.Kind,
-		PlatformRole: u.PlatformRole,
-		CreatedAt:    u.CreatedAt.Format(time.RFC3339Nano),
+		Id:            u.ID,
+		Email:         u.Email,
+		DisplayName:   u.DisplayName,
+		Kind:          u.Kind,
+		PlatformRole:  u.PlatformRole,
+		CreatedAt:     u.CreatedAt.Format(time.RFC3339Nano),
+		AvatarVersion: optWireStr(u.AvatarVersion),
+		Status:        st,
 	}
 }
 
@@ -32,13 +55,31 @@ func FromUser(u *im.User) httpx.User {
 		return httpx.User{}
 	}
 	at, _ := time.Parse(time.RFC3339Nano, u.CreatedAt)
+	var st *httpx.UserStatus
+	if u.Status != nil {
+		var exp *time.Time
+		if rawExp := u.Status.GetExpiresAt(); rawExp != "" {
+			if parsed, err := time.Parse(time.RFC3339Nano, rawExp); err == nil {
+				t := parsed.UTC()
+				exp = &t
+			}
+		}
+		st = &httpx.UserStatus{
+			Emoji:        u.Status.GetEmoji(),
+			Text:         u.Status.GetText(),
+			ExpiresAt:    exp,
+			Availability: u.Status.GetAvailability(),
+		}
+	}
 	return httpx.User{
-		ID:           u.Id,
-		Email:        u.Email,
-		DisplayName:  u.DisplayName,
-		Kind:         u.Kind,
-		PlatformRole: u.PlatformRole,
-		CreatedAt:    at,
+		ID:            u.Id,
+		Email:         u.Email,
+		DisplayName:   u.DisplayName,
+		Kind:          u.Kind,
+		PlatformRole:  u.PlatformRole,
+		CreatedAt:     at,
+		AvatarVersion: u.GetAvatarVersion(),
+		Status:        st,
 	}
 }
 
@@ -173,16 +214,35 @@ func (a IdentityAdapter) UsersWithActive(ctx context.Context, ids []string) ([]d
 	return toDomainUsers(us), active, nil
 }
 
+func toDomainUserStatus(st *httpx.UserStatus) *domain.UserStatus {
+	if st == nil {
+		return nil
+	}
+	var exp *time.Time
+	if st.ExpiresAt != nil {
+		t := st.ExpiresAt.UTC()
+		exp = &t
+	}
+	return &domain.UserStatus{
+		Emoji:        st.Emoji,
+		Text:         st.Text,
+		ExpiresAt:    exp,
+		Availability: st.Availability,
+	}
+}
+
 func toDomainUsers(us []httpx.User) []domain.User {
 	out := make([]domain.User, 0, len(us))
 	for _, u := range us {
 		out = append(out, domain.User{
-			ID:           u.ID,
-			Email:        u.Email,
-			DisplayName:  u.DisplayName,
-			Kind:         u.Kind,
-			PlatformRole: u.PlatformRole,
-			CreatedAt:    u.CreatedAt,
+			ID:            u.ID,
+			Email:         u.Email,
+			DisplayName:   u.DisplayName,
+			Kind:          u.Kind,
+			PlatformRole:  u.PlatformRole,
+			CreatedAt:     u.CreatedAt,
+			AvatarVersion: u.AvatarVersion,
+			Status:        toDomainUserStatus(u.Status),
 		})
 	}
 	return out

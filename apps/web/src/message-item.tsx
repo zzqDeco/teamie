@@ -5,7 +5,7 @@ import {
   MoreHorizontal,
   SmilePlus,
 } from "lucide-react";
-import { api, ApiError } from "@teamie/api-client";
+import { api, ApiError, userAvatarUrl } from "@teamie/api-client";
 import type {
   Conversation,
   Member,
@@ -34,6 +34,10 @@ import "./styles/reactions.css";
 import "./styles/timeline.css";
 import { AgentAvatar, AgentBadge } from "./agent-ui";
 import { ICON } from "./icons";
+import {
+  UserProfileModal,
+  UserStatusBadge,
+} from "./profile/user-profile-popover";
 import {
   ForwardedMessageCard,
   markMessageAsUnread,
@@ -179,7 +183,16 @@ export const MessageItem = memo(function MessageItem({
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [reactionBusy, setReactionBusy] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const isOwn = message.senderId === userId;
+  const senderMember =
+    message.senderKind === "human"
+      ? allMembers.find((member) => member.userId === message.senderId)
+      : undefined;
+  const senderAvatarUrl = userAvatarUrl(
+    message.senderId,
+    senderMember?.avatarVersion,
+  );
   // Rows addressed to me (mention, addressed broadcast, or reply to my message).
   const mentionedMe =
     !isOwn && !message.retractedAt && isUserMentioned(message.mentions, userId);
@@ -324,7 +337,18 @@ export const MessageItem = memo(function MessageItem({
             message.senderKind === "agent" ? (
               <AgentAvatar seed={message.senderId} />
             ) : (
-              <Avatar name={message.senderName} seed={message.senderId} />
+              <button
+                type="button"
+                className="avatar-trigger-btn"
+                aria-label={`查看 ${message.senderName} 的资料`}
+                onClick={() => setProfileOpen(true)}
+              >
+                <Avatar
+                  name={message.senderName}
+                  seed={message.senderId}
+                  avatarUrl={senderAvatarUrl}
+                />
+              </button>
             )
           ) : (
             <time
@@ -340,7 +364,22 @@ export const MessageItem = memo(function MessageItem({
         <div className="message-content">
           {!compact ? (
             <div className="message-meta">
-              <b id={senderElId}>{message.senderName}</b>
+              <b id={senderElId}>
+                {message.senderKind === "agent" ? (
+                  message.senderName
+                ) : (
+                  <button
+                    type="button"
+                    className="sender-name-btn"
+                    onClick={() => setProfileOpen(true)}
+                  >
+                    {message.senderName}
+                  </button>
+                )}
+              </b>
+              {message.senderKind === "human" && (
+                <UserStatusBadge status={senderMember?.status} compact />
+              )}
               {message.senderKind === "agent" && (
                 <AgentBadge ownerName={agentOwnerName} compact={!showOwner} />
               )}
@@ -642,6 +681,13 @@ export const MessageItem = memo(function MessageItem({
           />
         )}
       </article>
+      {profileOpen && (
+        <UserProfileModal
+          member={senderMember || { userId: message.senderId, displayName: message.senderName, kind: "human", role: "member" }}
+          isSelf={isOwn}
+          onClose={() => setProfileOpen(false)}
+        />
+      )}
     </Fragment>
   );
 });

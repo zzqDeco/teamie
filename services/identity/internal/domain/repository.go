@@ -31,6 +31,10 @@ type UserRepository interface {
 	LockUsersForAdminReset(ctx context.Context, adminID, targetID string) (adminFound, adminEnabled bool, adminKind, adminRole string, targetFound bool, err error)
 	GetActiveHumanPlatformRole(ctx context.Context, userID string) (role string, found bool, err error)
 	UpdateDisplayName(ctx context.Context, userID, displayName string) (User, error)
+	UpdateStatus(ctx context.Context, userID string, status UserStatus) (User, error)
+	SetAvatar(ctx context.Context, userID, version, mediaType string, content []byte) (User, error)
+	DeleteAvatar(ctx context.Context, userID string) (User, error)
+	GetAvatar(ctx context.Context, userID string) (UserAvatar, bool, error)
 	UpdatePasswordHash(ctx context.Context, userID, passwordHash string) error
 	FindByIDs(ctx context.Context, ids []string) ([]User, error)
 	FindByIDsWithActive(ctx context.Context, ids []string) ([]User, map[string]bool, error)
@@ -74,4 +78,14 @@ type PrincipalRepository interface {
 	LockAgentEnabled(ctx context.Context, id string) (enabled bool, found bool, err error)
 	UpsertPrincipalToken(ctx context.Context, principalID, tokenHash string, expiresAt time.Time) error
 	FindActiveAgentByTokenHash(ctx context.Context, tokenHash string) (User, bool, error)
+}
+
+// AvatarProcessor validates, normalizes, crops, resizes, and re-encodes uploaded avatar images.
+type AvatarProcessor interface {
+	ProcessAvatar(ctx context.Context, raw []byte) (mediaType string, content []byte, version string, err error)
+}
+
+// ProfileHintPublisher publishes best-effort profile update hints to Realtime.
+type ProfileHintPublisher interface {
+	PublishProfileUpdated(ctx context.Context, user User)
 }

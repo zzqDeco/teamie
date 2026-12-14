@@ -19,6 +19,7 @@ import (
 	"teamie/pkg/httpx"
 	"teamie/pkg/postgres"
 	"teamie/pkg/postgres/testdb"
+	"teamie/services/identity/internal/infra/pg"
 )
 
 func resetMember(t *testing.T, s *Store, admin httpx.Session, email, name string) (httpx.Session, string) {
@@ -691,13 +692,14 @@ func TestIdentityV2PasswordResetMigrationPreservesDataAndGatesNewerSchema(t *tes
 		(SELECT count(*) FROM identity_sessions WHERE token_hash='preserved-session' AND csrf_token='preserved-csrf'),
 		(SELECT count(*) FROM registration_invites WHERE code_hash='preserved-code-hash'),
 		(SELECT count(*) FROM principal_tokens WHERE token_hash='preserved-principal-hash')
-		FROM identity_users WHERE id='preserved-human'`).Scan(&version, &role, &hash, &sessions, &invites, &principals); err != nil || version != 3 || role != "admin" || hash != "preserved-password-hash" || sessions != 1 || invites != 1 || principals != 1 {
-		t.Fatal("schema2 data changed during schema3 upgrade", version, sessions, invites, principals, err)
+		FROM identity_users WHERE id='preserved-human'`).Scan(&version, &role, &hash, &sessions, &invites, &principals); err != nil || version != pg.IdentitySchemaVersion || role != "admin" || hash != "preserved-password-hash" || sessions != 1 || invites != 1 || principals != 1 {
+		t.Fatal("schema2 data changed during schema upgrade", version, sessions, invites, principals, err)
 	}
-	if _, err = s.DB.Exec(ctx, "INSERT INTO identity_schema_migrations(version) VALUES(4)"); err != nil {
+	futureVersion := pg.IdentitySchemaVersion + 1
+	if _, err = s.DB.Exec(ctx, "INSERT INTO identity_schema_migrations(version) VALUES($1)", futureVersion); err != nil {
 		t.Fatal(err)
 	}
-	if err = s.Migrate(ctx); err == nil || !strings.Contains(err.Error(), "unsupported identity_schema_migrations schema version 4") {
+	if err = s.Migrate(ctx); err == nil || !strings.Contains(err.Error(), fmt.Sprintf("unsupported identity_schema_migrations schema version %d", futureVersion)) {
 		t.Fatal("older binary accepted newer database", err)
 	}
 }

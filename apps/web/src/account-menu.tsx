@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
   Code2,
@@ -6,13 +7,17 @@ import {
   Megaphone,
   Settings,
   ShieldCheck,
+  Smile,
 } from "lucide-react";
+import { userAvatarUrl } from "@teamie/api-client";
 import type { User } from "@teamie/api-client";
 import type { Connection } from "./chat";
 import { canConfigureModelGateway } from "./agent-management";
 import { Avatar } from "./ui";
 import { usePopover } from "./popover";
 import { ICON } from "./icons";
+import { StatusPickerModal } from "./profile/status-picker";
+import { statusSummaryText } from "./profile/status-format";
 
 export function AccountMenu({
   user,
@@ -42,6 +47,8 @@ export function AccountMenu({
 }) {
   const { expanded, setOpen, panel, trigger, popover, id, onBlur } =
     usePopover(active);
+  const [statusOpen, setStatusOpen] = useState(false);
+  const statusSummary = statusSummaryText(user.status);
 
   function navigate() {
     setOpen(false);
@@ -67,7 +74,11 @@ export function AccountMenu({
         aria-controls={id}
         onClick={() => setOpen(!expanded)}
       >
-        <Avatar name={user.displayName} seed={user.id} />
+        <Avatar
+          name={user.displayName}
+          seed={user.id}
+          avatarUrl={userAvatarUrl(user.id, user.avatarVersion)}
+        />
         {/* Connection changes are announced by the shell's live region. */}
         <span className={`rail-connection-status ${connection}`} aria-hidden="true">
           <span className="status-dot" />
@@ -84,6 +95,19 @@ export function AccountMenu({
             <Settings size={ICON.md} aria-hidden="true" />
             账号设置
           </Link>
+          <button
+            type="button"
+            className="menu-item"
+            onClick={() => runAction(() => setStatusOpen(true))}
+          >
+            <Smile size={ICON.md} aria-hidden="true" />
+            设置个人状态
+            {statusSummary && (
+              <span className="account-status-chip" title={statusSummary}>
+                {statusSummary}
+              </span>
+            )}
+          </button>
           <Link to="/app/developers" className="menu-item" onClick={navigate}>
             <Code2 size={ICON.md} aria-hidden="true" />
             开发者平台
@@ -125,6 +149,7 @@ export function AccountMenu({
           </button>
         </nav>
       )}
+      {statusOpen && <StatusPickerModal onClose={() => setStatusOpen(false)} />}
     </div>
   );
 }

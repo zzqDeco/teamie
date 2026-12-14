@@ -28,14 +28,24 @@ const CookieName = "teamie_session"
 var BuildVersion = "unreleased"
 var BuildSHA = "unknown"
 
+// UserStatus represents a human user's optional custom status and availability preference.
+type UserStatus struct {
+	Emoji        string     `json:"emoji,omitempty"`
+	Text         string     `json:"text,omitempty"`
+	ExpiresAt    *time.Time `json:"expiresAt,omitempty"`
+	Availability string     `json:"availability,omitempty"`
+}
+
 // User represents an authenticated principal profile on the HTTP transport boundary.
 type User struct {
-	ID           string    `json:"id"`
-	Email        string    `json:"email"`
-	DisplayName  string    `json:"displayName"`
-	Kind         string    `json:"kind"`
-	PlatformRole string    `json:"platformRole"`
-	CreatedAt    time.Time `json:"createdAt"`
+	ID            string      `json:"id"`
+	Email         string      `json:"email"`
+	DisplayName   string      `json:"displayName"`
+	Kind          string      `json:"kind"`
+	PlatformRole  string      `json:"platformRole"`
+	CreatedAt     time.Time   `json:"createdAt"`
+	AvatarVersion string      `json:"avatarVersion,omitempty"`
+	Status        *UserStatus `json:"status,omitempty"`
 }
 
 // Session represents a validated browser or service principal session.

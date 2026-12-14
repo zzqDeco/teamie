@@ -1194,4 +1194,54 @@ describe("model gateway ops & usage endpoints", () => {
       limit: "20",
     });
   });
+
+  it("calls avatar and status endpoints and builds versioned avatar URLs", async () => {
+    const user = {
+      id: "u-1",
+      email: "a@example.com",
+      displayName: "Alice",
+      kind: "human",
+      platformRole: "user",
+      createdAt: "2026-01-01T00:00:00Z",
+      avatarVersion: "0123456789abcdef",
+      status: { emoji: "💻", text: "专注中", availability: "dnd" },
+    };
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ user }), { status: 200 }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ user }), { status: 200 }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ user: { ...user, avatarVersion: undefined } }), { status: 200 }),
+      );
+    vi.stubGlobal("fetch", fetch);
+    const client = new TeamieClient();
+    client.csrfToken = "user-token";
+
+    expect(client.userAvatarUrl("u/1", "0123456789abcdef")).toBe(
+      "/api/v1/auth/users/u%2F1/avatar?v=0123456789abcdef",
+    );
+    expect(client.userAvatarUrl("u-1", "")).toBe("");
+
+    await client.updateStatus({ emoji: "💻", text: "专注中", availability: "dnd" });
+    expect(fetch.mock.calls[0][0]).toBe(IDL_ROUTES.UpdateStatus.path);
+    expect(fetch.mock.calls[0][1].method).toBe("PUT");
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({
+      emoji: "💻",
+      text: "专注中",
+      availability: "dnd",
+    });
+
+    await client.uploadAvatar(new Blob(["png"], { type: "image/png" }), "a.png");
+    expect(fetch.mock.calls[1][0]).toBe(IDL_ROUTES.UploadAvatar.path);
+    expect(fetch.mock.calls[1][1].method).toBe("PUT");
+    expect(fetch.mock.calls[1][1].body).toBeInstanceOf(FormData);
+
+    await client.deleteAvatar();
+    expect(fetch.mock.calls[2][0]).toBe(IDL_ROUTES.DeleteAvatar.path);
+    expect(fetch.mock.calls[2][1].method).toBe("DELETE");
+  });
 });

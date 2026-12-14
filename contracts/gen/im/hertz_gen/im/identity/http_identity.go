@@ -7,13 +7,88 @@ import (
 	"fmt"
 )
 
+type UserStatusDTO struct {
+	Emoji        *string `thrift:"emoji,1,optional" json:"emoji,omitempty"`
+	Text         *string `thrift:"text,2,optional" json:"text,omitempty"`
+	ExpiresAt    *string `thrift:"expiresAt,3,optional" json:"expiresAt,omitempty"`
+	Availability *string `thrift:"availability,4,optional" json:"availability,omitempty"`
+}
+
+func NewUserStatusDTO() *UserStatusDTO {
+	return &UserStatusDTO{}
+}
+
+func (p *UserStatusDTO) InitDefault() {
+}
+
+var UserStatusDTO_Emoji_DEFAULT string
+
+func (p *UserStatusDTO) GetEmoji() (v string) {
+	if !p.IsSetEmoji() {
+		return UserStatusDTO_Emoji_DEFAULT
+	}
+	return *p.Emoji
+}
+
+var UserStatusDTO_Text_DEFAULT string
+
+func (p *UserStatusDTO) GetText() (v string) {
+	if !p.IsSetText() {
+		return UserStatusDTO_Text_DEFAULT
+	}
+	return *p.Text
+}
+
+var UserStatusDTO_ExpiresAt_DEFAULT string
+
+func (p *UserStatusDTO) GetExpiresAt() (v string) {
+	if !p.IsSetExpiresAt() {
+		return UserStatusDTO_ExpiresAt_DEFAULT
+	}
+	return *p.ExpiresAt
+}
+
+var UserStatusDTO_Availability_DEFAULT string
+
+func (p *UserStatusDTO) GetAvailability() (v string) {
+	if !p.IsSetAvailability() {
+		return UserStatusDTO_Availability_DEFAULT
+	}
+	return *p.Availability
+}
+
+func (p *UserStatusDTO) IsSetEmoji() bool {
+	return p.Emoji != nil
+}
+
+func (p *UserStatusDTO) IsSetText() bool {
+	return p.Text != nil
+}
+
+func (p *UserStatusDTO) IsSetExpiresAt() bool {
+	return p.ExpiresAt != nil
+}
+
+func (p *UserStatusDTO) IsSetAvailability() bool {
+	return p.Availability != nil
+}
+
+func (p *UserStatusDTO) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("UserStatusDTO(%+v)", *p)
+}
+
 type UserDTO struct {
-	ID           string `thrift:"id,1,required" json:"id"`
-	Email        string `thrift:"email,2,required" json:"email"`
-	DisplayName  string `thrift:"displayName,3,required" json:"displayName"`
-	Kind         string `thrift:"kind,4,required" json:"kind"`
-	PlatformRole string `thrift:"platformRole,5,required" json:"platformRole"`
-	CreatedAt    string `thrift:"createdAt,6,required" json:"createdAt"`
+	ID            string         `thrift:"id,1,required" json:"id"`
+	Email         string         `thrift:"email,2,required" json:"email"`
+	DisplayName   string         `thrift:"displayName,3,required" json:"displayName"`
+	Kind          string         `thrift:"kind,4,required" json:"kind"`
+	PlatformRole  string         `thrift:"platformRole,5,required" json:"platformRole"`
+	CreatedAt     string         `thrift:"createdAt,6,required" json:"createdAt"`
+	AvatarVersion *string        `thrift:"avatarVersion,7,optional" json:"avatarVersion,omitempty"`
+	Status        *UserStatusDTO `thrift:"status,8,optional" json:"status,omitempty"`
 }
 
 func NewUserDTO() *UserDTO {
@@ -45,6 +120,32 @@ func (p *UserDTO) GetPlatformRole() (v string) {
 
 func (p *UserDTO) GetCreatedAt() (v string) {
 	return p.CreatedAt
+}
+
+var UserDTO_AvatarVersion_DEFAULT string
+
+func (p *UserDTO) GetAvatarVersion() (v string) {
+	if !p.IsSetAvatarVersion() {
+		return UserDTO_AvatarVersion_DEFAULT
+	}
+	return *p.AvatarVersion
+}
+
+var UserDTO_Status_DEFAULT *UserStatusDTO
+
+func (p *UserDTO) GetStatus() (v *UserStatusDTO) {
+	if !p.IsSetStatus() {
+		return UserDTO_Status_DEFAULT
+	}
+	return p.Status
+}
+
+func (p *UserDTO) IsSetAvatarVersion() bool {
+	return p.AvatarVersion != nil
+}
+
+func (p *UserDTO) IsSetStatus() bool {
+	return p.Status != nil
 }
 
 func (p *UserDTO) String() string {
@@ -327,6 +428,176 @@ func (p *UpdateProfileResp) String() string {
 		return "<nil>"
 	}
 	return fmt.Sprintf("UpdateProfileResp(%+v)", *p)
+}
+
+type UpdateStatusReq struct {
+	Emoji        *string `thrift:"emoji,1,optional" json:"emoji,omitempty"`
+	Text         *string `thrift:"text,2,optional" json:"text,omitempty"`
+	ExpiresAt    *string `thrift:"expiresAt,3,optional" json:"expiresAt,omitempty"`
+	Availability *string `thrift:"availability,4,optional" json:"availability,omitempty"`
+}
+
+func NewUpdateStatusReq() *UpdateStatusReq {
+	return &UpdateStatusReq{}
+}
+
+func (p *UpdateStatusReq) InitDefault() {
+}
+
+var UpdateStatusReq_Emoji_DEFAULT string
+
+func (p *UpdateStatusReq) GetEmoji() (v string) {
+	if !p.IsSetEmoji() {
+		return UpdateStatusReq_Emoji_DEFAULT
+	}
+	return *p.Emoji
+}
+
+var UpdateStatusReq_Text_DEFAULT string
+
+func (p *UpdateStatusReq) GetText() (v string) {
+	if !p.IsSetText() {
+		return UpdateStatusReq_Text_DEFAULT
+	}
+	return *p.Text
+}
+
+var UpdateStatusReq_ExpiresAt_DEFAULT string
+
+func (p *UpdateStatusReq) GetExpiresAt() (v string) {
+	if !p.IsSetExpiresAt() {
+		return UpdateStatusReq_ExpiresAt_DEFAULT
+	}
+	return *p.ExpiresAt
+}
+
+var UpdateStatusReq_Availability_DEFAULT string
+
+func (p *UpdateStatusReq) GetAvailability() (v string) {
+	if !p.IsSetAvailability() {
+		return UpdateStatusReq_Availability_DEFAULT
+	}
+	return *p.Availability
+}
+
+func (p *UpdateStatusReq) IsSetEmoji() bool {
+	return p.Emoji != nil
+}
+
+func (p *UpdateStatusReq) IsSetText() bool {
+	return p.Text != nil
+}
+
+func (p *UpdateStatusReq) IsSetExpiresAt() bool {
+	return p.ExpiresAt != nil
+}
+
+func (p *UpdateStatusReq) IsSetAvailability() bool {
+	return p.Availability != nil
+}
+
+func (p *UpdateStatusReq) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("UpdateStatusReq(%+v)", *p)
+}
+
+type UploadAvatarReq struct {
+	Content []byte `thrift:"content,1,required" json:"content"`
+}
+
+func NewUploadAvatarReq() *UploadAvatarReq {
+	return &UploadAvatarReq{}
+}
+
+func (p *UploadAvatarReq) InitDefault() {
+}
+
+func (p *UploadAvatarReq) GetContent() (v []byte) {
+	return p.Content
+}
+
+func (p *UploadAvatarReq) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("UploadAvatarReq(%+v)", *p)
+}
+
+type DeleteAvatarReq struct {
+}
+
+func NewDeleteAvatarReq() *DeleteAvatarReq {
+	return &DeleteAvatarReq{}
+}
+
+func (p *DeleteAvatarReq) InitDefault() {
+}
+
+func (p *DeleteAvatarReq) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("DeleteAvatarReq(%+v)", *p)
+}
+
+type GetUserAvatarReq struct {
+	ID string  `thrift:"id,1,required" json:"id"`
+	V  *string `thrift:"v,2,optional" json:"v,omitempty"`
+}
+
+func NewGetUserAvatarReq() *GetUserAvatarReq {
+	return &GetUserAvatarReq{}
+}
+
+func (p *GetUserAvatarReq) InitDefault() {
+}
+
+func (p *GetUserAvatarReq) GetID() (v string) {
+	return p.ID
+}
+
+var GetUserAvatarReq_V_DEFAULT string
+
+func (p *GetUserAvatarReq) GetV() (v string) {
+	if !p.IsSetV() {
+		return GetUserAvatarReq_V_DEFAULT
+	}
+	return *p.V
+}
+
+func (p *GetUserAvatarReq) IsSetV() bool {
+	return p.V != nil
+}
+
+func (p *GetUserAvatarReq) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("GetUserAvatarReq(%+v)", *p)
+}
+
+type GetUserAvatarResp struct {
+	Content []byte `thrift:"content,1,required" json:"content"`
+}
+
+func NewGetUserAvatarResp() *GetUserAvatarResp {
+	return &GetUserAvatarResp{}
+}
+
+func (p *GetUserAvatarResp) InitDefault() {
+}
+
+func (p *GetUserAvatarResp) GetContent() (v []byte) {
+	return p.Content
+}
+
+func (p *GetUserAvatarResp) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("GetUserAvatarResp(%+v)", *p)
 }
 
 type RegistrationInviteDTO struct {
@@ -912,6 +1183,14 @@ type IdentityHTTPService interface {
 	ChangePassword(ctx context.Context, req *ChangePasswordReq) (r *EmptyResp, err error)
 
 	UpdateProfile(ctx context.Context, req *UpdateProfileReq) (r *UpdateProfileResp, err error)
+
+	UpdateStatus(ctx context.Context, req *UpdateStatusReq) (r *UpdateProfileResp, err error)
+
+	UploadAvatar(ctx context.Context, req *UploadAvatarReq) (r *UpdateProfileResp, err error)
+
+	DeleteAvatar(ctx context.Context, req *DeleteAvatarReq) (r *UpdateProfileResp, err error)
+
+	GetUserAvatar(ctx context.Context, req *GetUserAvatarReq) (r *GetUserAvatarResp, err error)
 
 	ListInvites(ctx context.Context, req *ListInvitesReq) (r *ListInvitesResp, err error)
 

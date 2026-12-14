@@ -205,6 +205,18 @@ func (s *StreamApp) Deliver(ctx context.Context, clients []domain.Client, hint d
 				hint.UserIDs = filtered
 			}
 		}
+	case "profile.updated":
+		if hint.UserID == "" || len(clients) == 0 {
+			return
+		}
+		recipients := []string{hint.UserID}
+		if s.Chat != nil {
+			memberIDs, _, err := s.Chat.SharedWorkspaceMembers(ctx, hint.UserID)
+			if err == nil && len(memberIDs) > 0 {
+				recipients = append(recipients, memberIDs...)
+			}
+		}
+		hint.UserIDs = recipients
 	}
 	set := make(map[string]bool, len(hint.UserIDs))
 	for _, id := range hint.UserIDs {
@@ -256,6 +268,14 @@ func (s *StreamApp) Deliver(ctx context.Context, clients []domain.Client, hint d
 				Type:   "presence",
 				UserID: hint.UserID,
 				State:  hint.State,
+			})
+		case "profile.updated":
+			c.Send(domain.Event{
+				Type:          "profile.updated",
+				UserID:        hint.UserID,
+				DisplayName:   hint.DisplayName,
+				AvatarVersion: hint.AvatarVersion,
+				Status:        hint.Status,
 			})
 		default:
 			c.Send(hint)

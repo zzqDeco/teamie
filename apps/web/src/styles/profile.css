@@ -1,0 +1,303 @@
+/* Profile avatars, personal status picker, and member profile modal styles. */
+
+@layer components {
+  .profile-avatar-editor {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    align-items: center;
+  }
+  .profile-avatar-preview {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  .profile-avatar-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+  }
+  .profile-avatar-input {
+    display: none;
+  }
+  .avatar-crop-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+  .avatar-crop-stage {
+    display: flex;
+    justify-content: center;
+    padding: var(--space-2);
+    background: var(--surface-muted);
+    border-radius: var(--r-lg);
+    border: 1px solid var(--border);
+  }
+  .avatar-crop-canvas {
+    width: 256px;
+    height: 256px;
+    border-radius: var(--r-xl);
+    cursor: grab;
+    touch-action: none;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+  }
+  .avatar-crop-canvas:active {
+    cursor: grabbing;
+  }
+  .avatar-crop-zoom {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    font-size: var(--font-sm);
+    color: var(--text-muted);
+  }
+  .avatar-crop-zoom-label {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1_5);
+    font-weight: 600;
+    color: var(--text-strong);
+  }
+  .avatar-crop-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--space-2);
+  }
+  .status-editor {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3_5);
+  }
+  .status-presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  .status-preset-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1_5);
+    padding: var(--space-1_5) var(--space-3);
+    border-radius: var(--r-pill);
+    border: 1px solid var(--border);
+    background: var(--surface-muted);
+    color: var(--text-strong);
+    font-size: var(--font-sm);
+    transition:
+      background var(--dur-fast) var(--ease-standard),
+      border-color var(--dur-fast) var(--ease-standard);
+  }
+  .status-preset-btn:hover {
+    background: var(--hover-bg);
+    border-color: var(--border-strong);
+  }
+  .status-emoji-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1_5);
+  }
+  .status-emoji-chip {
+    width: 34px;
+    height: 34px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--r-md);
+    border: 1px solid var(--border);
+    background: var(--surface);
+    font-size: var(--font-lg);
+    transition:
+      background var(--dur-fast) var(--ease-standard),
+      border-color var(--dur-fast) var(--ease-standard);
+  }
+  .status-emoji-chip:hover {
+    background: var(--hover-bg);
+  }
+  .status-emoji-chip.selected {
+    background: var(--brand-soft);
+    border-color: var(--brand);
+  }
+  .status-inputs-row {
+    display: flex;
+    gap: var(--space-2);
+    align-items: center;
+  }
+  .status-emoji-input {
+    width: 60px;
+    text-align: center;
+    font-size: var(--font-lg);
+    flex-shrink: 0;
+  }
+  .status-text-field {
+    flex: 1;
+    min-width: 0;
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+  .status-text-field input {
+    width: 100%;
+    padding-right: var(--space-12);
+  }
+  .status-char-count {
+    position: absolute;
+    right: var(--space-3);
+    font-size: var(--font-sm);
+    color: var(--text-subtle);
+    pointer-events: none;
+  }
+  .status-availability-group {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-2);
+  }
+  .status-availability-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-1);
+    padding: var(--space-2_5) var(--space-3);
+    border-radius: var(--r-md);
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-strong);
+    text-align: left;
+    transition:
+      background var(--dur-fast) var(--ease-standard),
+      border-color var(--dur-fast) var(--ease-standard);
+  }
+  .status-availability-btn small {
+    font-size: var(--font-sm);
+    color: var(--text-muted);
+  }
+  .status-availability-btn:hover {
+    background: var(--hover-bg);
+  }
+  .status-availability-btn.selected {
+    background: var(--brand-soft);
+    border-color: var(--brand);
+  }
+  .status-expiry-field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1_5);
+    font-size: var(--font-sm);
+    font-weight: 600;
+    color: var(--text-strong);
+  }
+  .status-editor-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--space-2);
+  }
+  .user-status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    max-width: 180px;
+    padding: 0 var(--space-1_5);
+    border-radius: var(--r-pill);
+    background: var(--surface-muted);
+    color: var(--text-muted);
+    font-size: var(--font-sm);
+    font-weight: 500;
+    line-height: var(--lh-snug);
+    vertical-align: middle;
+    flex-shrink: 0;
+  }
+  .user-status-badge.user-status-dnd {
+    background: var(--danger-bg);
+    color: var(--danger-text);
+  }
+  .user-status-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .user-profile-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+  .user-profile-header {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+  }
+  .user-profile-meta {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+  .user-profile-meta h3 {
+    margin: 0;
+    font-size: var(--font-lg);
+    color: var(--text-strong);
+    overflow-wrap: anywhere;
+  }
+  .user-profile-status-box {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1_5);
+    padding: var(--space-3);
+    border-radius: var(--r-md);
+    background: var(--surface-muted);
+    border: 1px solid var(--border);
+    font-size: var(--font-base);
+    color: var(--text-strong);
+  }
+  .user-profile-status-expiry {
+    font-size: var(--font-sm);
+    color: var(--text-muted);
+  }
+  .user-profile-actions {
+    display: flex;
+    justify-content: flex-end;
+  }
+  .avatar-trigger-btn {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    border-radius: var(--r-md);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .sender-name-btn {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+    text-align: left;
+  }
+  .sender-name-btn:hover {
+    text-decoration: underline;
+  }
+  .account-status-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    max-width: 120px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    margin-left: auto;
+    font-size: var(--font-sm);
+    color: var(--text-muted);
+  }
+  @media (max-width: 600px) {
+    .status-availability-group {
+      grid-template-columns: 1fr;
+    }
+  }
+}

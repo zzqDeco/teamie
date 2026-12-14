@@ -3,6 +3,13 @@ namespace go im.chat
 // Public HTTP wire contract for the Teamie Chat service.
 // Kept independent from any Agent runtime or Eino types.
 
+struct UserStatusDTO {
+  1: optional string emoji (api.body="emoji")
+  2: optional string text (api.body="text")
+  3: optional string expiresAt (api.body="expiresAt")
+  4: optional string availability (api.body="availability")
+}
+
 struct UserDTO {
   1: required string id (api.body="id")
   2: required string email (api.body="email")
@@ -10,6 +17,8 @@ struct UserDTO {
   4: required string kind (api.body="kind")
   5: required string platformRole (api.body="platformRole")
   6: required string createdAt (api.body="createdAt")
+  7: optional string avatarVersion (api.body="avatarVersion")
+  8: optional UserStatusDTO status (api.body="status")
 }
 
 struct WorkspaceDTO {
@@ -29,6 +38,8 @@ struct MemberDTO {
   2: required string displayName (api.body="displayName")
   3: required string role (api.body="role")
   4: required string kind (api.body="kind")
+  5: optional string avatarVersion (api.body="avatarVersion")
+  6: optional UserStatusDTO status (api.body="status")
 }
 
 struct ConversationDTO {

@@ -31,5 +31,10 @@ func (s *Service) Profile(ctx context.Context, id, name string) (domain.User, er
 	if err != nil {
 		return domain.User{}, err
 	}
-	return s.Users.UpdateDisplayName(ctx, id, name)
+	u, err := s.Users.UpdateDisplayName(ctx, id, name)
+	if err != nil {
+		return domain.User{}, err
+	}
+	s.publishProfileUpdated(ctx, u)
+	return u, nil
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 
+	"github.com/redis/go-redis/v9"
 	"teamie/contracts/gen/im/kitex_gen/im/identityservice"
 	"teamie/pkg/httpx"
 	"teamie/pkg/observability"
@@ -15,7 +16,9 @@ import (
 	"teamie/services/identity/internal/domain"
 	"teamie/services/identity/internal/infra/crypto"
 	"teamie/services/identity/internal/infra/flags"
+	"teamie/services/identity/internal/infra/media"
 	"teamie/services/identity/internal/infra/pg"
+	redisinfra "teamie/services/identity/internal/infra/redis"
 )
 
 func main() {
@@ -46,6 +49,12 @@ func main() {
 		observability.Fatal("Service initialization failed", err)
 	}
 
+	var rdb *redis.Client
+	if redisAddr := httpx.Env("REDIS_ADDR", ""); redisAddr != "" {
+		rdb = redis.NewClient(&redis.Options{Addr: redisAddr})
+		defer rdb.Close()
+	}
+
 	repo := pg.New(postgres.New(pool))
 	appSvc := &app.Service{
 		Tx:                  repo,
@@ -57,6 +66,8 @@ func main() {
 		Passwords:           crypto.BcryptHasher{},
 		Tokens:              crypto.TokenGen{},
 		Flags:               flags.New(cfgFlags),
+		Avatars:             media.AvatarProcessor{},
+		Hints:               redisinfra.Publisher{Client: rdb},
 		BootstrapInviteCode: httpx.Env("BOOTSTRAP_INVITE_CODE", domain.DefaultBootstrapInviteCode),
 		ControlToken:        httpx.Env("IM_PRINCIPAL_CONTROL_TOKEN", ""),
 		RuntimeToken:        httpx.Env("IM_PRINCIPAL_RUNTIME_TOKEN", ""),

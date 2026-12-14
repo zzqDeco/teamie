@@ -108,15 +108,25 @@ type PresenceItem struct {
 	State  string `json:"state"`
 }
 
-// Event (also aliased as Hint) represents a realtime wakeup, receipt hint, presence signal, or ephemeral typing signal.
+// ProfileStatus carries a user's active status fields in realtime profile updates.
+type ProfileStatus struct {
+	Emoji        string `json:"emoji,omitempty"`
+	Text         string `json:"text,omitempty"`
+	ExpiresAt    string `json:"expiresAt,omitempty"`
+	Availability string `json:"availability,omitempty"`
+}
+
+// Event (also aliased as Hint) represents a realtime wakeup, receipt hint, presence signal, profile update, or ephemeral typing signal.
 type Event struct {
-	Type           string   `json:"type"`
-	UserIDs        []string `json:"userIds,omitempty"`
-	ConversationID string   `json:"conversationId,omitempty"`
-	UserID         string   `json:"userId,omitempty"`
-	DisplayName    string   `json:"displayName,omitempty"`
-	IsTyping       bool     `json:"isTyping"`
-	State          string   `json:"state,omitempty"`
+	Type           string         `json:"type"`
+	UserIDs        []string       `json:"userIds,omitempty"`
+	ConversationID string         `json:"conversationId,omitempty"`
+	UserID         string         `json:"userId,omitempty"`
+	DisplayName    string         `json:"displayName,omitempty"`
+	IsTyping       bool           `json:"isTyping"`
+	State          string         `json:"state,omitempty"`
+	AvatarVersion  string         `json:"avatarVersion,omitempty"`
+	Status         *ProfileStatus `json:"status,omitempty"`
 }
 
 // Hint is an alias for Event for compatibility with existing callers.
