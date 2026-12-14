@@ -95,6 +95,31 @@
   .attachment-error {
     color: var(--danger-text);
   }
+  .attachment-draft.is-image {
+    padding: var(--space-1_5) var(--space-2_5) var(--space-1_5) var(--space-1_5);
+  }
+  .attachment-compressing {
+    border-style: dashed;
+    border-color: var(--brand);
+    background: var(--lavender);
+  }
+  .attachment-draft-preview-modal {
+    max-width: min(92vw, 760px);
+  }
+  .attachment-draft-preview-body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-2_5);
+  }
+  .attachment-draft-preview-img {
+    max-width: 100%;
+    max-height: 70vh;
+    border-radius: var(--r-md);
+    border: 1px solid var(--border);
+    object-fit: contain;
+    background: var(--surface-subtle);
+  }
   .attachment-draft button {
     border: 0;
     padding: var(--space-1_5);
@@ -106,6 +131,22 @@
   }
   .attachment-draft button:hover {
     background: var(--hover-bg);
+  }
+  .attachment-draft button.attachment-draft-thumb {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border-radius: var(--r-sm);
+    overflow: hidden;
+    flex: none;
+    border: 1px solid var(--border);
+    background: var(--surface-subtle);
+  }
+  .attachment-draft button.attachment-draft-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
   }
   .attachment-error {
     font-size: var(--font-sm);

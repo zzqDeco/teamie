@@ -38,6 +38,7 @@ import type { LocatedScrollState } from "./chat/conversation-context-loader";
 import { useHistoryPaging } from "./chat/use-history-paging";
 import { useLiveMessageAnnouncement } from "./chat/use-live-announcement";
 import { JumpLatestButton, LocatedNewMessagesPill } from "./chat/timeline-pills";
+import { extractDroppedFiles } from "./chat/attachment-intake";
 import { preferredScrollBehavior } from "./a11y";
 
 /** How long a located (deep-linked/searched) message stays highlighted. */
@@ -434,6 +435,8 @@ export function ConversationView({
     conversationId: conversation.id, messages, userId, loading, locating, located: !!located,
   });
 
+  const dropBlocked = !uploadsEnabled || attachments.files.length >= attachmentLimits.maxFilesPerMessage;
+  const dropLabel = !uploadsEnabled ? "文件上传已关闭" : attachments.files.length >= attachmentLimits.maxFilesPerMessage ? `已达每条消息 ${attachmentLimits.maxFilesPerMessage} 个文件上限` : "释放文件以上传到当前对话";
   return (
     <section
       className="conversation-view"
@@ -441,16 +444,12 @@ export function ConversationView({
       onDragEnter={(event) => {
         if (!hasFileTransfer(event)) return;
         event.preventDefault();
-        if (uploadsEnabled) setDraggingFiles(true);
+        setDraggingFiles(true);
       }}
       onDragOver={(event) => {
         if (!hasFileTransfer(event)) return;
         event.preventDefault();
-        if (!uploadsEnabled) {
-          if (event.dataTransfer) event.dataTransfer.dropEffect = "none";
-          return;
-        }
-        if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+        if (event.dataTransfer) event.dataTransfer.dropEffect = dropBlocked ? "none" : "copy";
         if (!draggingFiles) setDraggingFiles(true);
       }}
       onDragLeave={(event) => {
@@ -463,16 +462,18 @@ export function ConversationView({
         if (!hasFileTransfer(event)) return;
         event.preventDefault();
         if (!uploadsEnabled) { toast.error("文件上传已关闭"); return; }
-        const files = Array.from(event.dataTransfer?.files || []);
+        const { files, rejectedDirectories } = extractDroppedFiles(event.dataTransfer);
+        if (rejectedDirectories > 0 && files.length === 0) { toast.error("暂不支持直接拖入文件夹"); return; }
+        if (rejectedDirectories > 0) toast.info(`已忽略 ${rejectedDirectories} 个文件夹，仅上传文件`);
         if (files.length > 0) {
           attachments.add(files);
           inputRef.current?.focus({ preventScroll: true });
         }
       }}
     >
-      {uploadsEnabled && draggingFiles && (
-        <div className="conversation-drop-overlay" role="region" aria-label="释放文件以上传到当前对话">
-          <span>释放文件以上传到当前对话</span>
+      {draggingFiles && (
+        <div className={`conversation-drop-overlay${dropBlocked ? " blocked" : ""}`} role="region" aria-label={dropLabel}>
+          <span>{dropLabel}</span>
         </div>
       )}
       <ConversationHeader
