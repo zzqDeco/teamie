@@ -24,7 +24,7 @@ var Implemented = map[string]bool{
 	"agents.runtime.v3": true, "agents.tasks.execute": true,
 	"auth.public_signup": false, "auth.password_reset": true, "im.dm.create": true, "im.group.create": true, "im.channel.create": true,
 	"im.message.edit": true, "im.message.retract": true, "im.message.mentions": true, "im.typing.publish": true,
-	"im.presence.publish": true, "im.attachments.upload": true, "im.reactions.create": true, "im.threads.create": false,
+	"im.presence.publish": true, "im.attachments.upload": true, "im.reactions.create": true,
 	"im.read_receipts.view": true, "im.notifications.configure": true, "im.marketplace.enabled": true,
 	"im.announcements.publish": true,
 	"im.messages.forward": true, "im.messages.pin": true, "im.messages.save": true,

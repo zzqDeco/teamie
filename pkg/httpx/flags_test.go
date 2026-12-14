@@ -13,8 +13,11 @@ func TestUnsupportedCapabilitiesRemainOffAndBadReloadFailsClosed(t *testing.T) {
 	}
 	f := Flags{Path: path}
 	s := f.Load()
-	if s.Revision != "one" || s.Flags["auth.public_signup"] || !s.Flags["im.message.edit"] || !s.Flags["im.attachments.upload"] || !s.Flags["im.presence.publish"] || s.Flags["im.threads.create"] || s.Flags["im.dm.create"] {
+	if s.Revision != "one" || s.Flags["auth.public_signup"] || !s.Flags["im.message.edit"] || !s.Flags["im.attachments.upload"] || !s.Flags["im.presence.publish"] || s.Flags["im.dm.create"] {
 		t.Fatal("flags do not intersect implementation")
+	}
+	if _, exists := s.Flags["im.threads.create"]; exists {
+		t.Fatal("removed threads flag unexpectedly appeared in capabilities")
 	}
 	for _, key := range []string{"agents.enabled", "agents.create", "agents.update", "agents.delete", "agents.discover"} {
 		if s.Flags[key] || (Flags{}).Load().Flags[key] {
@@ -64,8 +67,8 @@ func TestPrivateContextFlagDoesNotBecomeBrowserCapability(t *testing.T) {
 func TestDefaultFeatureFlagsEnableIMCollaborationCapabilities(t *testing.T) {
 	defaultPath := filepath.Join("..", "..", "deploy", "feature-flags.default.json")
 	loaded := (Flags{Path: defaultPath}).Load()
-	if loaded.Revision != "im-collab-v2-push" {
-		t.Fatalf("expected revision im-collab-v2-push, got %q", loaded.Revision)
+	if loaded.Revision != "im-collab-v3" {
+		t.Fatalf("expected revision im-collab-v3, got %q", loaded.Revision)
 	}
 	for _, key := range []string{
 		"im.messages.forward",

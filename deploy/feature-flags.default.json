@@ -1,5 +1,5 @@
 {
-  "revision": "im-collab-v2-push",
+  "revision": "im-collab-v3",
   "flags": {
     "auth.public_signup": false,
     "auth.password_reset": true,
@@ -14,7 +14,6 @@
     "im.reactions.create": true,
     "im.read_receipts.view": true,
     "im.notifications.configure": true,
-    "im.threads.create": false,
     "agents.enabled": true,
     "agents.create": true,
     "agents.update": true,
