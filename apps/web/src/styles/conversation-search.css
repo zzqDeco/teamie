@@ -68,6 +68,8 @@
     gap: var(--space-2);
   }
   .conv-search-filter-select {
+    width: auto;
+    flex: 1 1 130px;
     min-height: 36px;
     padding: var(--space-1) var(--space-2_5);
     border: 1px solid var(--border-strong);
@@ -86,10 +88,14 @@
     font-size: var(--font-sm);
     color: var(--text-muted);
   }
+  .conv-search-dates .conv-search-filter-select {
+    flex: 0 1 auto;
+  }
   .conv-search-reset {
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);
+    flex-shrink: 0;
     min-height: 36px;
     padding: var(--space-1) var(--space-2_5);
     border: 1px solid var(--border);
@@ -97,6 +103,7 @@
     background: var(--surface-subtle);
     color: var(--text-muted);
     font-size: var(--font-sm);
+    white-space: nowrap;
     cursor: pointer;
   }
   .conv-search-reset:hover {

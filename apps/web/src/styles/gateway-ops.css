@@ -246,8 +246,11 @@
     gap: var(--space-1_5);
     font-size: var(--font-sm);
     color: var(--text-muted);
+    white-space: nowrap;
+    flex-shrink: 0;
   }
   .gateway-usage-filter-field select {
+    width: auto;
     min-height: var(--control-h-sm);
     padding: var(--space-1) var(--space-2_5);
     border: 1px solid var(--border-strong);
@@ -262,6 +265,7 @@
     gap: var(--space-1_5);
     font-size: var(--font-sm);
     color: var(--text);
+    white-space: nowrap;
     cursor: pointer;
   }
   .gateway-usage-kpi-grid {

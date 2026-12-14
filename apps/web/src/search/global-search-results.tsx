@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { Forward, Hash, MessageCircle, Paperclip, Users } from "lucide-react";
+import { userAvatarUrl } from "@teamie/api-client";
 import type { GlobalSearchItem } from "@teamie/api-client";
 import { AgentAvatar, AgentBadge } from "../agent-ui";
 import { ICON } from "../icons";
@@ -20,6 +21,7 @@ export function GlobalSearchResults({
   loadingMore,
   items,
   terms,
+  avatarByUserId,
   onLoadMore,
   onRetry,
 }: {
@@ -30,6 +32,7 @@ export function GlobalSearchResults({
   loadingMore: boolean;
   items: VisibleGlobalSearchHit[];
   terms: string[];
+  avatarByUserId?: Record<string, string>;
   onLoadMore: () => void;
   onRetry: () => void;
 }) {
@@ -110,6 +113,10 @@ export function GlobalSearchResults({
                           size="small"
                           name={message.senderName}
                           seed={message.senderId}
+                          avatarUrl={userAvatarUrl(
+                            message.senderId,
+                            avatarByUserId?.[message.senderId],
+                          )}
                         />
                       )}
                       <div className="global-search-card-body">

@@ -159,11 +159,17 @@ export function GlobalSearchView({
 
   const membersByWorkspace = new Map<string, Participant[]>();
   const senderOptionsMap = new Map<string, Participant>();
+  const avatarByUserId: Record<string, string> = {};
+  if (user?.avatarVersion) avatarByUserId[user.id] = user.avatarVersion;
   workspaces.forEach((space, index) => {
     const rawMembers: Member[] = memberQueries[index]?.data?.members || [];
     const agents = discoveryAllowed ? agentQueries[index]?.data?.agents || [] : [];
     const enriched = enrichParticipants(rawMembers, agents);
     membersByWorkspace.set(space.id, enriched);
+    for (const participant of enriched) {
+      if (participant.avatarVersion && !avatarByUserId[participant.userId])
+        avatarByUserId[participant.userId] = participant.avatarVersion;
+    }
     if (!workspaceId || space.id === workspaceId) {
       for (const participant of enriched) {
         if (!senderOptionsMap.has(participant.userId)) {
@@ -671,6 +677,7 @@ export function GlobalSearchView({
         loadingMore={Boolean(currentPage?.loadingMore)}
         items={visibleItems}
         terms={parsed.terms}
+        avatarByUserId={avatarByUserId}
         onLoadMore={() => void loadMore()}
         onRetry={() => {
           setPage(null);
