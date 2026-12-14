@@ -41,6 +41,7 @@ import { ICON } from "./icons";
 import { toast } from "./toast";
 import { prefersEnterToSend } from "./chat/keyboard-source";
 import { messagePreviewText } from "./chat/plain-preview";
+import { extractClipboardFiles } from "./chat/attachment-intake";
 
 /** Contract: message text max 8000 characters. */
 export const MESSAGE_MAX_CHARS = 8000;
@@ -359,6 +360,7 @@ export function MessageComposer({
     <div className="composer-area">
       <AttachmentDraft
         files={attachments.files}
+        compressingCount={attachments.compressingCount}
         error={
           attachments.error ||
           (attachments.files.length && !uploadsEnabled
@@ -421,11 +423,24 @@ export function MessageComposer({
           currentUserId={user.id}
           onKeyDown={keyDown}
           onPaste={(event) => {
-            const files = event.clipboardData?.files;
-            if (!files || files.length === 0) return;
-            event.preventDefault();
-            if (uploadsEnabled) attachments.add(Array.from(files));
-            else toast.error("文件上传已关闭，无法粘贴文件");
+            const { files, hasDistinctText } = extractClipboardFiles(
+              event.clipboardData,
+              attachments.files.map((item) => item.file.name),
+            );
+            if (files.length === 0) return;
+            if (!hasDistinctText) event.preventDefault();
+            if (uploadsEnabled) {
+              attachments.add(files);
+              if (hasDistinctText) {
+                toast.info(`已同时粘贴文字与 ${files.length} 个文件`);
+              }
+            } else {
+              toast.error(
+                hasDistinctText
+                  ? "文件上传已关闭，仅粘贴了文本内容"
+                  : "文件上传已关闭，无法粘贴文件",
+              );
+            }
           }}
           placeholder={
             conversation.type === "channel"

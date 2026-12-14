@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Clock, Download, File as FileIcon, LoaderCircle, Paperclip, RefreshCw, X } from "lucide-react";
+import { Download, File as FileIcon, LoaderCircle, Paperclip, RefreshCw } from "lucide-react";
 import { api } from "@teamie/api-client";
 import type { Attachment, AttachmentLimits } from "@teamie/api-client";
 import { errorText } from "./errors";
@@ -15,49 +15,23 @@ import { deleteStagedAttachment, OfflineAttachmentStoreError, stageOfflineAttach
 import type { StagedAttachmentSummary } from "./pwa/offline-attachments";
 import { chatStore } from "./store";
 import { ICON } from "./icons";
+import { toast } from "./toast";
 import { AttachmentLightbox } from "./chat/attachment-lightbox";
 import type { LightboxImageItem } from "./chat/attachment-lightbox";
+import {
+  formatAttachmentSize,
+  imageIntake,
+  isCompressibleImage,
+  isPreviewableImage,
+  validateAttachmentFile,
+} from "./chat/attachment-intake";
 import "./styles/attachments.css";
 
-const SAFE_IMAGE_MEDIA_TYPES = new Set([
-  "image/png",
-  "image/jpeg",
-  "image/webp",
-  "image/gif",
-]);
-
-export function isPreviewableImage(mediaType: string): boolean {
-  return SAFE_IMAGE_MEDIA_TYPES.has(mediaType.trim().toLowerCase());
-}
-
+export { AttachmentDraft } from "./chat/attachment-draft-list";
+export { isPreviewableImage };
 export type { DraftFile } from "./attachment-drafts";
-export function fileSize(bytes: number) {
-  return bytes >= 1024 * 1024
-    ? `${(bytes / (1024 * 1024)).toFixed(1)} MiB`
-    : bytes >= 1024
-      ? `${Math.ceil(bytes / 1024)} KiB`
-      : `${bytes} B`;
-}
-export function validateFile(
-  file: Pick<File, "name" | "size">,
-  limit: number,
-): string {
-  if (!file.size) return "不能上传空文件";
-  if (file.size > limit) return `文件超过 ${fileSize(limit)} 上限`;
-  if (
-    !file.name ||
-    Array.from(file.name).length > 180 ||
-    new TextEncoder().encode(file.name).length > 512 ||
-    /[/\\]/.test(file.name) ||
-    Array.from(file.name).some(
-      (c) => c.codePointAt(0)! < 32 || c.codePointAt(0) === 127,
-    ) ||
-    /\p{Cf}/u.test(file.name) ||
-    file.name.trim() !== file.name
-  )
-    return "文件名无效，请重命名后上传";
-  return "";
-}
+export const fileSize = formatAttachmentSize;
+export const validateFile = validateAttachmentFile;
 
 /**
  * Pending files for one conversation, backed by the module-level draft store
@@ -75,7 +49,12 @@ export function useAttachmentDraft(
     hasPendingOfflineStaging(conversationId),
   );
   const [error, setError] = useState({ conversationId, message: "" });
+  const [compressing, setCompressing] = useState({ conversationId, count: 0 });
   const offlineRef = useRef(offline);
+  const conversationRef = useRef(conversationId);
+  useEffect(() => {
+    conversationRef.current = conversationId;
+  }, [conversationId]);
   useEffect(() => {
     let active = true;
     pruneExpiredAttachmentDrafts(conversationId);
@@ -102,33 +81,7 @@ export function useAttachmentDraft(
     }
   }, [offline]);
   const showError = (message: string) => setError({ conversationId, message });
-  function add(selected: FileList | File[]) {
-    showError("");
-    const isOfflineNow =
-      offline ||
-      api.sessionUnverified ||
-      (typeof navigator !== "undefined" && navigator.onLine === false);
-    const accepted: DraftFile[] = [];
-    let count = readAttachmentDraft(conversationId).length;
-    for (const file of Array.from(selected)) {
-      if (count >= limits.maxFilesPerMessage) {
-        showError(`每条消息最多 ${limits.maxFilesPerMessage} 个文件`);
-        break;
-      }
-      const failure = validateFile(file, limits.maxFileBytes);
-      if (failure) {
-        showError(`${file.name}：${failure}`);
-        continue;
-      }
-      accepted.push({
-        id: crypto.randomUUID(),
-        uploadKey: crypto.randomUUID(),
-        file,
-        state: isOfflineNow ? "staged" : "uploading",
-        ...(isOfflineNow ? { stagedOffline: true } : {}),
-      });
-      count++;
-    }
+  function enqueueAccepted(accepted: DraftFile[], isOfflineNow: boolean) {
     if (!accepted.length) return;
     if (!isOfflineNow) {
       addAttachmentDraftFiles(conversationId, accepted);
@@ -202,6 +155,122 @@ export function useAttachmentDraft(
       }
     })();
   }
+  function add(selected: FileList | File[]) {
+    showError("");
+    const isOfflineNow =
+      offline ||
+      api.sessionUnverified ||
+      (typeof navigator !== "undefined" && navigator.onLine === false);
+    const accepted: DraftFile[] = [];
+    const toCompress: File[] = [];
+    let count = readAttachmentDraft(conversationId).length;
+    for (const file of Array.from(selected)) {
+      if (count >= limits.maxFilesPerMessage) {
+        showError(`每条消息最多 ${limits.maxFilesPerMessage} 个文件`);
+        break;
+      }
+      if (file.size > limits.maxFileBytes && isCompressibleImage(file)) {
+        const nameOnlyCheck = validateFile(
+          { name: file.name, size: Math.min(file.size, limits.maxFileBytes) },
+          limits.maxFileBytes,
+        );
+        if (nameOnlyCheck) {
+          showError(`${file.name}：${nameOnlyCheck}`);
+          continue;
+        }
+        toCompress.push(file);
+        count++;
+        continue;
+      }
+      const failure = validateFile(file, limits.maxFileBytes);
+      if (failure) {
+        showError(`${file.name}：${failure}`);
+        continue;
+      }
+      accepted.push({
+        id: crypto.randomUUID(),
+        uploadKey: crypto.randomUUID(),
+        file,
+        state: isOfflineNow ? "staged" : "uploading",
+        ...(isOfflineNow ? { stagedOffline: true } : {}),
+      });
+      count++;
+    }
+    enqueueAccepted(accepted, isOfflineNow);
+    if (!toCompress.length) return;
+    const generation = chatStore.generation;
+    const targetConversation = conversationId;
+    setCompressing((prev) => ({
+      conversationId: targetConversation,
+      count:
+        (prev.conversationId === targetConversation ? prev.count : 0) +
+        toCompress.length,
+    }));
+    void (async () => {
+      try {
+        for (const source of toCompress) {
+          const result = await imageIntake.compressOversizedImage(
+            source,
+            limits.maxFileBytes,
+          );
+          if (
+            chatStore.generation !== generation ||
+            conversationRef.current !== targetConversation
+          ) {
+            return;
+          }
+          setCompressing((prev) => ({
+            conversationId: targetConversation,
+            count:
+              prev.conversationId === targetConversation
+                ? Math.max(0, prev.count - 1)
+                : 0,
+          }));
+          const failure = validateFile(result.file, limits.maxFileBytes);
+          if (failure) {
+            showError(`${source.name}：${failure}`);
+            continue;
+          }
+          if (
+            readAttachmentDraft(targetConversation).length >=
+            limits.maxFilesPerMessage
+          ) {
+            showError(`每条消息最多 ${limits.maxFilesPerMessage} 个文件`);
+            break;
+          }
+          const offlineNow =
+            offlineRef.current ||
+            api.sessionUnverified ||
+            (typeof navigator !== "undefined" && navigator.onLine === false);
+          enqueueAccepted(
+            [
+              {
+                id: crypto.randomUUID(),
+                uploadKey: crypto.randomUUID(),
+                file: result.file,
+                state: offlineNow ? "staged" : "uploading",
+                ...(offlineNow ? { stagedOffline: true } : {}),
+              },
+            ],
+            offlineNow,
+          );
+          if (result.compressed) {
+            toast.info(
+              `已自动压缩大图：${source.name}（${fileSize(result.originalSize)} → ${fileSize(result.file.size)}）`,
+            );
+          }
+        }
+      } finally {
+        if (conversationRef.current === targetConversation) {
+          setCompressing((prev) =>
+            prev.conversationId === targetConversation
+              ? { conversationId: targetConversation, count: 0 }
+              : prev,
+          );
+        }
+      }
+    })();
+  }
   const canSendStaged =
     offline ||
     api.sessionUnverified ||
@@ -224,9 +293,12 @@ export function useAttachmentDraft(
       }
     });
   };
+  const compressingCount =
+    compressing.conversationId === conversationId ? compressing.count : 0;
   return {
     files,
     error: error.conversationId === conversationId ? error.message : "",
+    compressingCount,
     add,
     remove: (id: string) => {
       void removeAttachmentDraftFile(conversationId, id).finally(hydrateOverflow);
@@ -247,8 +319,17 @@ export function useAttachmentDraft(
       hydrateOverflow();
       return result;
     },
-    ready: !stagingPending && files.length > 0 && !overFileLimit && files.every(isSendable),
-    blocked: stagingPending || overFileLimit || files.some((f) => !isSendable(f)),
+    ready:
+      !stagingPending &&
+      compressingCount === 0 &&
+      files.length > 0 &&
+      !overFileLimit &&
+      files.every(isSendable),
+    blocked:
+      stagingPending ||
+      compressingCount > 0 ||
+      overFileLimit ||
+      files.some((f) => !isSendable(f)),
   };
 }
 
@@ -286,91 +367,6 @@ export function AttachmentPicker({
       >
         <Paperclip size={ICON.md} />
       </button>
-    </>
-  );
-}
-
-export function AttachmentDraft({
-  files,
-  error,
-  onRemove,
-  onRetry,
-}: {
-  files: DraftFile[];
-  error: string;
-  onRemove: (id: string) => void;
-  onRetry: (file: DraftFile) => void;
-}) {
-  return (
-    <>
-      {files.length > 0 && (
-        <ul className="attachment-drafts" aria-label="待发送文件">
-          {files.map((file) => (
-            <li key={file.id} className={`attachment-draft ${file.state}`}>
-              <FileIcon size={ICON.md} />
-              <span className="attachment-details">
-                <span className="attachment-name">{file.file.name}</span>
-                <span
-                  className="attachment-meta"
-                  role={file.state === "failed" ? "alert" : "status"}
-                >
-                  {file.state === "staged"
-                    ? file.error
-                      ? `${file.error}（已暂存，可重试）`
-                      : `${fileSize(file.file.size)} · 已暂存，联网后自动上传`
-                    : file.state === "uploading"
-                      ? file.progress === undefined
-                        ? "正在上传…"
-                        : `正在上传… ${file.progress}%`
-                      : file.state === "ready"
-                        ? `${fileSize(file.attachment?.sizeBytes ?? file.file.size)} · 已就绪`
-                        : file.error || "上传失败"}
-                </span>
-                {file.state === "uploading" && (
-                  <span
-                    className="attachment-progress"
-                    role="progressbar"
-                    aria-label={`${file.file.name} 上传进度`}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={file.progress ?? 0}
-                  >
-                    <span style={{ width: `${file.progress ?? 0}%` }} />
-                  </span>
-                )}
-              </span>
-              {file.state === "staged" && !file.error && (
-                <Clock size={ICON.sm} aria-hidden="true" />
-              )}
-              {file.state === "uploading" && (
-                <LoaderCircle size={ICON.sm} className="spin" />
-              )}
-              {(file.state === "failed" ||
-                (file.state === "staged" && Boolean(file.error))) && (
-                <button
-                  type="button"
-                  aria-label={`重试上传 ${file.file.name}`}
-                  onClick={() => onRetry(file)}
-                >
-                  <RefreshCw size={ICON.sm} />
-                </button>
-              )}
-              <button
-                type="button"
-                aria-label={`移除文件 ${file.file.name}`}
-                onClick={() => onRemove(file.id)}
-              >
-                <X size={ICON.sm} />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {error && (
-        <p role="alert" className="attachment-error">
-          {error}
-        </p>
-      )}
     </>
   );
 }

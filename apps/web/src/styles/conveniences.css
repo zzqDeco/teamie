@@ -24,6 +24,12 @@
   box-shadow: var(--shadow-sm);
 }
 
+.conversation-drop-overlay.blocked {
+  border-color: var(--danger-border);
+  background: color-mix(in srgb, var(--danger-bg) 88%, transparent);
+  color: var(--danger-text);
+}
+
 .message-attachments li.attachment-image-item {
   display: flex;
   flex-direction: column;
