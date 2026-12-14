@@ -1078,3 +1078,93 @@ it("passes attachment cancellation and preserves Retry-After for transfer satura
   ).rejects.toMatchObject({ status: 429, retryAfterMs: 2000 });
   expect(fetch.mock.calls[0][1].signal).toBe(controller.signal);
 });
+
+describe("model gateway ops & usage endpoints", () => {
+  it("queries /api/v1/admin/model-gateway/ops and /usage with CSRF and encoded filters", async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            capturedAt: "2026-12-14T10:00:00Z",
+            capacity: {
+              globalSlotsUsed: 1,
+              globalSlotsMax: 8,
+              webSlotsUsed: 0,
+              webSlotsMax: 4,
+              activeCallsTotal: 1,
+              queuedTotal: 0,
+            },
+            providers: [],
+            models: [],
+          }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            window: "7d",
+            from: "2026-12-07T10:00:00Z",
+            to: "2026-12-14T10:00:00Z",
+            bucketSeconds: 21600,
+            retentionDays: 30,
+            retentionMaxRows: 100000,
+            summary: {
+              totalCalls: 0,
+              successCalls: 0,
+              errorCalls: 0,
+              canceledCalls: 0,
+              successRate: 0,
+              promptTokens: 0,
+              completionTokens: 0,
+              totalTokens: 0,
+              avgLatencyMs: 0,
+              p50LatencyMs: 0,
+              p95LatencyMs: 0,
+              avgQueueWaitMs: 0,
+              p95FirstTokenMs: 0,
+              rateLimitedCalls: 0,
+              busyRejectedCalls: 0,
+              retriedCalls: 0,
+              retryRecoveredCalls: 0,
+              fallbackCalls: 0,
+            },
+            timeseries: [],
+            byModel: [],
+            byProvider: [],
+            errors: [],
+          }),
+          { status: 200 },
+        ),
+      );
+    vi.stubGlobal("fetch", fetch);
+    const client = new TeamieClient();
+    client.csrfToken = "admin-token";
+
+    await client.modelGatewayOps();
+    await client.modelGatewayUsage({
+      window: "7d",
+      providerId: "prov-1",
+      modelId: "mod-1",
+      includeAdminTests: true,
+    });
+
+    expect(fetch.mock.calls[0][0]).toBe(IDL_ROUTES.GetAdminModelGatewayOps.path);
+    expect(fetch.mock.calls[0][1].headers.get("X-CSRF-Token")).toBe(
+      "admin-token",
+    );
+
+    const usageUrl = new URL(fetch.mock.calls[1][0], "https://example.test");
+    expect(usageUrl.pathname).toBe(IDL_ROUTES.GetAdminModelGatewayUsage.path);
+    expect(Object.fromEntries(usageUrl.searchParams)).toEqual({
+      window: "7d",
+      providerId: "prov-1",
+      modelId: "mod-1",
+      includeAdminTests: "true",
+    });
+    expect(fetch.mock.calls[1][1].headers.get("X-CSRF-Token")).toBe(
+      "admin-token",
+    );
+  });
+});

@@ -98,6 +98,7 @@ func defaultSlotCap() int {
 type Service struct {
 	Store               domain.ConfigStore
 	ModelTests          domain.ModelTestStore
+	UsageAnalytics      domain.UsageAnalyticsStore
 	Cipher              domain.Cipher
 	Model               domain.UpstreamModel
 	WebSearch           domain.WebSearchProvider
@@ -153,6 +154,11 @@ func New(store domain.ConfigStore, cipher domain.Cipher, model domain.UpstreamMo
 	if s.ModelTests == nil {
 		if ts, ok := store.(domain.ModelTestStore); ok {
 			s.ModelTests = ts
+		}
+	}
+	if s.UsageAnalytics == nil {
+		if us, ok := store.(domain.UsageAnalyticsStore); ok {
+			s.UsageAnalytics = us
 		}
 	}
 	return s

@@ -16,7 +16,7 @@ import (
 )
 
 // GatewaySchemaVersion is the current durable PostgreSQL schema version for llm-gateway.
-const GatewaySchemaVersion = 7
+const GatewaySchemaVersion = 8
 
 // DefaultPingCacheTTL bounds how long repeated idle Agent Ping checks reuse an
 // unchanged configuration snapshot before re-querying PostgreSQL. Catalog,

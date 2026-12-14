@@ -14,5 +14,6 @@
 @import "./styles/admin.css";
 @import "./styles/agents.css";
 @import "./styles/gateway.css";
+@import "./styles/gateway-ops.css";
 @import "./styles/marketplace.css";
 @import "./styles/utilities.css";

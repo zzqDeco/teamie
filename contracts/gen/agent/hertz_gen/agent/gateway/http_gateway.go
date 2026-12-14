@@ -1254,6 +1254,868 @@ func (p *TestAdminModelConfigResp) String() string {
 	return fmt.Sprintf("TestAdminModelConfigResp(%+v)", *p)
 }
 
+type GetAdminModelGatewayOpsReq struct {
+}
+
+func NewGetAdminModelGatewayOpsReq() *GetAdminModelGatewayOpsReq {
+	return &GetAdminModelGatewayOpsReq{}
+}
+
+func (p *GetAdminModelGatewayOpsReq) InitDefault() {
+}
+
+func (p *GetAdminModelGatewayOpsReq) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("GetAdminModelGatewayOpsReq(%+v)", *p)
+}
+
+type GatewayCapacityDTO struct {
+	GlobalSlotsUsed  int32 `thrift:"globalSlotsUsed,1,required" json:"globalSlotsUsed"`
+	GlobalSlotsMax   int32 `thrift:"globalSlotsMax,2,required" json:"globalSlotsMax"`
+	WebSlotsUsed     int32 `thrift:"webSlotsUsed,3,required" json:"webSlotsUsed"`
+	WebSlotsMax      int32 `thrift:"webSlotsMax,4,required" json:"webSlotsMax"`
+	ActiveCallsTotal int32 `thrift:"activeCallsTotal,5,required" json:"activeCallsTotal"`
+	QueuedTotal      int32 `thrift:"queuedTotal,6,required" json:"queuedTotal"`
+}
+
+func NewGatewayCapacityDTO() *GatewayCapacityDTO {
+	return &GatewayCapacityDTO{}
+}
+
+func (p *GatewayCapacityDTO) InitDefault() {
+}
+
+func (p *GatewayCapacityDTO) GetGlobalSlotsUsed() (v int32) {
+	return p.GlobalSlotsUsed
+}
+
+func (p *GatewayCapacityDTO) GetGlobalSlotsMax() (v int32) {
+	return p.GlobalSlotsMax
+}
+
+func (p *GatewayCapacityDTO) GetWebSlotsUsed() (v int32) {
+	return p.WebSlotsUsed
+}
+
+func (p *GatewayCapacityDTO) GetWebSlotsMax() (v int32) {
+	return p.WebSlotsMax
+}
+
+func (p *GatewayCapacityDTO) GetActiveCallsTotal() (v int32) {
+	return p.ActiveCallsTotal
+}
+
+func (p *GatewayCapacityDTO) GetQueuedTotal() (v int32) {
+	return p.QueuedTotal
+}
+
+func (p *GatewayCapacityDTO) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("GatewayCapacityDTO(%+v)", *p)
+}
+
+type AdminProviderOpsDTO struct {
+	ProviderId          string  `thrift:"providerId,1,required" json:"providerId"`
+	DisplayName         string  `thrift:"displayName,2,required" json:"displayName"`
+	Enabled             bool    `thrift:"enabled,3,required" json:"enabled"`
+	Configured          bool    `thrift:"configured,4,required" json:"configured"`
+	ActiveWorkers       int32   `thrift:"activeWorkers,5,required" json:"activeWorkers"`
+	MaxWorkers          int32   `thrift:"maxWorkers,6,required" json:"maxWorkers"`
+	QueuedRequests      int32   `thrift:"queuedRequests,7,required" json:"queuedRequests"`
+	MaxQueue            int32   `thrift:"maxQueue,8,required" json:"maxQueue"`
+	CooldownActive      bool    `thrift:"cooldownActive,9,required" json:"cooldownActive"`
+	CooldownUntil       *string `thrift:"cooldownUntil,10,optional" json:"cooldownUntil,omitempty"`
+	CooldownRemainingMs int64   `thrift:"cooldownRemainingMs,11,required" json:"cooldownRemainingMs"`
+	Consecutive429      int32   `thrift:"consecutive429,12,required" json:"consecutive429"`
+}
+
+func NewAdminProviderOpsDTO() *AdminProviderOpsDTO {
+	return &AdminProviderOpsDTO{}
+}
+
+func (p *AdminProviderOpsDTO) InitDefault() {
+}
+
+func (p *AdminProviderOpsDTO) GetProviderId() (v string) {
+	return p.ProviderId
+}
+
+func (p *AdminProviderOpsDTO) GetDisplayName() (v string) {
+	return p.DisplayName
+}
+
+func (p *AdminProviderOpsDTO) GetEnabled() (v bool) {
+	return p.Enabled
+}
+
+func (p *AdminProviderOpsDTO) GetConfigured() (v bool) {
+	return p.Configured
+}
+
+func (p *AdminProviderOpsDTO) GetActiveWorkers() (v int32) {
+	return p.ActiveWorkers
+}
+
+func (p *AdminProviderOpsDTO) GetMaxWorkers() (v int32) {
+	return p.MaxWorkers
+}
+
+func (p *AdminProviderOpsDTO) GetQueuedRequests() (v int32) {
+	return p.QueuedRequests
+}
+
+func (p *AdminProviderOpsDTO) GetMaxQueue() (v int32) {
+	return p.MaxQueue
+}
+
+func (p *AdminProviderOpsDTO) GetCooldownActive() (v bool) {
+	return p.CooldownActive
+}
+
+var AdminProviderOpsDTO_CooldownUntil_DEFAULT string
+
+func (p *AdminProviderOpsDTO) GetCooldownUntil() (v string) {
+	if !p.IsSetCooldownUntil() {
+		return AdminProviderOpsDTO_CooldownUntil_DEFAULT
+	}
+	return *p.CooldownUntil
+}
+
+func (p *AdminProviderOpsDTO) GetCooldownRemainingMs() (v int64) {
+	return p.CooldownRemainingMs
+}
+
+func (p *AdminProviderOpsDTO) GetConsecutive429() (v int32) {
+	return p.Consecutive429
+}
+
+func (p *AdminProviderOpsDTO) IsSetCooldownUntil() bool {
+	return p.CooldownUntil != nil
+}
+
+func (p *AdminProviderOpsDTO) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("AdminProviderOpsDTO(%+v)", *p)
+}
+
+type AdminModelOpsDTO struct {
+	ModelId          string         `thrift:"modelId,1,required" json:"modelId"`
+	ProviderId       string         `thrift:"providerId,2,required" json:"providerId"`
+	DisplayName      string         `thrift:"displayName,3,required" json:"displayName"`
+	EffectiveEnabled bool           `thrift:"effectiveEnabled,4,required" json:"effectiveEnabled"`
+	IsDefault        bool           `thrift:"isDefault,5,required" json:"isDefault"`
+	ActiveCalls      int32          `thrift:"activeCalls,6,required" json:"activeCalls"`
+	LastTest         *ModelLastTest `thrift:"lastTest,7,optional" json:"lastTest,omitempty"`
+}
+
+func NewAdminModelOpsDTO() *AdminModelOpsDTO {
+	return &AdminModelOpsDTO{}
+}
+
+func (p *AdminModelOpsDTO) InitDefault() {
+}
+
+func (p *AdminModelOpsDTO) GetModelId() (v string) {
+	return p.ModelId
+}
+
+func (p *AdminModelOpsDTO) GetProviderId() (v string) {
+	return p.ProviderId
+}
+
+func (p *AdminModelOpsDTO) GetDisplayName() (v string) {
+	return p.DisplayName
+}
+
+func (p *AdminModelOpsDTO) GetEffectiveEnabled() (v bool) {
+	return p.EffectiveEnabled
+}
+
+func (p *AdminModelOpsDTO) GetIsDefault() (v bool) {
+	return p.IsDefault
+}
+
+func (p *AdminModelOpsDTO) GetActiveCalls() (v int32) {
+	return p.ActiveCalls
+}
+
+var AdminModelOpsDTO_LastTest_DEFAULT *ModelLastTest
+
+func (p *AdminModelOpsDTO) GetLastTest() (v *ModelLastTest) {
+	if !p.IsSetLastTest() {
+		return AdminModelOpsDTO_LastTest_DEFAULT
+	}
+	return p.LastTest
+}
+
+func (p *AdminModelOpsDTO) IsSetLastTest() bool {
+	return p.LastTest != nil
+}
+
+func (p *AdminModelOpsDTO) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("AdminModelOpsDTO(%+v)", *p)
+}
+
+type AdminModelGatewayOpsResp struct {
+	CapturedAt string                 `thrift:"capturedAt,1,required" json:"capturedAt"`
+	Capacity   *GatewayCapacityDTO    `thrift:"capacity,2,required" json:"capacity"`
+	Providers  []*AdminProviderOpsDTO `thrift:"providers,3,required,list<AdminProviderOpsDTO>" json:"providers"`
+	Models     []*AdminModelOpsDTO    `thrift:"models,4,required,list<AdminModelOpsDTO>" json:"models"`
+}
+
+func NewAdminModelGatewayOpsResp() *AdminModelGatewayOpsResp {
+	return &AdminModelGatewayOpsResp{}
+}
+
+func (p *AdminModelGatewayOpsResp) InitDefault() {
+}
+
+func (p *AdminModelGatewayOpsResp) GetCapturedAt() (v string) {
+	return p.CapturedAt
+}
+
+var AdminModelGatewayOpsResp_Capacity_DEFAULT *GatewayCapacityDTO
+
+func (p *AdminModelGatewayOpsResp) GetCapacity() (v *GatewayCapacityDTO) {
+	if !p.IsSetCapacity() {
+		return AdminModelGatewayOpsResp_Capacity_DEFAULT
+	}
+	return p.Capacity
+}
+
+func (p *AdminModelGatewayOpsResp) GetProviders() (v []*AdminProviderOpsDTO) {
+	return p.Providers
+}
+
+func (p *AdminModelGatewayOpsResp) GetModels() (v []*AdminModelOpsDTO) {
+	return p.Models
+}
+
+func (p *AdminModelGatewayOpsResp) IsSetCapacity() bool {
+	return p.Capacity != nil
+}
+
+func (p *AdminModelGatewayOpsResp) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("AdminModelGatewayOpsResp(%+v)", *p)
+}
+
+type GetAdminModelGatewayUsageReq struct {
+	Window            *string `thrift:"window,1,optional" json:"window,omitempty"`
+	ProviderId        *string `thrift:"providerId,2,optional" json:"providerId,omitempty"`
+	ModelId           *string `thrift:"modelId,3,optional" json:"modelId,omitempty"`
+	IncludeAdminTests *string `thrift:"includeAdminTests,4,optional" json:"includeAdminTests,omitempty"`
+}
+
+func NewGetAdminModelGatewayUsageReq() *GetAdminModelGatewayUsageReq {
+	return &GetAdminModelGatewayUsageReq{}
+}
+
+func (p *GetAdminModelGatewayUsageReq) InitDefault() {
+}
+
+var GetAdminModelGatewayUsageReq_Window_DEFAULT string
+
+func (p *GetAdminModelGatewayUsageReq) GetWindow() (v string) {
+	if !p.IsSetWindow() {
+		return GetAdminModelGatewayUsageReq_Window_DEFAULT
+	}
+	return *p.Window
+}
+
+var GetAdminModelGatewayUsageReq_ProviderId_DEFAULT string
+
+func (p *GetAdminModelGatewayUsageReq) GetProviderId() (v string) {
+	if !p.IsSetProviderId() {
+		return GetAdminModelGatewayUsageReq_ProviderId_DEFAULT
+	}
+	return *p.ProviderId
+}
+
+var GetAdminModelGatewayUsageReq_ModelId_DEFAULT string
+
+func (p *GetAdminModelGatewayUsageReq) GetModelId() (v string) {
+	if !p.IsSetModelId() {
+		return GetAdminModelGatewayUsageReq_ModelId_DEFAULT
+	}
+	return *p.ModelId
+}
+
+var GetAdminModelGatewayUsageReq_IncludeAdminTests_DEFAULT string
+
+func (p *GetAdminModelGatewayUsageReq) GetIncludeAdminTests() (v string) {
+	if !p.IsSetIncludeAdminTests() {
+		return GetAdminModelGatewayUsageReq_IncludeAdminTests_DEFAULT
+	}
+	return *p.IncludeAdminTests
+}
+
+func (p *GetAdminModelGatewayUsageReq) IsSetWindow() bool {
+	return p.Window != nil
+}
+
+func (p *GetAdminModelGatewayUsageReq) IsSetProviderId() bool {
+	return p.ProviderId != nil
+}
+
+func (p *GetAdminModelGatewayUsageReq) IsSetModelId() bool {
+	return p.ModelId != nil
+}
+
+func (p *GetAdminModelGatewayUsageReq) IsSetIncludeAdminTests() bool {
+	return p.IncludeAdminTests != nil
+}
+
+func (p *GetAdminModelGatewayUsageReq) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("GetAdminModelGatewayUsageReq(%+v)", *p)
+}
+
+type GatewayUsageSummaryDTO struct {
+	TotalCalls          int64   `thrift:"totalCalls,1,required" json:"totalCalls"`
+	SuccessCalls        int64   `thrift:"successCalls,2,required" json:"successCalls"`
+	ErrorCalls          int64   `thrift:"errorCalls,3,required" json:"errorCalls"`
+	CanceledCalls       int64   `thrift:"canceledCalls,4,required" json:"canceledCalls"`
+	RateLimitedCalls    int64   `thrift:"rateLimitedCalls,5,required" json:"rateLimitedCalls"`
+	BusyRejectedCalls   int64   `thrift:"busyRejectedCalls,6,required" json:"busyRejectedCalls"`
+	FallbackCalls       int64   `thrift:"fallbackCalls,7,required" json:"fallbackCalls"`
+	RetriedCalls        int64   `thrift:"retriedCalls,8,required" json:"retriedCalls"`
+	RetryRecoveredCalls int64   `thrift:"retryRecoveredCalls,9,required" json:"retryRecoveredCalls"`
+	SuccessRate         float64 `thrift:"successRate,10,required" json:"successRate"`
+	PromptTokens        int64   `thrift:"promptTokens,11,required" json:"promptTokens"`
+	CompletionTokens    int64   `thrift:"completionTokens,12,required" json:"completionTokens"`
+	TotalTokens         int64   `thrift:"totalTokens,13,required" json:"totalTokens"`
+	AvgLatencyMs        int64   `thrift:"avgLatencyMs,14,required" json:"avgLatencyMs"`
+	P50LatencyMs        int64   `thrift:"p50LatencyMs,15,required" json:"p50LatencyMs"`
+	P95LatencyMs        int64   `thrift:"p95LatencyMs,16,required" json:"p95LatencyMs"`
+	AvgQueueWaitMs      int64   `thrift:"avgQueueWaitMs,17,required" json:"avgQueueWaitMs"`
+	P95FirstTokenMs     *int64  `thrift:"p95FirstTokenMs,18,optional" json:"p95FirstTokenMs,omitempty"`
+}
+
+func NewGatewayUsageSummaryDTO() *GatewayUsageSummaryDTO {
+	return &GatewayUsageSummaryDTO{}
+}
+
+func (p *GatewayUsageSummaryDTO) InitDefault() {
+}
+
+func (p *GatewayUsageSummaryDTO) GetTotalCalls() (v int64) {
+	return p.TotalCalls
+}
+
+func (p *GatewayUsageSummaryDTO) GetSuccessCalls() (v int64) {
+	return p.SuccessCalls
+}
+
+func (p *GatewayUsageSummaryDTO) GetErrorCalls() (v int64) {
+	return p.ErrorCalls
+}
+
+func (p *GatewayUsageSummaryDTO) GetCanceledCalls() (v int64) {
+	return p.CanceledCalls
+}
+
+func (p *GatewayUsageSummaryDTO) GetRateLimitedCalls() (v int64) {
+	return p.RateLimitedCalls
+}
+
+func (p *GatewayUsageSummaryDTO) GetBusyRejectedCalls() (v int64) {
+	return p.BusyRejectedCalls
+}
+
+func (p *GatewayUsageSummaryDTO) GetFallbackCalls() (v int64) {
+	return p.FallbackCalls
+}
+
+func (p *GatewayUsageSummaryDTO) GetRetriedCalls() (v int64) {
+	return p.RetriedCalls
+}
+
+func (p *GatewayUsageSummaryDTO) GetRetryRecoveredCalls() (v int64) {
+	return p.RetryRecoveredCalls
+}
+
+func (p *GatewayUsageSummaryDTO) GetSuccessRate() (v float64) {
+	return p.SuccessRate
+}
+
+func (p *GatewayUsageSummaryDTO) GetPromptTokens() (v int64) {
+	return p.PromptTokens
+}
+
+func (p *GatewayUsageSummaryDTO) GetCompletionTokens() (v int64) {
+	return p.CompletionTokens
+}
+
+func (p *GatewayUsageSummaryDTO) GetTotalTokens() (v int64) {
+	return p.TotalTokens
+}
+
+func (p *GatewayUsageSummaryDTO) GetAvgLatencyMs() (v int64) {
+	return p.AvgLatencyMs
+}
+
+func (p *GatewayUsageSummaryDTO) GetP50LatencyMs() (v int64) {
+	return p.P50LatencyMs
+}
+
+func (p *GatewayUsageSummaryDTO) GetP95LatencyMs() (v int64) {
+	return p.P95LatencyMs
+}
+
+func (p *GatewayUsageSummaryDTO) GetAvgQueueWaitMs() (v int64) {
+	return p.AvgQueueWaitMs
+}
+
+var GatewayUsageSummaryDTO_P95FirstTokenMs_DEFAULT int64
+
+func (p *GatewayUsageSummaryDTO) GetP95FirstTokenMs() (v int64) {
+	if !p.IsSetP95FirstTokenMs() {
+		return GatewayUsageSummaryDTO_P95FirstTokenMs_DEFAULT
+	}
+	return *p.P95FirstTokenMs
+}
+
+func (p *GatewayUsageSummaryDTO) IsSetP95FirstTokenMs() bool {
+	return p.P95FirstTokenMs != nil
+}
+
+func (p *GatewayUsageSummaryDTO) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("GatewayUsageSummaryDTO(%+v)", *p)
+}
+
+type GatewayUsageBucketDTO struct {
+	BucketStart      string `thrift:"bucketStart,1,required" json:"bucketStart"`
+	TotalCalls       int64  `thrift:"totalCalls,2,required" json:"totalCalls"`
+	SuccessCalls     int64  `thrift:"successCalls,3,required" json:"successCalls"`
+	ErrorCalls       int64  `thrift:"errorCalls,4,required" json:"errorCalls"`
+	CanceledCalls    int64  `thrift:"canceledCalls,5,required" json:"canceledCalls"`
+	RateLimitedCalls int64  `thrift:"rateLimitedCalls,6,required" json:"rateLimitedCalls"`
+	PromptTokens     int64  `thrift:"promptTokens,7,required" json:"promptTokens"`
+	CompletionTokens int64  `thrift:"completionTokens,8,required" json:"completionTokens"`
+	AvgLatencyMs     int64  `thrift:"avgLatencyMs,9,required" json:"avgLatencyMs"`
+}
+
+func NewGatewayUsageBucketDTO() *GatewayUsageBucketDTO {
+	return &GatewayUsageBucketDTO{}
+}
+
+func (p *GatewayUsageBucketDTO) InitDefault() {
+}
+
+func (p *GatewayUsageBucketDTO) GetBucketStart() (v string) {
+	return p.BucketStart
+}
+
+func (p *GatewayUsageBucketDTO) GetTotalCalls() (v int64) {
+	return p.TotalCalls
+}
+
+func (p *GatewayUsageBucketDTO) GetSuccessCalls() (v int64) {
+	return p.SuccessCalls
+}
+
+func (p *GatewayUsageBucketDTO) GetErrorCalls() (v int64) {
+	return p.ErrorCalls
+}
+
+func (p *GatewayUsageBucketDTO) GetCanceledCalls() (v int64) {
+	return p.CanceledCalls
+}
+
+func (p *GatewayUsageBucketDTO) GetRateLimitedCalls() (v int64) {
+	return p.RateLimitedCalls
+}
+
+func (p *GatewayUsageBucketDTO) GetPromptTokens() (v int64) {
+	return p.PromptTokens
+}
+
+func (p *GatewayUsageBucketDTO) GetCompletionTokens() (v int64) {
+	return p.CompletionTokens
+}
+
+func (p *GatewayUsageBucketDTO) GetAvgLatencyMs() (v int64) {
+	return p.AvgLatencyMs
+}
+
+func (p *GatewayUsageBucketDTO) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("GatewayUsageBucketDTO(%+v)", *p)
+}
+
+type GatewayProviderUsageDTO struct {
+	ProviderId       string  `thrift:"providerId,1,required" json:"providerId"`
+	ProviderName     string  `thrift:"providerName,2,required" json:"providerName"`
+	Deleted          bool    `thrift:"deleted,3,required" json:"deleted"`
+	TotalCalls       int64   `thrift:"totalCalls,4,required" json:"totalCalls"`
+	SuccessCalls     int64   `thrift:"successCalls,5,required" json:"successCalls"`
+	ErrorCalls       int64   `thrift:"errorCalls,6,required" json:"errorCalls"`
+	CanceledCalls    int64   `thrift:"canceledCalls,7,required" json:"canceledCalls"`
+	RateLimitedCalls int64   `thrift:"rateLimitedCalls,8,required" json:"rateLimitedCalls"`
+	RetriedCalls     int64   `thrift:"retriedCalls,9,required" json:"retriedCalls"`
+	SuccessRate      float64 `thrift:"successRate,10,required" json:"successRate"`
+	PromptTokens     int64   `thrift:"promptTokens,11,required" json:"promptTokens"`
+	CompletionTokens int64   `thrift:"completionTokens,12,required" json:"completionTokens"`
+	AvgLatencyMs     int64   `thrift:"avgLatencyMs,13,required" json:"avgLatencyMs"`
+	P95LatencyMs     int64   `thrift:"p95LatencyMs,14,required" json:"p95LatencyMs"`
+}
+
+func NewGatewayProviderUsageDTO() *GatewayProviderUsageDTO {
+	return &GatewayProviderUsageDTO{}
+}
+
+func (p *GatewayProviderUsageDTO) InitDefault() {
+}
+
+func (p *GatewayProviderUsageDTO) GetProviderId() (v string) {
+	return p.ProviderId
+}
+
+func (p *GatewayProviderUsageDTO) GetProviderName() (v string) {
+	return p.ProviderName
+}
+
+func (p *GatewayProviderUsageDTO) GetDeleted() (v bool) {
+	return p.Deleted
+}
+
+func (p *GatewayProviderUsageDTO) GetTotalCalls() (v int64) {
+	return p.TotalCalls
+}
+
+func (p *GatewayProviderUsageDTO) GetSuccessCalls() (v int64) {
+	return p.SuccessCalls
+}
+
+func (p *GatewayProviderUsageDTO) GetErrorCalls() (v int64) {
+	return p.ErrorCalls
+}
+
+func (p *GatewayProviderUsageDTO) GetCanceledCalls() (v int64) {
+	return p.CanceledCalls
+}
+
+func (p *GatewayProviderUsageDTO) GetRateLimitedCalls() (v int64) {
+	return p.RateLimitedCalls
+}
+
+func (p *GatewayProviderUsageDTO) GetRetriedCalls() (v int64) {
+	return p.RetriedCalls
+}
+
+func (p *GatewayProviderUsageDTO) GetSuccessRate() (v float64) {
+	return p.SuccessRate
+}
+
+func (p *GatewayProviderUsageDTO) GetPromptTokens() (v int64) {
+	return p.PromptTokens
+}
+
+func (p *GatewayProviderUsageDTO) GetCompletionTokens() (v int64) {
+	return p.CompletionTokens
+}
+
+func (p *GatewayProviderUsageDTO) GetAvgLatencyMs() (v int64) {
+	return p.AvgLatencyMs
+}
+
+func (p *GatewayProviderUsageDTO) GetP95LatencyMs() (v int64) {
+	return p.P95LatencyMs
+}
+
+func (p *GatewayProviderUsageDTO) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("GatewayProviderUsageDTO(%+v)", *p)
+}
+
+type GatewayModelUsageDTO struct {
+	ModelId          string  `thrift:"modelId,1,required" json:"modelId"`
+	ModelName        string  `thrift:"modelName,2,required" json:"modelName"`
+	ProviderId       string  `thrift:"providerId,3,required" json:"providerId"`
+	ProviderName     string  `thrift:"providerName,4,required" json:"providerName"`
+	Deleted          bool    `thrift:"deleted,5,required" json:"deleted"`
+	TotalCalls       int64   `thrift:"totalCalls,6,required" json:"totalCalls"`
+	SuccessCalls     int64   `thrift:"successCalls,7,required" json:"successCalls"`
+	ErrorCalls       int64   `thrift:"errorCalls,8,required" json:"errorCalls"`
+	CanceledCalls    int64   `thrift:"canceledCalls,9,required" json:"canceledCalls"`
+	RateLimitedCalls int64   `thrift:"rateLimitedCalls,10,required" json:"rateLimitedCalls"`
+	FallbackCalls    int64   `thrift:"fallbackCalls,11,required" json:"fallbackCalls"`
+	RetriedCalls     int64   `thrift:"retriedCalls,12,required" json:"retriedCalls"`
+	SuccessRate      float64 `thrift:"successRate,13,required" json:"successRate"`
+	PromptTokens     int64   `thrift:"promptTokens,14,required" json:"promptTokens"`
+	CompletionTokens int64   `thrift:"completionTokens,15,required" json:"completionTokens"`
+	AvgLatencyMs     int64   `thrift:"avgLatencyMs,16,required" json:"avgLatencyMs"`
+	P50LatencyMs     int64   `thrift:"p50LatencyMs,17,required" json:"p50LatencyMs"`
+	P95LatencyMs     int64   `thrift:"p95LatencyMs,18,required" json:"p95LatencyMs"`
+	P95FirstTokenMs  *int64  `thrift:"p95FirstTokenMs,19,optional" json:"p95FirstTokenMs,omitempty"`
+	LastErrorCode    *string `thrift:"lastErrorCode,20,optional" json:"lastErrorCode,omitempty"`
+	LastErrorAt      *string `thrift:"lastErrorAt,21,optional" json:"lastErrorAt,omitempty"`
+}
+
+func NewGatewayModelUsageDTO() *GatewayModelUsageDTO {
+	return &GatewayModelUsageDTO{}
+}
+
+func (p *GatewayModelUsageDTO) InitDefault() {
+}
+
+func (p *GatewayModelUsageDTO) GetModelId() (v string) {
+	return p.ModelId
+}
+
+func (p *GatewayModelUsageDTO) GetModelName() (v string) {
+	return p.ModelName
+}
+
+func (p *GatewayModelUsageDTO) GetProviderId() (v string) {
+	return p.ProviderId
+}
+
+func (p *GatewayModelUsageDTO) GetProviderName() (v string) {
+	return p.ProviderName
+}
+
+func (p *GatewayModelUsageDTO) GetDeleted() (v bool) {
+	return p.Deleted
+}
+
+func (p *GatewayModelUsageDTO) GetTotalCalls() (v int64) {
+	return p.TotalCalls
+}
+
+func (p *GatewayModelUsageDTO) GetSuccessCalls() (v int64) {
+	return p.SuccessCalls
+}
+
+func (p *GatewayModelUsageDTO) GetErrorCalls() (v int64) {
+	return p.ErrorCalls
+}
+
+func (p *GatewayModelUsageDTO) GetCanceledCalls() (v int64) {
+	return p.CanceledCalls
+}
+
+func (p *GatewayModelUsageDTO) GetRateLimitedCalls() (v int64) {
+	return p.RateLimitedCalls
+}
+
+func (p *GatewayModelUsageDTO) GetFallbackCalls() (v int64) {
+	return p.FallbackCalls
+}
+
+func (p *GatewayModelUsageDTO) GetRetriedCalls() (v int64) {
+	return p.RetriedCalls
+}
+
+func (p *GatewayModelUsageDTO) GetSuccessRate() (v float64) {
+	return p.SuccessRate
+}
+
+func (p *GatewayModelUsageDTO) GetPromptTokens() (v int64) {
+	return p.PromptTokens
+}
+
+func (p *GatewayModelUsageDTO) GetCompletionTokens() (v int64) {
+	return p.CompletionTokens
+}
+
+func (p *GatewayModelUsageDTO) GetAvgLatencyMs() (v int64) {
+	return p.AvgLatencyMs
+}
+
+func (p *GatewayModelUsageDTO) GetP50LatencyMs() (v int64) {
+	return p.P50LatencyMs
+}
+
+func (p *GatewayModelUsageDTO) GetP95LatencyMs() (v int64) {
+	return p.P95LatencyMs
+}
+
+var GatewayModelUsageDTO_P95FirstTokenMs_DEFAULT int64
+
+func (p *GatewayModelUsageDTO) GetP95FirstTokenMs() (v int64) {
+	if !p.IsSetP95FirstTokenMs() {
+		return GatewayModelUsageDTO_P95FirstTokenMs_DEFAULT
+	}
+	return *p.P95FirstTokenMs
+}
+
+var GatewayModelUsageDTO_LastErrorCode_DEFAULT string
+
+func (p *GatewayModelUsageDTO) GetLastErrorCode() (v string) {
+	if !p.IsSetLastErrorCode() {
+		return GatewayModelUsageDTO_LastErrorCode_DEFAULT
+	}
+	return *p.LastErrorCode
+}
+
+var GatewayModelUsageDTO_LastErrorAt_DEFAULT string
+
+func (p *GatewayModelUsageDTO) GetLastErrorAt() (v string) {
+	if !p.IsSetLastErrorAt() {
+		return GatewayModelUsageDTO_LastErrorAt_DEFAULT
+	}
+	return *p.LastErrorAt
+}
+
+func (p *GatewayModelUsageDTO) IsSetP95FirstTokenMs() bool {
+	return p.P95FirstTokenMs != nil
+}
+
+func (p *GatewayModelUsageDTO) IsSetLastErrorCode() bool {
+	return p.LastErrorCode != nil
+}
+
+func (p *GatewayModelUsageDTO) IsSetLastErrorAt() bool {
+	return p.LastErrorAt != nil
+}
+
+func (p *GatewayModelUsageDTO) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("GatewayModelUsageDTO(%+v)", *p)
+}
+
+type GatewayUsageErrorDTO struct {
+	ErrorCode  string  `thrift:"errorCode,1,required" json:"errorCode"`
+	Count      int64   `thrift:"count,2,required" json:"count"`
+	Share      float64 `thrift:"share,3,required" json:"share"`
+	LastSeenAt string  `thrift:"lastSeenAt,4,required" json:"lastSeenAt"`
+}
+
+func NewGatewayUsageErrorDTO() *GatewayUsageErrorDTO {
+	return &GatewayUsageErrorDTO{}
+}
+
+func (p *GatewayUsageErrorDTO) InitDefault() {
+}
+
+func (p *GatewayUsageErrorDTO) GetErrorCode() (v string) {
+	return p.ErrorCode
+}
+
+func (p *GatewayUsageErrorDTO) GetCount() (v int64) {
+	return p.Count
+}
+
+func (p *GatewayUsageErrorDTO) GetShare() (v float64) {
+	return p.Share
+}
+
+func (p *GatewayUsageErrorDTO) GetLastSeenAt() (v string) {
+	return p.LastSeenAt
+}
+
+func (p *GatewayUsageErrorDTO) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("GatewayUsageErrorDTO(%+v)", *p)
+}
+
+type AdminModelGatewayUsageResp struct {
+	Window           string                     `thrift:"window,1,required" json:"window"`
+	From             string                     `thrift:"from,2,required" json:"from"`
+	To               string                     `thrift:"to,3,required" json:"to"`
+	BucketSeconds    int32                      `thrift:"bucketSeconds,4,required" json:"bucketSeconds"`
+	RetentionDays    int32                      `thrift:"retentionDays,5,required" json:"retentionDays"`
+	RetentionMaxRows int64                      `thrift:"retentionMaxRows,6,required" json:"retentionMaxRows"`
+	Summary          *GatewayUsageSummaryDTO    `thrift:"summary,7,required" json:"summary"`
+	Timeseries       []*GatewayUsageBucketDTO   `thrift:"timeseries,8,required,list<GatewayUsageBucketDTO>" json:"timeseries"`
+	ByProvider       []*GatewayProviderUsageDTO `thrift:"byProvider,9,required,list<GatewayProviderUsageDTO>" json:"byProvider"`
+	ByModel          []*GatewayModelUsageDTO    `thrift:"byModel,10,required,list<GatewayModelUsageDTO>" json:"byModel"`
+	Errors           []*GatewayUsageErrorDTO    `thrift:"errors,11,required,list<GatewayUsageErrorDTO>" json:"errors"`
+}
+
+func NewAdminModelGatewayUsageResp() *AdminModelGatewayUsageResp {
+	return &AdminModelGatewayUsageResp{}
+}
+
+func (p *AdminModelGatewayUsageResp) InitDefault() {
+}
+
+func (p *AdminModelGatewayUsageResp) GetWindow() (v string) {
+	return p.Window
+}
+
+func (p *AdminModelGatewayUsageResp) GetFrom() (v string) {
+	return p.From
+}
+
+func (p *AdminModelGatewayUsageResp) GetTo() (v string) {
+	return p.To
+}
+
+func (p *AdminModelGatewayUsageResp) GetBucketSeconds() (v int32) {
+	return p.BucketSeconds
+}
+
+func (p *AdminModelGatewayUsageResp) GetRetentionDays() (v int32) {
+	return p.RetentionDays
+}
+
+func (p *AdminModelGatewayUsageResp) GetRetentionMaxRows() (v int64) {
+	return p.RetentionMaxRows
+}
+
+var AdminModelGatewayUsageResp_Summary_DEFAULT *GatewayUsageSummaryDTO
+
+func (p *AdminModelGatewayUsageResp) GetSummary() (v *GatewayUsageSummaryDTO) {
+	if !p.IsSetSummary() {
+		return AdminModelGatewayUsageResp_Summary_DEFAULT
+	}
+	return p.Summary
+}
+
+func (p *AdminModelGatewayUsageResp) GetTimeseries() (v []*GatewayUsageBucketDTO) {
+	return p.Timeseries
+}
+
+func (p *AdminModelGatewayUsageResp) GetByProvider() (v []*GatewayProviderUsageDTO) {
+	return p.ByProvider
+}
+
+func (p *AdminModelGatewayUsageResp) GetByModel() (v []*GatewayModelUsageDTO) {
+	return p.ByModel
+}
+
+func (p *AdminModelGatewayUsageResp) GetErrors() (v []*GatewayUsageErrorDTO) {
+	return p.Errors
+}
+
+func (p *AdminModelGatewayUsageResp) IsSetSummary() bool {
+	return p.Summary != nil
+}
+
+func (p *AdminModelGatewayUsageResp) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("AdminModelGatewayUsageResp(%+v)", *p)
+}
+
 type ChatCallReq struct {
 	OwnerId               string  `thrift:"ownerId,1,required" json:"ownerId"`
 	AgentId               string  `thrift:"agentId,2,required" json:"agentId"`
@@ -1981,6 +2843,10 @@ type ModelGatewayHTTPService interface {
 	DeleteAdminModelProfile(ctx context.Context, req *DeleteAdminModelProfileReq) (r *AdminModelConfigResp, err error)
 
 	TestAdminModelProfile(ctx context.Context, req *TestAdminModelProfileReq) (r *TestAdminModelConfigResp, err error)
+
+	GetAdminModelGatewayOps(ctx context.Context, req *GetAdminModelGatewayOpsReq) (r *AdminModelGatewayOpsResp, err error)
+
+	GetAdminModelGatewayUsage(ctx context.Context, req *GetAdminModelGatewayUsageReq) (r *AdminModelGatewayUsageResp, err error)
 
 	GenerateChat(ctx context.Context, req *ChatCallReq) (r *ChatCallResp, err error)
 

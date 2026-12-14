@@ -120,11 +120,37 @@ func (s *Service) CallChat(ctx context.Context, owner, agentID, sessionID, runID
 
 	start := time.Now()
 	var providerStart time.Time
+	requestedID := strings.TrimSpace(RequestedModelID(ctx))
+	isFallback := requestedID != "" && requestedID != c.ID
+	callKind := domain.CallKindUnary
+	if SingleAttemptTest(ctx) || (agentID == "admin-test" && sessionID == "admin-test") {
+		callKind = domain.CallKindAdminTest
+	}
+	recordBusyBestEffort := func(queueWait time.Duration) {
+		auditCtx, auditCancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer auditCancel()
+		_ = s.Store.Record(auditCtx, domain.Usage{
+			OwnerID:          owner,
+			AgentID:          agentID,
+			SessionID:        sessionID,
+			RunID:            runID,
+			ProviderID:       c.ProviderID,
+			ModelID:          c.ID,
+			RequestedModelID: requestedID,
+			IsFallback:       isFallback,
+			CallKind:         callKind,
+			Status:           "gateway_busy",
+			LatencyMS:        time.Since(start).Milliseconds(),
+			QueueWaitMS:      queueWait.Milliseconds(),
+		})
+	}
 	outcome.Phase = "provider-generate"
 	providerKey := providerWorkerKey(c)
 	var (
 		body               string
 		prompt, completion int64
+		retryCount         int
+		queueWait          time.Duration
 	)
 	for attempt := 0; ; attempt++ {
 		var early *CallOutcome
@@ -132,10 +158,13 @@ func (s *Service) CallChat(ctx context.Context, owner, agentID, sessionID, runID
 		var retryWake <-chan struct{}
 		shouldRetry := false
 		done := func() bool {
+			waitStart := time.Now()
 			releaseWorker, wErr := s.acquireProviderWorker(callCtx, providerKey)
 			if wErr != nil {
+				queueWait += time.Since(waitStart)
 				var de *domain.Error
 				if attempt == 0 && errors.As(wErr, &de) && de.Code == "gateway_busy" {
+					recordBusyBestEffort(queueWait)
 					outcome.Phase = "admission"
 					res := fail(wErr, configID)
 					early = &res
@@ -147,6 +176,7 @@ func (s *Service) CallChat(ctx context.Context, owner, agentID, sessionID, runID
 			defer releaseWorker()
 
 			dispatchedAt, cErr := s.waitProviderCooldown(callCtx, providerKey)
+			queueWait += time.Since(waitStart)
 			if cErr != nil {
 				err = cErr
 				return true
@@ -156,6 +186,7 @@ func (s *Service) CallChat(ctx context.Context, owner, agentID, sessionID, runID
 			if !ok {
 				busyErr := domain.Err(429, "gateway_busy", "The model gateway is busy")
 				if attempt == 0 {
+					recordBusyBestEffort(queueWait)
 					outcome.Phase = "admission"
 					res := fail(busyErr, configID)
 					early = &res
@@ -193,10 +224,14 @@ func (s *Service) CallChat(ctx context.Context, owner, agentID, sessionID, runID
 		if done || !shouldRetry {
 			break
 		}
+		retryCount++
+		backoffStart := time.Now()
 		if sErr := sleepWithContextOrWake(callCtx, retryBackoff, retryWake); sErr != nil {
+			queueWait += time.Since(backoffStart)
 			err = sErr
 			break
 		}
+		queueWait += time.Since(backoffStart)
 	}
 	if outcome.ProviderAttempted {
 		latMS := max(time.Since(providerStart).Milliseconds(), int64(0))
@@ -232,11 +267,17 @@ func (s *Service) CallChat(ctx context.Context, owner, agentID, sessionID, runID
 		AgentID:          agentID,
 		SessionID:        sessionID,
 		RunID:            runID,
+		ProviderID:       c.ProviderID,
 		ModelID:          c.ID,
+		RequestedModelID: requestedID,
+		IsFallback:       isFallback,
+		CallKind:         callKind,
 		Status:           status,
+		RetryCount:       retryCount,
 		PromptTokens:     prompt,
 		CompletionTokens: completion,
 		LatencyMS:        time.Since(start).Milliseconds(),
+		QueueWaitMS:      queueWait.Milliseconds(),
 	}); auditErr != nil {
 		outcome.Phase = "usage-persist"
 		return fail(domain.ErrWithCause(503, "usage_unavailable", "Model usage could not be recorded", auditErr), configID)
@@ -313,19 +354,47 @@ func (s *Service) StreamChat(ctx context.Context, owner, agentID, sessionID, run
 	unlockAdmission()
 
 	start := time.Now()
+	requestedID := strings.TrimSpace(RequestedModelID(ctx))
+	isFallback := requestedID != "" && requestedID != c.ID
+	recordBusyBestEffort := func(queueWait time.Duration) {
+		auditCtx, auditCancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer auditCancel()
+		_ = s.Store.Record(auditCtx, domain.Usage{
+			OwnerID:          owner,
+			AgentID:          agentID,
+			SessionID:        sessionID,
+			RunID:            runID,
+			ProviderID:       c.ProviderID,
+			ModelID:          c.ID,
+			RequestedModelID: requestedID,
+			IsFallback:       isFallback,
+			CallKind:         domain.CallKindStream,
+			Status:           "gateway_busy",
+			LatencyMS:        time.Since(start).Milliseconds(),
+			QueueWaitMS:      queueWait.Milliseconds(),
+		})
+	}
 	outcome.Phase = "provider-stream"
 	providerKey := providerWorkerKey(c)
-	var prompt, completion int64
+	var (
+		prompt, completion int64
+		retryCount         int
+		queueWait          time.Duration
+		firstTokenMS       *int64
+	)
 	for attempt := 0; ; attempt++ {
 		var early *StreamOutcome
 		var retryBackoff time.Duration
 		var retryWake <-chan struct{}
 		shouldRetry := false
 		done := func() bool {
+			waitStart := time.Now()
 			releaseWorker, wErr := s.acquireProviderWorker(callCtx, providerKey)
 			if wErr != nil {
+				queueWait += time.Since(waitStart)
 				var de *domain.Error
 				if attempt == 0 && errors.As(wErr, &de) && de.Code == "gateway_busy" {
+					recordBusyBestEffort(queueWait)
 					outcome.Phase = "admission"
 					res := terminal(wErr)
 					early = &res
@@ -337,6 +406,7 @@ func (s *Service) StreamChat(ctx context.Context, owner, agentID, sessionID, run
 			defer releaseWorker()
 
 			dispatchedAt, cErr := s.waitProviderCooldown(callCtx, providerKey)
+			queueWait += time.Since(waitStart)
 			if cErr != nil {
 				err = cErr
 				return true
@@ -346,6 +416,7 @@ func (s *Service) StreamChat(ctx context.Context, owner, agentID, sessionID, run
 			if !ok {
 				busyErr := domain.Err(429, "gateway_busy", "The model gateway is busy")
 				if attempt == 0 {
+					recordBusyBestEffort(queueWait)
 					outcome.Phase = "admission"
 					res := terminal(busyErr)
 					early = &res
@@ -357,7 +428,12 @@ func (s *Service) StreamChat(ctx context.Context, owner, agentID, sessionID, run
 			defer releaseSlot()
 
 			outcome.Phase = "provider-stream"
+			attemptDispatchStart := time.Now()
 			prompt, completion, err = s.Model.Stream(callCtx, c, key, raw, func(chunk string) error {
+				if firstTokenMS == nil {
+					ttft := max(time.Since(attemptDispatchStart).Milliseconds(), int64(0))
+					firstTokenMS = &ttft
+				}
 				return writeEvent(domain.StreamEvent{Type: "chunk", ResponseJSON: chunk})
 			}, messageLimits...)
 			if err == nil {
@@ -377,10 +453,14 @@ func (s *Service) StreamChat(ctx context.Context, owner, agentID, sessionID, run
 		if done || !shouldRetry {
 			break
 		}
+		retryCount++
+		backoffStart := time.Now()
 		if sErr := sleepWithContextOrWake(callCtx, retryBackoff, retryWake); sErr != nil {
+			queueWait += time.Since(backoffStart)
 			err = sErr
 			break
 		}
+		queueWait += time.Since(backoffStart)
 	}
 	outcome.PromptTokens = prompt
 	outcome.CompletionTokens = completion
@@ -397,11 +477,18 @@ func (s *Service) StreamChat(ctx context.Context, owner, agentID, sessionID, run
 		AgentID:          agentID,
 		SessionID:        sessionID,
 		RunID:            runID,
+		ProviderID:       c.ProviderID,
 		ModelID:          c.ID,
+		RequestedModelID: requestedID,
+		IsFallback:       isFallback,
+		CallKind:         domain.CallKindStream,
 		Status:           status,
+		RetryCount:       retryCount,
 		PromptTokens:     prompt,
 		CompletionTokens: completion,
 		LatencyMS:        time.Since(start).Milliseconds(),
+		QueueWaitMS:      queueWait.Milliseconds(),
+		FirstTokenMS:     firstTokenMS,
 	}); auditErr != nil {
 		outcome.Phase = "usage-persist"
 		return terminal(domain.ErrWithCause(503, "usage_unavailable", "Model usage could not be recorded", auditErr))

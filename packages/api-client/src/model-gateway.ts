@@ -3,8 +3,10 @@ import { publicModelCatalog, publicModelGateway } from "./normalizers";
 import { executeTransportRequest, routePath } from "./transport";
 import type { HttpTransportState } from "./transport";
 import type {
-  CreateModelProfileInput, CreateModelProviderInput, ModelCatalog, ModelGateway,
-  ModelRoutingInput, UpdateModelProfileInput, UpdateModelProviderInput, WebSearchInput,
+  AdminModelGatewayOps, AdminModelGatewayUsage,
+  CreateModelProfileInput, CreateModelProviderInput, GatewayUsageQueryOptions,
+  ModelCatalog, ModelGateway, ModelRoutingInput,
+  UpdateModelProfileInput, UpdateModelProviderInput, WebSearchInput,
 } from "./types";
 
 export function createModelGatewayClient(state: HttpTransportState) {
@@ -85,5 +87,19 @@ export function createModelGatewayClient(state: HttpTransportState) {
         routePath(IDL_ROUTES.TestAdminModelProfile, { id }),
         { method: IDL_ROUTES.TestAdminModelProfile.method, body: JSON.stringify({}) },
       ),
+    modelGatewayOps: () =>
+      request<AdminModelGatewayOps>(IDL_ROUTES.GetAdminModelGatewayOps.clientPath),
+    modelGatewayUsage: (options?: GatewayUsageQueryOptions) => {
+      const params = new URLSearchParams();
+      if (options?.window) params.set("window", options.window);
+      if (options?.providerId) params.set("providerId", options.providerId);
+      if (options?.modelId) params.set("modelId", options.modelId);
+      if (options?.includeAdminTests !== undefined) {
+        params.set("includeAdminTests", options.includeAdminTests ? "true" : "false");
+      }
+      const query = params.toString();
+      const base = IDL_ROUTES.GetAdminModelGatewayUsage.clientPath;
+      return request<AdminModelGatewayUsage>(query ? `${base}?${query}` : base);
+    },
   };
 }

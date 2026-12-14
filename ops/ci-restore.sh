@@ -219,6 +219,8 @@ VALUES('restore-model-a','restore-provider','Model A','Primary model','gpt-resto
 INSERT INTO gateway_model_tests(model_id,ok,tested_at,latency_ms,error_code,model_updated_at,provider_updated_at)
 VALUES('restore-model-a',true,'2026-11-07T00:00:00Z',42,NULL,'2026-11-07T00:00:00Z','2026-11-07T00:00:00Z'),
       ('restore-model-b',false,'2026-11-07T00:01:00Z',150,'provider_auth_failed','2026-11-07T00:00:00Z','2026-11-07T00:00:00Z');
+INSERT INTO gateway_usage(owner_id,agent_id,session_id,run_id,provider_id,model_id,requested_model_id,is_fallback,call_kind,status,retry_count,prompt_tokens,completion_tokens,latency_ms,queue_wait_ms,first_token_ms)
+VALUES('restore-owner','restore-agent','agent:restore-agent','run-1','restore-provider','restore-model-a','restore-model-b',true,'stream','success',1,120,45,980,35,210);
 UPDATE gateway_model_routing SET default_model_id='restore-model-a' WHERE id=true;
 UPDATE gateway_web_search_config SET encrypted_key=decode('aabbccddeeff00','hex'),enabled=true WHERE id=true;
 SQL
@@ -367,8 +369,8 @@ SQL
   fi
   if [[ $suffix == gateway ]]; then
     actual=$("${pg[@]}" psql -U postgres -d restore_gateway -At -v ON_ERROR_STOP=1 -c \
-      "SELECT (SELECT string_agg(version::text,',' ORDER BY version) FROM gateway_schema_migrations)||':'||encode(p.encrypted_key,'hex')||':'||(SELECT string_agg(m.id||'='||m.model||':'||m.context_window_tokens||':'||m.enabled::text,',' ORDER BY m.id) FROM gateway_models m WHERE m.provider_id=p.id)||':'||(SELECT default_model_id FROM gateway_model_routing WHERE id=true)||':'||(SELECT encode(encrypted_key,'hex')||':'||enabled::text FROM gateway_web_search_config WHERE id=true)||':'||(SELECT string_agg(model_id||'='||ok::text||':'||coalesce(error_code,'ok')||':'||latency_ms,',' ORDER BY model_id) FROM gateway_model_tests) FROM gateway_providers p WHERE p.id='restore-provider';")
-    [[ $actual == '1,2,3,4,5,6,7:00fffe80890a0d:restore-model-a=gpt-restore-a:32768:true,restore-model-b=gpt-restore-b:131072:false:restore-model-a:aabbccddeeff00:true:restore-model-a=true:ok:42,restore-model-b=false:provider_auth_failed:150' ]] || { echo 'Gateway provider, multi-model catalog, routing, connection test diagnostics and encrypted secret restore verification failed.' >&2; exit 1; }
+      "SELECT (SELECT string_agg(version::text,',' ORDER BY version) FROM gateway_schema_migrations)||':'||encode(p.encrypted_key,'hex')||':'||(SELECT string_agg(m.id||'='||m.model||':'||m.context_window_tokens||':'||m.enabled::text,',' ORDER BY m.id) FROM gateway_models m WHERE m.provider_id=p.id)||':'||(SELECT default_model_id FROM gateway_model_routing WHERE id=true)||':'||(SELECT encode(encrypted_key,'hex')||':'||enabled::text FROM gateway_web_search_config WHERE id=true)||':'||(SELECT string_agg(model_id||'='||ok::text||':'||coalesce(error_code,'ok')||':'||latency_ms,',' ORDER BY model_id) FROM gateway_model_tests)||':'||(SELECT provider_id||','||model_id||','||requested_model_id||','||is_fallback::text||','||call_kind||','||retry_count||','||queue_wait_ms||','||coalesce(first_token_ms::text,'null') FROM gateway_usage WHERE run_id='run-1') FROM gateway_providers p WHERE p.id='restore-provider';")
+    [[ $actual == '1,2,3,4,5,6,7,8:00fffe80890a0d:restore-model-a=gpt-restore-a:32768:true,restore-model-b=gpt-restore-b:131072:false:restore-model-a:aabbccddeeff00:true:restore-model-a=true:ok:42,restore-model-b=false:provider_auth_failed:150:restore-provider,restore-model-a,restore-model-b,true,stream,1,35,210' ]] || { echo 'Gateway provider, multi-model catalog, routing, connection test diagnostics, usage telemetry and encrypted secret restore verification failed.' >&2; exit 1; }
   fi
   # Ordinary owners may not connect to another service's database.
   if "${pg[@]}" env PGPASSWORD=ci-identity-disposable-password psql -h 127.0.0.1 -U teamie_identity -d teamie_gateway -c 'SELECT 1' >/dev/null 2>&1; then

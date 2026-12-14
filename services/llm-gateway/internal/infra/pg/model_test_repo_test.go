@@ -82,8 +82,8 @@ INSERT INTO gateway_schema_migrations(version) VALUES (1),(2),(3),(4),(5),(6);
 `
 
 func TestSchema6To7MigrationPreservesAllStoresAndAdvancesFence(t *testing.T) {
-	if pg.GatewaySchemaVersion != 7 {
-		t.Fatalf("expected GatewaySchemaVersion = 7, got %d", pg.GatewaySchemaVersion)
+	if pg.GatewaySchemaVersion < 7 {
+		t.Fatalf("expected GatewaySchemaVersion >= 7, got %d", pg.GatewaySchemaVersion)
 	}
 	ctx := context.Background()
 	baseDSN := testdb.URL(t)

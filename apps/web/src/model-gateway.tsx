@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CheckCheck,
@@ -30,7 +30,7 @@ import type {
 } from "./agent-management";
 import { WebSearchConfigurationFields } from "./agent-ui";
 import type { WebSearchFormValue } from "./agent-ui";
-import { BadgePill, Button, EmptyState, Notice, PageIntro } from "./ui";
+import { BadgePill, Button, EmptyState, Notice, PageIntro, Tabs } from "./ui";
 import { ICON } from "./icons";
 import {
   clearModelsLastTest,
@@ -41,12 +41,30 @@ import { ModelProfileDialog } from "./admin/model-profile-dialog";
 import { ProviderProfileDialog } from "./admin/provider-profile-dialog";
 import { GatewayConfirmDialog } from "./admin/gateway-confirm";
 import type { GatewayConfirmation } from "./admin/gateway-confirm";
+import { GatewayOpsPanel } from "./admin/gateway-ops-panel";
 import { GatewayProviderCard } from "./admin/gateway-provider-card";
 import { GatewayRoutingSummary } from "./admin/gateway-routing-summary";
+import { GatewayUsagePanel } from "./admin/gateway-usage-panel";
+
+type GatewayTab = "config" | "ops";
+
+const GATEWAY_TABS = [
+  { value: "config" as const, label: "服务商与模型配置" },
+  { value: "ops" as const, label: "用量与运维面板" },
+];
 
 export function ModelGatewaySettings() {
   const { user } = useAuth();
   const client = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab: GatewayTab =
+    searchParams.get("tab") === "ops" ? "ops" : "config";
+  function switchTab(next: GatewayTab) {
+    const params = new URLSearchParams(searchParams);
+    if (next === "ops") params.set("tab", "ops");
+    else params.delete("tab");
+    setSearchParams(params, { replace: true });
+  }
   const admin = canConfigureModelGateway(user);
   const [denied, setDenied] = useState(false),
     [searchBusy, setSearchBusy] = useState(false),
@@ -105,6 +123,8 @@ export function ModelGatewaySettings() {
     await Promise.all([
       client.invalidateQueries({ queryKey: ["modelCatalog"] }),
       client.invalidateQueries({ queryKey: ["agents"] }),
+      client.invalidateQueries({ queryKey: ["modelGatewayOps"] }),
+      client.invalidateQueries({ queryKey: ["modelGatewayUsage"] }),
     ]);
   }
   async function save(value: WebSearchFormValue): Promise<boolean> {
@@ -145,14 +165,22 @@ export function ModelGatewaySettings() {
           model: result.model,
           latencyMs: result.latencyMs,
         });
-        await client.invalidateQueries({ queryKey: key });
+        await Promise.all([
+          client.invalidateQueries({ queryKey: key }),
+          client.invalidateQueries({ queryKey: ["modelGatewayOps"] }),
+          client.invalidateQueries({ queryKey: ["modelGatewayUsage"] }),
+        ]);
       }
     } catch (e) {
       if (current()) {
         if (e instanceof ApiError && e.status === 403) setDenied(true);
         setTestError(gatewayFailureText(e));
         if (!(e instanceof ApiError && e.status === 403)) {
-          await client.invalidateQueries({ queryKey: key });
+          await Promise.all([
+            client.invalidateQueries({ queryKey: key }),
+            client.invalidateQueries({ queryKey: ["modelGatewayOps"] }),
+            client.invalidateQueries({ queryKey: ["modelGatewayUsage"] }),
+          ]);
         }
       }
     } finally {
@@ -309,7 +337,11 @@ export function ModelGatewaySettings() {
             baselineProviderUpdatedAt,
           },
         }));
-        await client.invalidateQueries({ queryKey: key });
+        await Promise.all([
+          client.invalidateQueries({ queryKey: key }),
+          client.invalidateQueries({ queryKey: ["modelGatewayOps"] }),
+          client.invalidateQueries({ queryKey: ["modelGatewayUsage"] }),
+        ]);
       }
     } catch (e) {
       if (current()) {
@@ -327,7 +359,11 @@ export function ModelGatewaySettings() {
             baselineProviderUpdatedAt,
           },
         }));
-        await client.invalidateQueries({ queryKey: key });
+        await Promise.all([
+          client.invalidateQueries({ queryKey: key }),
+          client.invalidateQueries({ queryKey: ["modelGatewayOps"] }),
+          client.invalidateQueries({ queryKey: ["modelGatewayUsage"] }),
+        ]);
       }
     } finally {
       if (current()) {
@@ -411,7 +447,33 @@ export function ModelGatewaySettings() {
         </div>
       ) : (
         <>
-          <div className={`gateway-saved-state ${query.data.status}`}>
+          <Tabs
+            className="gateway-tabs"
+            items={GATEWAY_TABS}
+            value={activeTab}
+            onChange={switchTab}
+            ariaLabel="模型网关视图"
+            variant="underline"
+          />
+          {activeTab === "ops" ? (
+            <div className="gateway-ops-stack">
+              <GatewayOpsPanel
+                userId={user!.id}
+                enabled={admin && !forbidden && activeTab === "ops"}
+                testingModels={testingModels}
+                onTestModel={(id) => void handleTestModel(id)}
+                onOpenConfig={() => switchTab("config")}
+              />
+              <GatewayUsagePanel
+                userId={user!.id}
+                enabled={admin && !forbidden && activeTab === "ops"}
+                providers={providers}
+                models={models}
+              />
+            </div>
+          ) : (
+            <>
+              <div className={`gateway-saved-state ${query.data.status}`}>
             <span>
               {query.data.status === "ready" ? (
                 <CheckCheck size={ICON.xl} />
@@ -598,6 +660,8 @@ export function ModelGatewaySettings() {
               onSave={(value) => handleUpdateModel(editingModel.id, value)}
               onClose={() => setEditingModel(null)}
             />
+          )}
+            </>
           )}
         </>
       )}

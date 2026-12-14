@@ -21,6 +21,7 @@ const modularStyleFiles = [
   "styles/admin.css",
   "styles/agents.css",
   "styles/gateway.css",
+  "styles/gateway-ops.css",
   "styles/marketplace.css",
   "styles/utilities.css",
 ];
