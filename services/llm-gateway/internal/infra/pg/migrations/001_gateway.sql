@@ -90,3 +90,32 @@ CREATE TABLE IF NOT EXISTS gateway_model_tests(
     )
 );
 INSERT INTO gateway_schema_migrations(version) VALUES(7) ON CONFLICT DO NOTHING;
+
+-- Enrich gateway_usage with provider/fallback/retry/call_kind/queue/TTFT telemetry
+-- and a composite analytics index (Schema 8), preserving all existing rows.
+ALTER TABLE gateway_usage ADD COLUMN IF NOT EXISTS provider_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE gateway_usage ADD COLUMN IF NOT EXISTS requested_model_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE gateway_usage ADD COLUMN IF NOT EXISTS is_fallback BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE gateway_usage ADD COLUMN IF NOT EXISTS call_kind TEXT NOT NULL DEFAULT 'unary';
+ALTER TABLE gateway_usage ADD COLUMN IF NOT EXISTS retry_count INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE gateway_usage ADD COLUMN IF NOT EXISTS queue_wait_ms BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE gateway_usage ADD COLUMN IF NOT EXISTS first_token_ms BIGINT;
+DO $$ BEGIN
+IF NOT EXISTS (SELECT 1 FROM gateway_schema_migrations WHERE version=8) THEN
+    UPDATE gateway_usage
+    SET call_kind = 'admin_test'
+    WHERE agent_id = 'admin-test' AND session_id = 'admin-test' AND call_kind = 'unary';
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname='gateway_usage_call_kind_check'
+          AND conrelid='gateway_usage'::regclass
+    ) THEN
+        ALTER TABLE gateway_usage
+            ADD CONSTRAINT gateway_usage_call_kind_check
+            CHECK (call_kind IN ('unary', 'stream', 'admin_test'));
+    END IF;
+    CREATE INDEX IF NOT EXISTS gateway_usage_created_kind_model
+        ON gateway_usage (created_at DESC, call_kind, model_id);
+    INSERT INTO gateway_schema_migrations(version) VALUES(8);
+END IF;
+END $$;

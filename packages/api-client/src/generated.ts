@@ -1307,6 +1307,151 @@ export interface TestAdminModelConfigResp {
   latencyMs: number;
 }
 
+export type GetAdminModelGatewayOpsReq = Record<string, never>;
+
+export interface GatewayCapacityDTO {
+  globalSlotsUsed: number;
+  globalSlotsMax: number;
+  webSlotsUsed: number;
+  webSlotsMax: number;
+  activeCallsTotal: number;
+  queuedTotal: number;
+}
+
+export interface AdminProviderOpsDTO {
+  providerId: string;
+  displayName: string;
+  enabled: boolean;
+  configured: boolean;
+  activeWorkers: number;
+  maxWorkers: number;
+  queuedRequests: number;
+  maxQueue: number;
+  cooldownActive: boolean;
+  cooldownUntil?: string;
+  cooldownRemainingMs: number;
+  consecutive429: number;
+}
+
+export interface AdminModelOpsDTO {
+  modelId: string;
+  providerId: string;
+  displayName: string;
+  effectiveEnabled: boolean;
+  isDefault: boolean;
+  activeCalls: number;
+  lastTest?: ModelLastTest;
+}
+
+export interface AdminModelGatewayOpsResp {
+  capturedAt: string;
+  capacity: GatewayCapacityDTO;
+  providers: AdminProviderOpsDTO[];
+  models: AdminModelOpsDTO[];
+}
+
+export interface GetAdminModelGatewayUsageReq {
+  window?: string;
+  providerId?: string;
+  modelId?: string;
+  includeAdminTests?: string;
+}
+
+export interface GatewayUsageSummaryDTO {
+  totalCalls: number;
+  successCalls: number;
+  errorCalls: number;
+  canceledCalls: number;
+  rateLimitedCalls: number;
+  busyRejectedCalls: number;
+  fallbackCalls: number;
+  retriedCalls: number;
+  retryRecoveredCalls: number;
+  successRate: number;
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  avgLatencyMs: number;
+  p50LatencyMs: number;
+  p95LatencyMs: number;
+  avgQueueWaitMs: number;
+  p95FirstTokenMs?: number;
+}
+
+export interface GatewayUsageBucketDTO {
+  bucketStart: string;
+  totalCalls: number;
+  successCalls: number;
+  errorCalls: number;
+  canceledCalls: number;
+  rateLimitedCalls: number;
+  promptTokens: number;
+  completionTokens: number;
+  avgLatencyMs: number;
+}
+
+export interface GatewayProviderUsageDTO {
+  providerId: string;
+  providerName: string;
+  deleted: boolean;
+  totalCalls: number;
+  successCalls: number;
+  errorCalls: number;
+  canceledCalls: number;
+  rateLimitedCalls: number;
+  retriedCalls: number;
+  successRate: number;
+  promptTokens: number;
+  completionTokens: number;
+  avgLatencyMs: number;
+  p95LatencyMs: number;
+}
+
+export interface GatewayModelUsageDTO {
+  modelId: string;
+  modelName: string;
+  providerId: string;
+  providerName: string;
+  deleted: boolean;
+  totalCalls: number;
+  successCalls: number;
+  errorCalls: number;
+  canceledCalls: number;
+  rateLimitedCalls: number;
+  fallbackCalls: number;
+  retriedCalls: number;
+  successRate: number;
+  promptTokens: number;
+  completionTokens: number;
+  avgLatencyMs: number;
+  p50LatencyMs: number;
+  p95LatencyMs: number;
+  p95FirstTokenMs?: number;
+  lastErrorCode?: string;
+  lastErrorAt?: string;
+}
+
+export interface GatewayUsageErrorDTO {
+  errorCode: string;
+  count: number;
+  share: number;
+  lastSeenAt: string;
+}
+
+export interface AdminModelGatewayUsageResp {
+  window: string;
+  from: string;
+  to: string;
+  bucketSeconds: number;
+  retentionDays: number;
+  retentionMaxRows: number;
+  summary: GatewayUsageSummaryDTO;
+  timeseries: GatewayUsageBucketDTO[];
+  byProvider: GatewayProviderUsageDTO[];
+  byModel: GatewayModelUsageDTO[];
+  errors: GatewayUsageErrorDTO[];
+}
+
 // ============================================================================
 // Typed IDL Route Metadata
 // ============================================================================
@@ -2310,6 +2455,24 @@ export const IDL_ROUTES = {
     clientPath: "/admin/model-gateway/models/:id/test",
     requestType: "TestAdminModelProfileReq",
     responseType: "TestAdminModelConfigResp",
+  },
+  GetAdminModelGatewayOps: {
+    service: "ModelGatewayHTTPService",
+    namespace: "agent.gateway",
+    method: "GET",
+    path: "/api/v1/admin/model-gateway/ops",
+    clientPath: "/admin/model-gateway/ops",
+    requestType: "GetAdminModelGatewayOpsReq",
+    responseType: "AdminModelGatewayOpsResp",
+  },
+  GetAdminModelGatewayUsage: {
+    service: "ModelGatewayHTTPService",
+    namespace: "agent.gateway",
+    method: "GET",
+    path: "/api/v1/admin/model-gateway/usage",
+    clientPath: "/admin/model-gateway/usage",
+    requestType: "GetAdminModelGatewayUsageReq",
+    responseType: "AdminModelGatewayUsageResp",
   },
 } as const;
 

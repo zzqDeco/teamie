@@ -310,13 +310,17 @@ func TestSchemaVersionFenceRejectsNewerAndIncompleteLedgers(t *testing.T) {
 	ctx := context.Background()
 	baseDSN := testdb.URL(t)
 
+	futureVersions := make([]int, 0, pg.GatewaySchemaVersion+1)
+	for v := 1; v <= pg.GatewaySchemaVersion+1; v++ {
+		futureVersions = append(futureVersions, v)
+	}
 	for _, tc := range []struct {
 		name     string
 		versions []int
 	}{
 		{name: "empty_ledger", versions: nil},
 		{name: "gapped_ledger", versions: []int{1, 2, 4}},
-		{name: "future_schema_v8", versions: []int{1, 2, 3, 4, 5, 6, 7, 8}},
+		{name: fmt.Sprintf("future_schema_v%d", pg.GatewaySchemaVersion+1), versions: futureVersions},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			admin, err := pgx.Connect(ctx, baseDSN)

@@ -59,13 +59,15 @@ const (
 	PatternUpdateAdminModelProfile = "PATCH /api/v1/admin/model-gateway/models/{id}"
 	PatternDeleteAdminModelProfile = "DELETE /api/v1/admin/model-gateway/models/{id}"
 	PatternTestAdminModelProfile = "POST /api/v1/admin/model-gateway/models/{id}/test"
+	PatternGetAdminModelGatewayOps = "GET /api/v1/admin/model-gateway/ops"
+	PatternGetAdminModelGatewayUsage = "GET /api/v1/admin/model-gateway/usage"
 	PatternGenerateChat = "POST /internal/v1/chat"
 	PatternStreamChat = "POST /internal/v1/chat/stream"
 	PatternWebSearch = "POST /internal/v1/web/search"
 	PatternWebExtract = "POST /internal/v1/web/extract"
 )
 
-// ModelGatewayHTTPServiceRoutes lists all 17 route specifications declared on ModelGatewayHTTPService.
+// ModelGatewayHTTPServiceRoutes lists all 19 route specifications declared on ModelGatewayHTTPService.
 var ModelGatewayHTTPServiceRoutes = []RouteSpec{
 	{Name: "GetModelCatalog", Method: "GET", Path: "/api/v1/model-gateway/catalog", MuxPattern: PatternGetModelCatalog, RequestType: "GetModelCatalogReq", ResponseType: "ModelCatalogResp"},
 	{Name: "GetAdminModelConfig", Method: "GET", Path: "/api/v1/admin/model-gateway", MuxPattern: PatternGetAdminModelConfig, RequestType: "GetAdminModelConfigReq", ResponseType: "AdminModelConfigResp"},
@@ -80,6 +82,8 @@ var ModelGatewayHTTPServiceRoutes = []RouteSpec{
 	{Name: "UpdateAdminModelProfile", Method: "PATCH", Path: "/api/v1/admin/model-gateway/models/:id", MuxPattern: PatternUpdateAdminModelProfile, RequestType: "UpdateAdminModelProfileReq", ResponseType: "AdminModelConfigResp"},
 	{Name: "DeleteAdminModelProfile", Method: "DELETE", Path: "/api/v1/admin/model-gateway/models/:id", MuxPattern: PatternDeleteAdminModelProfile, RequestType: "DeleteAdminModelProfileReq", ResponseType: "AdminModelConfigResp"},
 	{Name: "TestAdminModelProfile", Method: "POST", Path: "/api/v1/admin/model-gateway/models/:id/test", MuxPattern: PatternTestAdminModelProfile, RequestType: "TestAdminModelProfileReq", ResponseType: "TestAdminModelConfigResp"},
+	{Name: "GetAdminModelGatewayOps", Method: "GET", Path: "/api/v1/admin/model-gateway/ops", MuxPattern: PatternGetAdminModelGatewayOps, RequestType: "GetAdminModelGatewayOpsReq", ResponseType: "AdminModelGatewayOpsResp"},
+	{Name: "GetAdminModelGatewayUsage", Method: "GET", Path: "/api/v1/admin/model-gateway/usage", MuxPattern: PatternGetAdminModelGatewayUsage, RequestType: "GetAdminModelGatewayUsageReq", ResponseType: "AdminModelGatewayUsageResp"},
 	{Name: "GenerateChat", Method: "POST", Path: "/internal/v1/chat", MuxPattern: PatternGenerateChat, RequestType: "ChatCallReq", ResponseType: "ChatCallResp"},
 	{Name: "StreamChat", Method: "POST", Path: "/internal/v1/chat/stream", MuxPattern: PatternStreamChat, RequestType: "ChatCallReq", ResponseType: "StreamEventFrameDTO"},
 	{Name: "WebSearch", Method: "POST", Path: "/internal/v1/web/search", MuxPattern: PatternWebSearch, RequestType: "WebSearchReq", ResponseType: "WebSearchResp"},
@@ -101,6 +105,8 @@ type ModelGatewayHTTPServiceRouteHandlers struct {
 	UpdateAdminModelProfile http.HandlerFunc
 	DeleteAdminModelProfile http.HandlerFunc
 	TestAdminModelProfile http.HandlerFunc
+	GetAdminModelGatewayOps http.HandlerFunc
+	GetAdminModelGatewayUsage http.HandlerFunc
 	GenerateChat http.HandlerFunc
 	StreamChat http.HandlerFunc
 	WebSearch http.HandlerFunc
@@ -161,6 +167,14 @@ func RegisterModelGatewayHTTPServiceRoutes(mux *http.ServeMux, h ModelGatewayHTT
 		panic("ModelGatewayHTTPServiceRouteHandlers.TestAdminModelProfile (" + PatternTestAdminModelProfile + ") is nil")
 	}
 	mux.HandleFunc(PatternTestAdminModelProfile, h.TestAdminModelProfile)
+	if h.GetAdminModelGatewayOps == nil {
+		panic("ModelGatewayHTTPServiceRouteHandlers.GetAdminModelGatewayOps (" + PatternGetAdminModelGatewayOps + ") is nil")
+	}
+	mux.HandleFunc(PatternGetAdminModelGatewayOps, h.GetAdminModelGatewayOps)
+	if h.GetAdminModelGatewayUsage == nil {
+		panic("ModelGatewayHTTPServiceRouteHandlers.GetAdminModelGatewayUsage (" + PatternGetAdminModelGatewayUsage + ") is nil")
+	}
+	mux.HandleFunc(PatternGetAdminModelGatewayUsage, h.GetAdminModelGatewayUsage)
 	if h.GenerateChat == nil {
 		panic("ModelGatewayHTTPServiceRouteHandlers.GenerateChat (" + PatternGenerateChat + ") is nil")
 	}
@@ -642,6 +656,96 @@ func RegisterModelGatewayHTTPServiceHertzServer(r *route.RouterGroup, srv ModelG
 		})
 	}
 	if hasHMW {
+		if hfn := hmw.HertzHandler(RouteSpec{Name: "GetAdminModelGatewayOps", Method: "GET", Path: "/api/v1/admin/model-gateway/ops", MuxPattern: PatternGetAdminModelGatewayOps, RequestType: "GetAdminModelGatewayOpsReq", ResponseType: "AdminModelGatewayOpsResp"}); hfn != nil {
+			r.GET("/api/v1/admin/model-gateway/ops", hfn)
+		} else {
+			r.GET("/api/v1/admin/model-gateway/ops", func(ctx context.Context, c *app.RequestContext) {
+				var req GetAdminModelGatewayOpsReq
+				if err := c.BindAndValidate(&req); err != nil {
+					m.WriteBindError(ctx, c, err)
+					return
+				}
+				resp, err := srv.GetAdminModelGatewayOps(ctx, &req)
+				if err != nil {
+					m.WriteDomainError(ctx, c, err)
+					return
+				}
+				m.WriteOK(ctx, c, resp)
+			})
+		}
+	} else {
+		r.GET("/api/v1/admin/model-gateway/ops", func(ctx context.Context, c *app.RequestContext) {
+			var req GetAdminModelGatewayOpsReq
+			if err := c.BindAndValidate(&req); err != nil {
+				m.WriteBindError(ctx, c, err)
+				return
+			}
+			resp, err := srv.GetAdminModelGatewayOps(ctx, &req)
+			if err != nil {
+				m.WriteDomainError(ctx, c, err)
+				return
+			}
+			m.WriteOK(ctx, c, resp)
+		})
+	}
+	if hasHMW {
+		if hfn := hmw.HertzHandler(RouteSpec{Name: "GetAdminModelGatewayUsage", Method: "GET", Path: "/api/v1/admin/model-gateway/usage", MuxPattern: PatternGetAdminModelGatewayUsage, RequestType: "GetAdminModelGatewayUsageReq", ResponseType: "AdminModelGatewayUsageResp"}); hfn != nil {
+			r.GET("/api/v1/admin/model-gateway/usage", hfn)
+		} else {
+			r.GET("/api/v1/admin/model-gateway/usage", func(ctx context.Context, c *app.RequestContext) {
+				var req GetAdminModelGatewayUsageReq
+				if err := c.BindAndValidate(&req); err != nil {
+					m.WriteBindError(ctx, c, err)
+					return
+				}
+				if v := c.Query("window"); v != "" {
+					req.Window = &v
+				}
+				if v := c.Query("providerId"); v != "" {
+					req.ProviderId = &v
+				}
+				if v := c.Query("modelId"); v != "" {
+					req.ModelId = &v
+				}
+				if v := c.Query("includeAdminTests"); v != "" {
+					req.IncludeAdminTests = &v
+				}
+				resp, err := srv.GetAdminModelGatewayUsage(ctx, &req)
+				if err != nil {
+					m.WriteDomainError(ctx, c, err)
+					return
+				}
+				m.WriteOK(ctx, c, resp)
+			})
+		}
+	} else {
+		r.GET("/api/v1/admin/model-gateway/usage", func(ctx context.Context, c *app.RequestContext) {
+			var req GetAdminModelGatewayUsageReq
+			if err := c.BindAndValidate(&req); err != nil {
+				m.WriteBindError(ctx, c, err)
+				return
+			}
+			if v := c.Query("window"); v != "" {
+				req.Window = &v
+			}
+			if v := c.Query("providerId"); v != "" {
+				req.ProviderId = &v
+			}
+			if v := c.Query("modelId"); v != "" {
+				req.ModelId = &v
+			}
+			if v := c.Query("includeAdminTests"); v != "" {
+				req.IncludeAdminTests = &v
+			}
+			resp, err := srv.GetAdminModelGatewayUsage(ctx, &req)
+			if err != nil {
+				m.WriteDomainError(ctx, c, err)
+				return
+			}
+			m.WriteOK(ctx, c, resp)
+		})
+	}
+	if hasHMW {
 		if hfn := hmw.HertzHandler(RouteSpec{Name: "GenerateChat", Method: "POST", Path: "/internal/v1/chat", MuxPattern: PatternGenerateChat, RequestType: "ChatCallReq", ResponseType: "ChatCallResp"}); hfn != nil {
 			r.POST("/internal/v1/chat", hfn)
 		} else {
@@ -1021,6 +1125,49 @@ func RegisterModelGatewayHTTPServer(mux *http.ServeMux, srv ModelGatewayHTTPServ
 			fn = mw.WrapRoute(RouteSpec{Name: "TestAdminModelProfile", Method: "POST", Path: "/api/v1/admin/model-gateway/models/:id/test", MuxPattern: PatternTestAdminModelProfile, RequestType: "TestAdminModelProfileReq", ResponseType: "TestAdminModelConfigResp"}, fn)
 		}
 		h.TestAdminModelProfile = fn
+	}
+	if h.GetAdminModelGatewayOps == nil {
+		fn := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var req GetAdminModelGatewayOpsReq
+			resp, err := srv.GetAdminModelGatewayOps(r.Context(), &req)
+			if err != nil {
+				m.WriteDomainErrorHTTP(w, r, err)
+				return
+			}
+			m.WriteOKHTTP(w, r, http.StatusOK, resp)
+		})
+		if hasMW {
+			fn = mw.WrapRoute(RouteSpec{Name: "GetAdminModelGatewayOps", Method: "GET", Path: "/api/v1/admin/model-gateway/ops", MuxPattern: PatternGetAdminModelGatewayOps, RequestType: "GetAdminModelGatewayOpsReq", ResponseType: "AdminModelGatewayOpsResp"}, fn)
+		}
+		h.GetAdminModelGatewayOps = fn
+	}
+	if h.GetAdminModelGatewayUsage == nil {
+		fn := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var req GetAdminModelGatewayUsageReq
+			q := r.URL.Query()
+			if v := q.Get("window"); v != "" {
+				req.Window = &v
+			}
+			if v := q.Get("providerId"); v != "" {
+				req.ProviderId = &v
+			}
+			if v := q.Get("modelId"); v != "" {
+				req.ModelId = &v
+			}
+			if v := q.Get("includeAdminTests"); v != "" {
+				req.IncludeAdminTests = &v
+			}
+			resp, err := srv.GetAdminModelGatewayUsage(r.Context(), &req)
+			if err != nil {
+				m.WriteDomainErrorHTTP(w, r, err)
+				return
+			}
+			m.WriteOKHTTP(w, r, http.StatusOK, resp)
+		})
+		if hasMW {
+			fn = mw.WrapRoute(RouteSpec{Name: "GetAdminModelGatewayUsage", Method: "GET", Path: "/api/v1/admin/model-gateway/usage", MuxPattern: PatternGetAdminModelGatewayUsage, RequestType: "GetAdminModelGatewayUsageReq", ResponseType: "AdminModelGatewayUsageResp"}, fn)
+		}
+		h.GetAdminModelGatewayUsage = fn
 	}
 	if h.GenerateChat == nil {
 		fn := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

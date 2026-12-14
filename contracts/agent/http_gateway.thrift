@@ -176,6 +176,151 @@ struct TestAdminModelConfigResp {
   3: required i64 latencyMs (api.body="latencyMs")
 }
 
+struct GetAdminModelGatewayOpsReq {}
+
+struct GatewayCapacityDTO {
+  1: required i32 globalSlotsUsed (api.body="globalSlotsUsed")
+  2: required i32 globalSlotsMax (api.body="globalSlotsMax")
+  3: required i32 webSlotsUsed (api.body="webSlotsUsed")
+  4: required i32 webSlotsMax (api.body="webSlotsMax")
+  5: required i32 activeCallsTotal (api.body="activeCallsTotal")
+  6: required i32 queuedTotal (api.body="queuedTotal")
+}
+
+struct AdminProviderOpsDTO {
+  1: required string providerId (api.body="providerId")
+  2: required string displayName (api.body="displayName")
+  3: required bool enabled (api.body="enabled")
+  4: required bool configured (api.body="configured")
+  5: required i32 activeWorkers (api.body="activeWorkers")
+  6: required i32 maxWorkers (api.body="maxWorkers")
+  7: required i32 queuedRequests (api.body="queuedRequests")
+  8: required i32 maxQueue (api.body="maxQueue")
+  9: required bool cooldownActive (api.body="cooldownActive")
+  10: optional string cooldownUntil (api.body="cooldownUntil")
+  11: required i64 cooldownRemainingMs (api.body="cooldownRemainingMs")
+  12: required i32 consecutive429 (api.body="consecutive429")
+}
+
+struct AdminModelOpsDTO {
+  1: required string modelId (api.body="modelId")
+  2: required string providerId (api.body="providerId")
+  3: required string displayName (api.body="displayName")
+  4: required bool effectiveEnabled (api.body="effectiveEnabled")
+  5: required bool isDefault (api.body="isDefault")
+  6: required i32 activeCalls (api.body="activeCalls")
+  7: optional ModelLastTest lastTest (api.body="lastTest")
+}
+
+struct AdminModelGatewayOpsResp {
+  1: required string capturedAt (api.body="capturedAt")
+  2: required GatewayCapacityDTO capacity (api.body="capacity")
+  3: required list<AdminProviderOpsDTO> providers (api.body="providers")
+  4: required list<AdminModelOpsDTO> models (api.body="models")
+}
+
+struct GetAdminModelGatewayUsageReq {
+  1: optional string window (api.query="window")
+  2: optional string providerId (api.query="providerId")
+  3: optional string modelId (api.query="modelId")
+  4: optional string includeAdminTests (api.query="includeAdminTests")
+}
+
+struct GatewayUsageSummaryDTO {
+  1: required i64 totalCalls (api.body="totalCalls")
+  2: required i64 successCalls (api.body="successCalls")
+  3: required i64 errorCalls (api.body="errorCalls")
+  4: required i64 canceledCalls (api.body="canceledCalls")
+  5: required i64 rateLimitedCalls (api.body="rateLimitedCalls")
+  6: required i64 busyRejectedCalls (api.body="busyRejectedCalls")
+  7: required i64 fallbackCalls (api.body="fallbackCalls")
+  8: required i64 retriedCalls (api.body="retriedCalls")
+  9: required i64 retryRecoveredCalls (api.body="retryRecoveredCalls")
+  10: required double successRate (api.body="successRate")
+  11: required i64 promptTokens (api.body="promptTokens")
+  12: required i64 completionTokens (api.body="completionTokens")
+  13: required i64 totalTokens (api.body="totalTokens")
+  14: required i64 avgLatencyMs (api.body="avgLatencyMs")
+  15: required i64 p50LatencyMs (api.body="p50LatencyMs")
+  16: required i64 p95LatencyMs (api.body="p95LatencyMs")
+  17: required i64 avgQueueWaitMs (api.body="avgQueueWaitMs")
+  18: optional i64 p95FirstTokenMs (api.body="p95FirstTokenMs")
+}
+
+struct GatewayUsageBucketDTO {
+  1: required string bucketStart (api.body="bucketStart")
+  2: required i64 totalCalls (api.body="totalCalls")
+  3: required i64 successCalls (api.body="successCalls")
+  4: required i64 errorCalls (api.body="errorCalls")
+  5: required i64 canceledCalls (api.body="canceledCalls")
+  6: required i64 rateLimitedCalls (api.body="rateLimitedCalls")
+  7: required i64 promptTokens (api.body="promptTokens")
+  8: required i64 completionTokens (api.body="completionTokens")
+  9: required i64 avgLatencyMs (api.body="avgLatencyMs")
+}
+
+struct GatewayProviderUsageDTO {
+  1: required string providerId (api.body="providerId")
+  2: required string providerName (api.body="providerName")
+  3: required bool deleted (api.body="deleted")
+  4: required i64 totalCalls (api.body="totalCalls")
+  5: required i64 successCalls (api.body="successCalls")
+  6: required i64 errorCalls (api.body="errorCalls")
+  7: required i64 canceledCalls (api.body="canceledCalls")
+  8: required i64 rateLimitedCalls (api.body="rateLimitedCalls")
+  9: required i64 retriedCalls (api.body="retriedCalls")
+  10: required double successRate (api.body="successRate")
+  11: required i64 promptTokens (api.body="promptTokens")
+  12: required i64 completionTokens (api.body="completionTokens")
+  13: required i64 avgLatencyMs (api.body="avgLatencyMs")
+  14: required i64 p95LatencyMs (api.body="p95LatencyMs")
+}
+
+struct GatewayModelUsageDTO {
+  1: required string modelId (api.body="modelId")
+  2: required string modelName (api.body="modelName")
+  3: required string providerId (api.body="providerId")
+  4: required string providerName (api.body="providerName")
+  5: required bool deleted (api.body="deleted")
+  6: required i64 totalCalls (api.body="totalCalls")
+  7: required i64 successCalls (api.body="successCalls")
+  8: required i64 errorCalls (api.body="errorCalls")
+  9: required i64 canceledCalls (api.body="canceledCalls")
+  10: required i64 rateLimitedCalls (api.body="rateLimitedCalls")
+  11: required i64 fallbackCalls (api.body="fallbackCalls")
+  12: required i64 retriedCalls (api.body="retriedCalls")
+  13: required double successRate (api.body="successRate")
+  14: required i64 promptTokens (api.body="promptTokens")
+  15: required i64 completionTokens (api.body="completionTokens")
+  16: required i64 avgLatencyMs (api.body="avgLatencyMs")
+  17: required i64 p50LatencyMs (api.body="p50LatencyMs")
+  18: required i64 p95LatencyMs (api.body="p95LatencyMs")
+  19: optional i64 p95FirstTokenMs (api.body="p95FirstTokenMs")
+  20: optional string lastErrorCode (api.body="lastErrorCode")
+  21: optional string lastErrorAt (api.body="lastErrorAt")
+}
+
+struct GatewayUsageErrorDTO {
+  1: required string errorCode (api.body="errorCode")
+  2: required i64 count (api.body="count")
+  3: required double share (api.body="share")
+  4: required string lastSeenAt (api.body="lastSeenAt")
+}
+
+struct AdminModelGatewayUsageResp {
+  1: required string window (api.body="window")
+  2: required string from (api.body="from")
+  3: required string to (api.body="to")
+  4: required i32 bucketSeconds (api.body="bucketSeconds")
+  5: required i32 retentionDays (api.body="retentionDays")
+  6: required i64 retentionMaxRows (api.body="retentionMaxRows")
+  7: required GatewayUsageSummaryDTO summary (api.body="summary")
+  8: required list<GatewayUsageBucketDTO> timeseries (api.body="timeseries")
+  9: required list<GatewayProviderUsageDTO> byProvider (api.body="byProvider")
+  10: required list<GatewayModelUsageDTO> byModel (api.body="byModel")
+  11: required list<GatewayUsageErrorDTO> errors (api.body="errors")
+}
+
 struct ChatCallReq {
   1: required string ownerId (api.body="ownerId")
   2: required string agentId (api.body="agentId")
@@ -275,6 +420,8 @@ service ModelGatewayHTTPService {
   AdminModelConfigResp UpdateAdminModelProfile(1: UpdateAdminModelProfileReq req) (api.patch="/api/v1/admin/model-gateway/models/:id")
   AdminModelConfigResp DeleteAdminModelProfile(1: DeleteAdminModelProfileReq req) (api.delete="/api/v1/admin/model-gateway/models/:id")
   TestAdminModelConfigResp TestAdminModelProfile(1: TestAdminModelProfileReq req) (api.post="/api/v1/admin/model-gateway/models/:id/test")
+  AdminModelGatewayOpsResp GetAdminModelGatewayOps(1: GetAdminModelGatewayOpsReq req) (api.get="/api/v1/admin/model-gateway/ops")
+  AdminModelGatewayUsageResp GetAdminModelGatewayUsage(1: GetAdminModelGatewayUsageReq req) (api.get="/api/v1/admin/model-gateway/usage")
   ChatCallResp GenerateChat(1: ChatCallReq req) (api.post="/internal/v1/chat")
   StreamEventFrameDTO StreamChat(1: ChatCallReq req) (api.post="/internal/v1/chat/stream")
   WebSearchResp WebSearch(1: WebSearchReq req) (api.post="/internal/v1/web/search")

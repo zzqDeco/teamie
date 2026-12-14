@@ -25,6 +25,12 @@ type ModelTestStore interface {
 	RecordModelTest(ctx context.Context, rec ModelTestRecord) error
 }
 
+// UsageAnalyticsStore queries strictly aggregated, privacy-safe model usage metrics
+// for platform administrators without exposing Agent, Session, Run, or Owner records.
+type UsageAnalyticsStore interface {
+	QueryUsage(ctx context.Context, q UsageQuery) (UsageReport, error)
+}
+
 // UpstreamModel executes unary or streaming model inference against the configured provider.
 type UpstreamModel interface {
 	Chat(ctx context.Context, c ResolvedModel, key, raw string, messageLimits ...int) (body string, prompt, completion int64, err error)

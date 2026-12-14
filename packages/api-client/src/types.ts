@@ -6,8 +6,18 @@ import type {
   RotateMarketplaceAppSecretResp, RotateDeveloperMarketplaceAppSecretResp,
   DeveloperMarketplaceAppDetailResp, VerifyMarketplaceAppResp, ConversationAppSessionResp,
   AdminModelConfigResp,
+  AdminModelGatewayOpsResp,
+  AdminModelGatewayUsageResp,
+  AdminModelOpsDTO,
   AdminModelProfileDTO,
   AdminModelProviderDTO,
+  AdminProviderOpsDTO,
+  GatewayCapacityDTO,
+  GatewayModelUsageDTO,
+  GatewayProviderUsageDTO,
+  GatewayUsageBucketDTO,
+  GatewayUsageErrorDTO,
+  GatewayUsageSummaryDTO,
   AdminUserPageResp,
   AnnouncementDTO,
   AnnouncementResp,
@@ -313,3 +323,21 @@ export type PushSubscriptionItem = PushSubscriptionDTO;
 export type PushSubscriptionList = ListPushSubscriptionsResp;
 export type UpsertPushSubscriptionInput = UpsertPushSubscriptionReq;
 export type PushSubscriptionResult = PushSubscriptionResp;
+
+export type GatewayUsageWindow = "1h" | "24h" | "7d" | "30d";
+export type GatewayUsageQueryOptions = {
+  window?: GatewayUsageWindow;
+  providerId?: string;
+  modelId?: string;
+  includeAdminTests?: boolean;
+};
+export type GatewayCapacity = GatewayCapacityDTO;
+export type AdminProviderOps = AdminProviderOpsDTO;
+export type AdminModelOps = AdminModelOpsDTO;
+export type AdminModelGatewayOps = AdminModelGatewayOpsResp;
+export type GatewayUsageSummary = GatewayUsageSummaryDTO;
+export type GatewayUsageBucket = GatewayUsageBucketDTO;
+export type GatewayProviderUsage = GatewayProviderUsageDTO;
+export type GatewayModelUsage = GatewayModelUsageDTO;
+export type GatewayUsageError = GatewayUsageErrorDTO;
+export type AdminModelGatewayUsage = AdminModelGatewayUsageResp;

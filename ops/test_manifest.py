@@ -606,8 +606,28 @@ class AgentManifestTest(unittest.TestCase):
         curr = copy.deepcopy(prev)
         curr["version"] = "v0.4.12"
         curr["source"]["ref"] = "refs/heads/release/v0.4.12"
-        curr["schema"] = dict(manifest.SCHEMA_V3)
-        self.assertEqual(curr["schema"], {"identity": 3, "chat": 14, "marketplace": 1, "agent_control": 3, "agent_runtime": 16, "gateway": 7})
+        curr["schema"] = {"identity": 3, "chat": 14, "marketplace": 1, "agent_control": 3, "agent_runtime": 16, "gateway": 7}
+        manifest.validate(prev)
+        manifest.validate(curr)
+        manifest.check_transition(curr, prev, prev)
+        with self.assertRaisesRegex(ValueError, "identical schema versions"):
+            manifest.check_transition(prev, curr, rollback=True)
+        with self.assertRaisesRegex(ValueError, "lower database schema"):
+            manifest.check_transition(prev, curr)
+
+    def test_v4_gateway_8_ops_usage_forward_upgrade_and_rollback_guard(self):
+        prev = self.modern()
+        prev["manifestVersion"] = 4
+        prev["version"] = "v0.5.4"
+        prev["source"]["ref"] = "refs/heads/release/v0.5.4"
+        prev["schema"] = {"identity": 3, "chat": 14, "marketplace": 1, "push": 1, "agent_control": 3, "agent_runtime": 16, "gateway": 7}
+        prev["images"]["marketplace"] = "ghcr.io/zzqdeco/teamie-marketplace@sha256:" + "2" * 64
+        prev["images"]["push"] = "ghcr.io/zzqdeco/teamie-push@sha256:" + "3" * 64
+        curr = copy.deepcopy(prev)
+        curr["version"] = "v0.5.5"
+        curr["source"]["ref"] = "refs/heads/release/v0.5.5"
+        curr["schema"] = dict(manifest.SCHEMA_V4)
+        self.assertEqual(curr["schema"], {"identity": 3, "chat": 14, "marketplace": 1, "push": 1, "agent_control": 3, "agent_runtime": 16, "gateway": 8})
         manifest.validate(prev)
         manifest.validate(curr)
         manifest.check_transition(curr, prev, prev)

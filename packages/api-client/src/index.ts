@@ -149,6 +149,8 @@ export class TeamieClient {
   updateModelProfile = this.#gateway.updateModelProfile;
   deleteModelProfile = this.#gateway.deleteModelProfile;
   testModelProfile = this.#gateway.testModelProfile;
+  modelGatewayOps = this.#gateway.modelGatewayOps;
+  modelGatewayUsage = this.#gateway.modelGatewayUsage;
   login = (email: string, password: string) =>
     this.#request<Session>(IDL_ROUTES.Login.clientPath, {
       method: IDL_ROUTES.Login.method,

@@ -358,9 +358,14 @@ func (c Config) ResolveModel(requestedModelID string) ResolvedModel {
 
 // Usage represents a single model call audit record.
 type Usage struct {
-	OwnerID, AgentID, SessionID, RunID, ModelID, Status string
-	PromptTokens, CompletionTokens                      int64
-	LatencyMS                                           int64
+	OwnerID, AgentID, SessionID, RunID string
+	ProviderID, ModelID                string
+	RequestedModelID, CallKind, Status string
+	IsFallback                         bool
+	RetryCount                         int
+	PromptTokens, CompletionTokens     int64
+	LatencyMS, QueueWaitMS             int64
+	FirstTokenMS                       *int64
 }
 
 // StreamEvent is the private NDJSON transport event emitted during a streaming model call.
