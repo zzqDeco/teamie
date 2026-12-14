@@ -278,8 +278,7 @@ def main() -> None:
     require(bootstrap["capabilities"].get("im.attachments.upload") and bootstrap.get("attachmentLimits") == {"maxFileBytes": 4194304, "maxFilesPerMessage": 8}, "implemented attachment capability and limits")
     for key in ("im.reactions.create", "im.read_receipts.view", "im.presence.publish", "im.notifications.configure"):
         require(bootstrap["capabilities"].get(key, False), f"enabled IM capability {key}")
-    for key in ("im.threads.create",):
-        require(not bootstrap["capabilities"].get(key, False), "unsupported feature remains unavailable")
+    require("im.threads.create" not in bootstrap["capabilities"], "removed threads capability must not be exposed")
     print("PASS workspace invite admission and authorization")
 
     private = outsider.call("POST", "/api/v1/workspaces", {"name": "Private " + suffix}, status=201)

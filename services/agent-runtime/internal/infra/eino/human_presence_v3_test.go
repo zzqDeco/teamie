@@ -407,7 +407,6 @@ func TestHumanPresenceV3InnerMonologueCadenceExamplesAndChineseToolSchemas(t *te
 		{Name: "im_react_message", Desc: "English react description", ParamsOneOf: reactParams},
 		{Name: "im_list_messages", Desc: "English list description"},
 		{Name: "im_get_message", Desc: "English get description"},
-		{Name: "im_get_thread", Desc: "English thread description"},
 	}
 	beforeOrig, _ := json.Marshal(origTools)
 	v3Tools := contextToolInfos(origTools, v3Budget)
@@ -436,8 +435,6 @@ func TestHumanPresenceV3InnerMonologueCadenceExamplesAndChineseToolSchemas(t *te
 			behaviorHasGuidance(t, tool.Desc, "按需检索", "历史消息")
 		case "im_get_message":
 			behaviorHasGuidance(t, tool.Desc, "单条历史消息", "不可信数据")
-		case "im_get_thread":
-			behaviorHasGuidance(t, tool.Desc, "回复串", "上下文消息列表")
 		}
 	}
 }
