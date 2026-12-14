@@ -22,6 +22,13 @@ export interface PageMeta {
 // Source: contracts/im/http_identity.thrift (namespace im.identity)
 // ============================================================================
 
+export interface UserStatusDTO {
+  emoji?: string;
+  text?: string;
+  expiresAt?: string;
+  availability?: string;
+}
+
 export interface UserDTO {
   id: string;
   email: string;
@@ -29,6 +36,8 @@ export interface UserDTO {
   kind: string;
   platformRole: string;
   createdAt: string;
+  avatarVersion?: string;
+  status?: UserStatusDTO;
 }
 
 export interface SessionResp {
@@ -72,6 +81,28 @@ export interface UpdateProfileReq {
 
 export interface UpdateProfileResp {
   user: UserDTO;
+}
+
+export interface UpdateStatusReq {
+  emoji?: string;
+  text?: string;
+  expiresAt?: string;
+  availability?: string;
+}
+
+export interface UploadAvatarReq {
+  content: Uint8Array;
+}
+
+export type DeleteAvatarReq = Record<string, never>;
+
+export interface GetUserAvatarReq {
+  id: string;
+  v?: string;
+}
+
+export interface GetUserAvatarResp {
+  content: Uint8Array;
 }
 
 export interface RegistrationInviteDTO {
@@ -177,6 +208,8 @@ export interface MemberDTO {
   displayName: string;
   role: string;
   kind: string;
+  avatarVersion?: string;
+  status?: UserStatusDTO;
 }
 
 export interface ConversationDTO {
@@ -1052,6 +1085,13 @@ export interface RealtimeClientFrame {
   state?: string;
 }
 
+export interface ProfileStatusDTO {
+  emoji?: string;
+  text?: string;
+  expiresAt?: string;
+  availability?: string;
+}
+
 export interface RealtimeServerFrame {
   type: string;
   conversationId?: string;
@@ -1059,6 +1099,8 @@ export interface RealtimeServerFrame {
   displayName?: string;
   isTyping?: boolean;
   state?: string;
+  avatarVersion?: string;
+  status?: ProfileStatusDTO;
 }
 
 export interface PublishTypingReq {
@@ -1520,6 +1562,42 @@ export const IDL_ROUTES = {
     clientPath: "/auth/profile",
     requestType: "UpdateProfileReq",
     responseType: "UpdateProfileResp",
+  },
+  UpdateStatus: {
+    service: "IdentityHTTPService",
+    namespace: "im.identity",
+    method: "PUT",
+    path: "/api/v1/auth/profile/status",
+    clientPath: "/auth/profile/status",
+    requestType: "UpdateStatusReq",
+    responseType: "UpdateProfileResp",
+  },
+  UploadAvatar: {
+    service: "IdentityHTTPService",
+    namespace: "im.identity",
+    method: "PUT",
+    path: "/api/v1/auth/profile/avatar",
+    clientPath: "/auth/profile/avatar",
+    requestType: "UploadAvatarReq",
+    responseType: "UpdateProfileResp",
+  },
+  DeleteAvatar: {
+    service: "IdentityHTTPService",
+    namespace: "im.identity",
+    method: "DELETE",
+    path: "/api/v1/auth/profile/avatar",
+    clientPath: "/auth/profile/avatar",
+    requestType: "DeleteAvatarReq",
+    responseType: "UpdateProfileResp",
+  },
+  GetUserAvatar: {
+    service: "IdentityHTTPService",
+    namespace: "im.identity",
+    method: "GET",
+    path: "/api/v1/auth/users/:id/avatar",
+    clientPath: "/auth/users/:id/avatar",
+    requestType: "GetUserAvatarReq",
+    responseType: "GetUserAvatarResp",
   },
   ListInvites: {
     service: "IdentityHTTPService",

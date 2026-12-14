@@ -17,6 +17,7 @@ import { readOfflineBootstrap, saveOfflineBootstrap } from "./pwa/offline-cache"
 import { refreshConversationPins } from "./chat/conversation-context-loader";
 import { typingStore } from "./typing-store";
 import { presenceStore, receiptStore } from "./engagement-store";
+import { applyProfileUpdatedHint } from "./profile/status-format";
 import { errorText, isNetworkError } from "./errors";
 export { errorText, isNetworkError };
 export type Connection =
@@ -48,9 +49,11 @@ async function observedBootstrap(): Promise<ObservedBootstrap> {
 export const useChatState = () =>
   useSyncExternalStore(chatStore.subscribe, chatStore.getSnapshot);
 export function ChatProvider({ children }: { children: ReactNode }) {
-  const { user, offlineMode: rawOfflineMode, reconcileSession, retry: retryAuth } = useAuth();
+  const { user, updateUser, offlineMode: rawOfflineMode, reconcileSession, retry: retryAuth } = useAuth();
   const offlineMode = Boolean(rawOfflineMode);
   const client = useQueryClient();
+  const updateUserRef = useRef(updateUser);
+  updateUserRef.current = updateUser;
   const appliedBootstrap = useRef<ObservedBootstrap | null>(null);
   const userId = user!.id;
   const cachedBootstrap = useMemo(
@@ -368,6 +371,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           if (hint.type === "announcement.published") {
             void client.invalidateQueries({ queryKey: ["announcements"] });
           }
+          if (hint.type === "profile.updated") applyProfileUpdatedHint(hint, userId, client, updateUserRef.current);
           if (
             hint.type === "presence" &&
             typeof hint.userId === "string" &&

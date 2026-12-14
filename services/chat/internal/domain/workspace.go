@@ -16,13 +16,22 @@ const (
 	MaxGroupMembers     = 50
 )
 
+type UserStatus struct {
+	Emoji        string     `json:"emoji,omitempty"`
+	Text         string     `json:"text,omitempty"`
+	ExpiresAt    *time.Time `json:"expiresAt,omitempty"`
+	Availability string     `json:"availability,omitempty"`
+}
+
 type User struct {
-	ID           string    `json:"id"`
-	Email        string    `json:"email"`
-	DisplayName  string    `json:"displayName"`
-	Kind         string    `json:"kind"`
-	PlatformRole string    `json:"platformRole"`
-	CreatedAt    time.Time `json:"createdAt"`
+	ID            string      `json:"id"`
+	Email         string      `json:"email"`
+	DisplayName   string      `json:"displayName"`
+	Kind          string      `json:"kind"`
+	PlatformRole  string      `json:"platformRole"`
+	CreatedAt     time.Time   `json:"createdAt"`
+	AvatarVersion string      `json:"avatarVersion,omitempty"`
+	Status        *UserStatus `json:"status,omitempty"`
 }
 
 type Workspace struct {
@@ -33,10 +42,12 @@ type Workspace struct {
 }
 
 type Member struct {
-	UserID      string `json:"userId"`
-	DisplayName string `json:"displayName"`
-	Role        string `json:"role"`
-	Kind        string `json:"kind"`
+	UserID        string      `json:"userId"`
+	DisplayName   string      `json:"displayName"`
+	Role          string      `json:"role"`
+	Kind          string      `json:"kind"`
+	AvatarVersion string      `json:"avatarVersion,omitempty"`
+	Status        *UserStatus `json:"status,omitempty"`
 }
 
 func NewID() string {

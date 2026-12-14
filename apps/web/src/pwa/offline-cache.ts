@@ -45,6 +45,8 @@ function sanitizeUser(user: User): User {
     kind: user.kind,
     platformRole: user.platformRole,
     createdAt: user.createdAt,
+    ...(user.avatarVersion ? { avatarVersion: user.avatarVersion } : {}),
+    ...(user.status ? { status: user.status } : {}),
   };
 }
 

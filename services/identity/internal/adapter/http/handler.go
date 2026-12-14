@@ -5,6 +5,7 @@ package http
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -137,6 +138,30 @@ type appIdentityAdapter struct {
 	app *app.Service
 }
 
+func toHTTPXUserStatus(st *domain.UserStatus) *httpx.UserStatus {
+	if st == nil {
+		return nil
+	}
+	return &httpx.UserStatus{
+		Emoji:        st.Emoji,
+		Text:         st.Text,
+		ExpiresAt:    st.ExpiresAt,
+		Availability: st.Availability,
+	}
+}
+
+func fromHTTPXUserStatus(st *httpx.UserStatus) *domain.UserStatus {
+	if st == nil {
+		return nil
+	}
+	return &domain.UserStatus{
+		Emoji:        st.Emoji,
+		Text:         st.Text,
+		ExpiresAt:    st.ExpiresAt,
+		Availability: st.Availability,
+	}
+}
+
 func (i appIdentityAdapter) Validate(ctx context.Context, token string) (httpx.Session, error) {
 	ss, err := i.app.Validate(ctx, token)
 	if err != nil {
@@ -144,12 +169,14 @@ func (i appIdentityAdapter) Validate(ctx context.Context, token string) (httpx.S
 	}
 	return httpx.Session{
 		User: httpx.User{
-			ID:           ss.User.ID,
-			Email:        ss.User.Email,
-			DisplayName:  ss.User.DisplayName,
-			Kind:         ss.User.Kind,
-			PlatformRole: ss.User.PlatformRole,
-			CreatedAt:    ss.User.CreatedAt,
+			ID:            ss.User.ID,
+			Email:         ss.User.Email,
+			DisplayName:   ss.User.DisplayName,
+			Kind:          ss.User.Kind,
+			PlatformRole:  ss.User.PlatformRole,
+			CreatedAt:     ss.User.CreatedAt,
+			AvatarVersion: ss.User.AvatarVersion,
+			Status:        toHTTPXUserStatus(ss.User.Status),
 		},
 		CSRFToken:        ss.CSRFToken,
 		ServicePrincipal: ss.ServicePrincipal,
@@ -164,12 +191,14 @@ func (i appIdentityAdapter) Users(ctx context.Context, ids []string) ([]httpx.Us
 	out := make([]httpx.User, 0, len(us))
 	for _, u := range us {
 		out = append(out, httpx.User{
-			ID:           u.ID,
-			Email:        u.Email,
-			DisplayName:  u.DisplayName,
-			Kind:         u.Kind,
-			PlatformRole: u.PlatformRole,
-			CreatedAt:    u.CreatedAt,
+			ID:            u.ID,
+			Email:         u.Email,
+			DisplayName:   u.DisplayName,
+			Kind:          u.Kind,
+			PlatformRole:  u.PlatformRole,
+			CreatedAt:     u.CreatedAt,
+			AvatarVersion: u.AvatarVersion,
+			Status:        toHTTPXUserStatus(u.Status),
 		})
 	}
 	return out, nil
@@ -189,14 +218,35 @@ func (a *Adapter) authIdentity() httpx.Identity {
 // Compile-time verification that Adapter implements the generated Thrift HTTP service interface.
 var _ identitygen.IdentityHTTPService = (*Adapter)(nil)
 
+func optString(v string) *string {
+	if v == "" {
+		return nil
+	}
+	return &v
+}
+
+func toUserStatusDTO(st *domain.UserStatus) *identitygen.UserStatusDTO {
+	if st == nil {
+		return nil
+	}
+	return &identitygen.UserStatusDTO{
+		Emoji:        optString(st.Emoji),
+		Text:         optString(st.Text),
+		ExpiresAt:    formatOptTime(st.ExpiresAt),
+		Availability: optString(st.Availability),
+	}
+}
+
 func toUserDTO(u domain.User) *identitygen.UserDTO {
 	return &identitygen.UserDTO{
-		ID:           u.ID,
-		Email:        u.Email,
-		DisplayName:  u.DisplayName,
-		Kind:         u.Kind,
-		PlatformRole: u.PlatformRole,
-		CreatedAt:    u.CreatedAt.UTC().Format(time.RFC3339Nano),
+		ID:            u.ID,
+		Email:         u.Email,
+		DisplayName:   u.DisplayName,
+		Kind:          u.Kind,
+		PlatformRole:  u.PlatformRole,
+		CreatedAt:     u.CreatedAt.UTC().Format(time.RFC3339Nano),
+		AvatarVersion: optString(u.AvatarVersion),
+		Status:        toUserStatusDTO(u.Status),
 	}
 }
 
@@ -317,6 +367,145 @@ func (a *Adapter) UpdateProfile(ctx context.Context, req *identitygen.UpdateProf
 		return nil, err
 	}
 	return &identitygen.UpdateProfileResp{User: toUserDTO(u)}, nil
+}
+
+func (a *Adapter) UpdateStatus(ctx context.Context, req *identitygen.UpdateStatusReq) (*identitygen.UpdateProfileResp, error) {
+	actor, ok := actorFromContext(ctx)
+	if !ok {
+		return nil, domain.ErrUnauthenticatedSignIn()
+	}
+	u, err := a.App.UpdateStatus(
+		ctx,
+		actor.Session.User.ID,
+		req.GetEmoji(),
+		req.GetText(),
+		req.GetAvailability(),
+		req.GetExpiresAt(),
+	)
+	if err != nil {
+		return nil, err
+	}
+	return &identitygen.UpdateProfileResp{User: toUserDTO(u)}, nil
+}
+
+func (a *Adapter) UploadAvatar(ctx context.Context, req *identitygen.UploadAvatarReq) (*identitygen.UpdateProfileResp, error) {
+	actor, ok := actorFromContext(ctx)
+	if !ok {
+		return nil, domain.ErrUnauthenticatedSignIn()
+	}
+	u, err := a.App.UploadAvatar(ctx, actor.Session.User.ID, req.Content)
+	if err != nil {
+		return nil, err
+	}
+	return &identitygen.UpdateProfileResp{User: toUserDTO(u)}, nil
+}
+
+func (a *Adapter) DeleteAvatar(ctx context.Context, _ *identitygen.DeleteAvatarReq) (*identitygen.UpdateProfileResp, error) {
+	actor, ok := actorFromContext(ctx)
+	if !ok {
+		return nil, domain.ErrUnauthenticatedSignIn()
+	}
+	u, err := a.App.DeleteAvatar(ctx, actor.Session.User.ID)
+	if err != nil {
+		return nil, err
+	}
+	return &identitygen.UpdateProfileResp{User: toUserDTO(u)}, nil
+}
+
+func (a *Adapter) GetUserAvatar(ctx context.Context, req *identitygen.GetUserAvatarReq) (*identitygen.GetUserAvatarResp, error) {
+	av, err := a.App.GetAvatar(ctx, req.ID)
+	if err != nil {
+		return nil, err
+	}
+	return &identitygen.GetUserAvatarResp{Content: av.Content}, nil
+}
+
+var avatarReadSlots = make(chan struct{}, 8)
+
+func (a *Adapter) uploadAvatarHTTP(w http.ResponseWriter, r *http.Request, ctx context.Context, _ httpx.Session) error {
+	w.Header().Set("Cache-Control", "no-store")
+	actor, ok := actorFromContext(ctx)
+	if !ok {
+		return domain.ErrUnauthenticatedSignIn()
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, domain.MaxAvatarUploadBytes+64*1024)
+	mr, err := r.MultipartReader()
+	if err != nil {
+		return domain.ErrInvalidAvatar()
+	}
+	var raw []byte
+	for {
+		part, partErr := mr.NextPart()
+		if partErr == io.EOF {
+			break
+		}
+		if partErr != nil {
+			return domain.ErrInvalidAvatar()
+		}
+		name := part.FormName()
+		if name != "avatar" && name != "file" {
+			_ = part.Close()
+			continue
+		}
+		limited := io.LimitReader(part, domain.MaxAvatarUploadBytes+1)
+		data, readErr := io.ReadAll(limited)
+		_ = part.Close()
+		if readErr != nil {
+			return domain.ErrAvatarTooLarge()
+		}
+		if len(data) > domain.MaxAvatarUploadBytes {
+			return domain.ErrAvatarTooLarge()
+		}
+		raw = data
+		break
+	}
+	if len(raw) == 0 {
+		return domain.ErrInvalidAvatar()
+	}
+	u, err := a.App.UploadAvatar(ctx, actor.Session.User.ID, raw)
+	if err != nil {
+		return err
+	}
+	httpx.WriteJSON(w, http.StatusOK, &identitygen.UpdateProfileResp{User: toUserDTO(u)})
+	return nil
+}
+
+func (a *Adapter) getUserAvatarHTTP(w http.ResponseWriter, r *http.Request, ctx context.Context, _ httpx.Session) error {
+	if r.Header.Get("Sec-Fetch-Site") == "cross-site" {
+		return httpx.Err(http.StatusForbidden, "untrusted_origin", "Untrusted request origin")
+	}
+	waitCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	select {
+	case avatarReadSlots <- struct{}{}:
+		defer func() { <-avatarReadSlots }()
+	case <-waitCtx.Done():
+		w.Header().Set("Retry-After", "1")
+		return httpx.Err(http.StatusTooManyRequests, "avatar_busy", "Avatar downloads are temporarily busy")
+	}
+	av, err := a.App.GetAvatar(ctx, r.PathValue("id"))
+	if err != nil {
+		w.Header().Set("Cache-Control", "no-store")
+		return err
+	}
+	etag := `"` + av.Version + `"`
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'")
+	w.Header().Set("ETag", etag)
+	if r.URL.Query().Get("v") == av.Version {
+		w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	} else {
+		w.Header().Set("Cache-Control", "private, no-cache")
+	}
+	if r.Header.Get("If-None-Match") == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return nil
+	}
+	w.Header().Set("Content-Type", av.MediaType)
+	w.Header().Set("Content-Length", strconv.Itoa(len(av.Content)))
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(av.Content)
+	return nil
 }
 
 func (a *Adapter) ListInvites(ctx context.Context, _ *identitygen.ListInvitesReq) (*identitygen.ListInvitesResp, error) {
@@ -558,12 +747,34 @@ func (a *Adapter) Routes() http.Handler {
 		return httpx.HumanAuth(a.authIdentity(), a.Origin, func(w http.ResponseWriter, r *http.Request, s httpx.Session) error {
 			domSess := domain.Session{
 				User: domain.User{
-					ID:           s.User.ID,
-					Email:        s.User.Email,
-					DisplayName:  s.User.DisplayName,
-					Kind:         s.User.Kind,
-					PlatformRole: s.User.PlatformRole,
-					CreatedAt:    s.User.CreatedAt,
+					ID:            s.User.ID,
+					Email:         s.User.Email,
+					DisplayName:   s.User.DisplayName,
+					Kind:          s.User.Kind,
+					PlatformRole:  s.User.PlatformRole,
+					CreatedAt:     s.User.CreatedAt,
+					AvatarVersion: s.User.AvatarVersion,
+					Status:        fromHTTPXUserStatus(s.User.Status),
+				},
+				CSRFToken:        s.CSRFToken,
+				ServicePrincipal: s.ServicePrincipal,
+			}
+			ctx := WithActor(r.Context(), domSess, httpx.Token(r))
+			return fn(w, r, ctx, s)
+		})
+	}
+	withAuth := func(fn func(w http.ResponseWriter, r *http.Request, ctx context.Context, s httpx.Session) error) http.HandlerFunc {
+		return httpx.Auth(a.authIdentity(), a.Origin, func(w http.ResponseWriter, r *http.Request, s httpx.Session) error {
+			domSess := domain.Session{
+				User: domain.User{
+					ID:            s.User.ID,
+					Email:         s.User.Email,
+					DisplayName:   s.User.DisplayName,
+					Kind:          s.User.Kind,
+					PlatformRole:  s.User.PlatformRole,
+					CreatedAt:     s.User.CreatedAt,
+					AvatarVersion: s.User.AvatarVersion,
+					Status:        fromHTTPXUserStatus(s.User.Status),
 				},
 				CSRFToken:        s.CSRFToken,
 				ServicePrincipal: s.ServicePrincipal,
@@ -578,7 +789,10 @@ func (a *Adapter) Routes() http.Handler {
 		withHuman:  withHuman,
 		muxHandler: adaptor.HertzHandler(observability.HTTP(m)),
 	}
-	identitygen.RegisterIdentityHTTPServer(m, a, resp)
+	identitygen.RegisterIdentityHTTPServer(m, a, resp, identitygen.IdentityHTTPServiceRouteHandlers{
+		UploadAvatar:  withHuman(a.uploadAvatarHTTP),
+		GetUserAvatar: withAuth(a.getUserAvatarHTTP),
+	})
 
 	return httpx.WrapHertzRouter(m, func(r *route.RouterGroup) {
 		identitygen.RegisterIdentityHTTPServiceHertzServer(r, a, resp)

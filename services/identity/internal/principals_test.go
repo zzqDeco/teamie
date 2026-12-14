@@ -8,6 +8,7 @@ import (
 	"teamie/pkg/postgres"
 	"teamie/pkg/postgres/testdb"
 	"teamie/contracts/gen/im/kitex_gen/im"
+	"teamie/services/identity/internal/infra/pg"
 	"testing"
 	"time"
 )
@@ -146,7 +147,7 @@ func TestIdentityV1UpgradePreservesHumanSession(t *testing.T) {
 	if e = s.DB.QueryRow(ctx, "SELECT count(*) FROM identity_sessions WHERE token_hash='hash' AND user_id='human'").Scan(&count); e != nil || count != 1 {
 		t.Fatal("existing session lost", e)
 	}
-	if e = s.DB.QueryRow(ctx, "SELECT max(version) FROM identity_schema_migrations").Scan(&version); e != nil || version != 3 {
+	if e = s.DB.QueryRow(ctx, "SELECT max(version) FROM identity_schema_migrations").Scan(&version); e != nil || version != pg.IdentitySchemaVersion {
 		t.Fatal("ledger", version, e)
 	}
 	if _, e = s.ProvisionPrincipal(ctx, "human", "Hijack", "agent", true, false, 1); e == nil {

@@ -119,6 +119,26 @@ func ErrHumanNotMachinePrincipal() error {
 	return Err(409, "invalid_principal", "Human identities cannot be managed as machine principals")
 }
 
+func ErrInvalidStatus() error {
+	return Err(400, "invalid_status", "Status emoji, text, availability, or expiration is invalid")
+}
+
+func ErrInvalidAvatar() error {
+	return Err(400, "invalid_avatar", "Avatar must be a valid PNG, JPEG, GIF, or WebP image within 4096x4096")
+}
+
+func ErrAvatarTooLarge() error {
+	return Err(413, "avatar_too_large", "Avatar image exceeds the 2 MiB upload limit")
+}
+
+func ErrAvatarNotFound() error {
+	return Err(404, "avatar_not_found", "User avatar was not found")
+}
+
+func ErrAvatarBusy() error {
+	return Err(503, "avatar_busy", "Avatar processor is temporarily busy; retry shortly")
+}
+
 func ErrPrincipalRevisionConflict() error {
 	return Err(409, "revision_conflict", "Principal revision conflicts with persisted state")
 }

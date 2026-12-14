@@ -18,6 +18,7 @@ import (
 	"teamie/services/identity/internal/domain"
 	"teamie/services/identity/internal/infra/crypto"
 	"teamie/services/identity/internal/infra/flags"
+	"teamie/services/identity/internal/infra/media"
 	"teamie/services/identity/internal/infra/pg"
 )
 
@@ -83,6 +84,7 @@ func toAPISession(s domain.Session) httpx.Session {
 type Store struct {
 	DB                  *pgxpool.Pool
 	Flags               httpx.Flags
+	Hints               domain.ProfileHintPublisher
 	BootstrapInviteCode string
 	ControlToken        string
 	RuntimeToken        string
@@ -100,6 +102,8 @@ func (s *Store) App() *app.Service {
 		Passwords:           crypto.BcryptHasher{},
 		Tokens:              crypto.TokenGen{},
 		Flags:               flags.New(s.Flags),
+		Avatars:             media.AvatarProcessor{},
+		Hints:               s.Hints,
 		BootstrapInviteCode: s.BootstrapInviteCode,
 		ControlToken:        s.ControlToken,
 		RuntimeToken:        s.RuntimeToken,

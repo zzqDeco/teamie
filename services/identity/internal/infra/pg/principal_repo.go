@@ -33,17 +33,20 @@ func (r *Repository) CreateHuman(ctx context.Context, u domain.User, passwordHas
 
 func (r *Repository) FindHumanForLogin(ctx context.Context, email string) (domain.User, string, bool, error) {
 	var u domain.User
+	var emoji, text, availability string
+	var expiresAt *time.Time
 	var hash string
 	err := r.DB.Conn(ctx).QueryRow(ctx,
-		"SELECT id,email,display_name,kind,platform_role,created_at,password_hash FROM identity_users WHERE email=$1 AND kind='human' AND enabled AND deleted_at IS NULL",
+		"SELECT id,email,display_name,kind,platform_role,created_at,avatar_version,status_emoji,status_text,status_expires_at,availability,password_hash FROM identity_users WHERE email=$1 AND kind='human' AND enabled AND deleted_at IS NULL",
 		email,
-	).Scan(&u.ID, &u.Email, &u.DisplayName, &u.Kind, &u.PlatformRole, &u.CreatedAt, &hash)
+	).Scan(&u.ID, &u.Email, &u.DisplayName, &u.Kind, &u.PlatformRole, &u.CreatedAt, &u.AvatarVersion, &emoji, &text, &expiresAt, &availability, &hash)
 	if postgres.IsNoRows(err) {
 		return domain.User{}, "", false, nil
 	}
 	if err != nil {
 		return domain.User{}, "", false, err
 	}
+	u.Status = domain.EffectiveUserStatus(emoji, text, availability, expiresAt, time.Now().UTC())
 	return u, hash, true, nil
 }
 
@@ -135,11 +138,102 @@ func (r *Repository) GetActiveHumanPlatformRole(ctx context.Context, userID stri
 
 func (r *Repository) UpdateDisplayName(ctx context.Context, userID, displayName string) (domain.User, error) {
 	var u domain.User
+	var emoji, text, availability string
+	var expiresAt *time.Time
 	err := r.DB.Conn(ctx).QueryRow(ctx,
-		"UPDATE identity_users SET display_name=$2 WHERE id=$1 RETURNING id,email,display_name,kind,platform_role,created_at",
+		"UPDATE identity_users SET display_name=$2 WHERE id=$1 RETURNING id,email,display_name,kind,platform_role,created_at,avatar_version,status_emoji,status_text,status_expires_at,availability",
 		userID, displayName,
-	).Scan(&u.ID, &u.Email, &u.DisplayName, &u.Kind, &u.PlatformRole, &u.CreatedAt)
-	return u, err
+	).Scan(&u.ID, &u.Email, &u.DisplayName, &u.Kind, &u.PlatformRole, &u.CreatedAt, &u.AvatarVersion, &emoji, &text, &expiresAt, &availability)
+	if err != nil {
+		return domain.User{}, err
+	}
+	u.Status = domain.EffectiveUserStatus(emoji, text, availability, expiresAt, time.Now().UTC())
+	return u, nil
+}
+
+func (r *Repository) UpdateStatus(ctx context.Context, userID string, status domain.UserStatus) (domain.User, error) {
+	var u domain.User
+	var emoji, text, availability string
+	var expiresAt *time.Time
+	err := r.DB.Conn(ctx).QueryRow(ctx,
+		"UPDATE identity_users SET status_emoji=$2,status_text=$3,status_expires_at=$4,availability=$5 WHERE id=$1 AND kind='human' AND enabled AND deleted_at IS NULL RETURNING id,email,display_name,kind,platform_role,created_at,avatar_version,status_emoji,status_text,status_expires_at,availability",
+		userID, status.Emoji, status.Text, status.ExpiresAt, status.Availability,
+	).Scan(&u.ID, &u.Email, &u.DisplayName, &u.Kind, &u.PlatformRole, &u.CreatedAt, &u.AvatarVersion, &emoji, &text, &expiresAt, &availability)
+	if postgres.IsNoRows(err) {
+		return domain.User{}, domain.ErrUserNotFound()
+	}
+	if err != nil {
+		return domain.User{}, err
+	}
+	u.Status = domain.EffectiveUserStatus(emoji, text, availability, expiresAt, time.Now().UTC())
+	return u, nil
+}
+
+func (r *Repository) SetAvatar(ctx context.Context, userID, version, mediaType string, content []byte) (domain.User, error) {
+	conn := r.DB.Conn(ctx)
+	var u domain.User
+	var emoji, text, availability string
+	var expiresAt *time.Time
+	err := conn.QueryRow(ctx,
+		"UPDATE identity_users SET avatar_version=$2 WHERE id=$1 AND kind='human' AND enabled AND deleted_at IS NULL RETURNING id,email,display_name,kind,platform_role,created_at,avatar_version,status_emoji,status_text,status_expires_at,availability",
+		userID, version,
+	).Scan(&u.ID, &u.Email, &u.DisplayName, &u.Kind, &u.PlatformRole, &u.CreatedAt, &u.AvatarVersion, &emoji, &text, &expiresAt, &availability)
+	if postgres.IsNoRows(err) {
+		return domain.User{}, domain.ErrUserNotFound()
+	}
+	if err != nil {
+		return domain.User{}, err
+	}
+	if _, err := conn.Exec(ctx,
+		`INSERT INTO identity_user_avatars(user_id,version,media_type,content,updated_at)
+		 VALUES($1,$2,$3,$4,now())
+		 ON CONFLICT(user_id) DO UPDATE SET version=excluded.version,media_type=excluded.media_type,content=excluded.content,updated_at=now()`,
+		userID, version, mediaType, content,
+	); err != nil {
+		return domain.User{}, err
+	}
+	u.Status = domain.EffectiveUserStatus(emoji, text, availability, expiresAt, time.Now().UTC())
+	return u, nil
+}
+
+func (r *Repository) DeleteAvatar(ctx context.Context, userID string) (domain.User, error) {
+	conn := r.DB.Conn(ctx)
+	var u domain.User
+	var emoji, text, availability string
+	var expiresAt *time.Time
+	err := conn.QueryRow(ctx,
+		"UPDATE identity_users SET avatar_version='' WHERE id=$1 AND kind='human' AND enabled AND deleted_at IS NULL RETURNING id,email,display_name,kind,platform_role,created_at,avatar_version,status_emoji,status_text,status_expires_at,availability",
+		userID,
+	).Scan(&u.ID, &u.Email, &u.DisplayName, &u.Kind, &u.PlatformRole, &u.CreatedAt, &u.AvatarVersion, &emoji, &text, &expiresAt, &availability)
+	if postgres.IsNoRows(err) {
+		return domain.User{}, domain.ErrUserNotFound()
+	}
+	if err != nil {
+		return domain.User{}, err
+	}
+	if _, err := conn.Exec(ctx, "DELETE FROM identity_user_avatars WHERE user_id=$1", userID); err != nil {
+		return domain.User{}, err
+	}
+	u.Status = domain.EffectiveUserStatus(emoji, text, availability, expiresAt, time.Now().UTC())
+	return u, nil
+}
+
+func (r *Repository) GetAvatar(ctx context.Context, userID string) (domain.UserAvatar, bool, error) {
+	var av domain.UserAvatar
+	err := r.DB.Conn(ctx).QueryRow(ctx,
+		`SELECT a.user_id,a.version,a.media_type,a.content,a.updated_at
+		 FROM identity_user_avatars a
+		 JOIN identity_users u ON u.id=a.user_id
+		 WHERE a.user_id=$1 AND u.avatar_version<>'' AND u.enabled AND u.deleted_at IS NULL`,
+		userID,
+	).Scan(&av.UserID, &av.Version, &av.MediaType, &av.Content, &av.UpdatedAt)
+	if postgres.IsNoRows(err) {
+		return domain.UserAvatar{}, false, nil
+	}
+	if err != nil {
+		return domain.UserAvatar{}, false, err
+	}
+	return av, true, nil
 }
 
 func (r *Repository) UpdatePasswordHash(ctx context.Context, userID, passwordHash string) error {
@@ -159,19 +253,23 @@ func (r *Repository) FindByIDsWithActive(ctx context.Context, ids []string) ([]d
 		return users, active, nil
 	}
 	rows, err := r.DB.Conn(ctx).Query(ctx,
-		"SELECT id,COALESCE(email,''),display_name,kind,platform_role,created_at,(enabled AND deleted_at IS NULL) FROM identity_users WHERE id=ANY($1)",
+		"SELECT id,COALESCE(email,''),display_name,kind,platform_role,created_at,avatar_version,status_emoji,status_text,status_expires_at,availability,(enabled AND deleted_at IS NULL) FROM identity_users WHERE id=ANY($1)",
 		ids,
 	)
 	if err != nil {
 		return nil, nil, err
 	}
 	defer rows.Close()
+	now := time.Now().UTC()
 	for rows.Next() {
 		var u domain.User
+		var emoji, text, availability string
+		var expiresAt *time.Time
 		var isActive bool
-		if err = rows.Scan(&u.ID, &u.Email, &u.DisplayName, &u.Kind, &u.PlatformRole, &u.CreatedAt, &isActive); err != nil {
+		if err = rows.Scan(&u.ID, &u.Email, &u.DisplayName, &u.Kind, &u.PlatformRole, &u.CreatedAt, &u.AvatarVersion, &emoji, &text, &expiresAt, &availability, &isActive); err != nil {
 			return nil, nil, err
 		}
+		u.Status = domain.EffectiveUserStatus(emoji, text, availability, expiresAt, now)
 		users = append(users, u)
 		active[u.ID] = isActive
 	}
@@ -180,7 +278,7 @@ func (r *Repository) FindByIDsWithActive(ctx context.Context, ids []string) ([]d
 
 func (r *Repository) ListAdminHumans(ctx context.Context, afterID, query, likePattern string, limit int) ([]domain.User, error) {
 	users := []domain.User{}
-	rows, err := r.DB.Conn(ctx).Query(ctx, `SELECT id,email,display_name,kind,platform_role,created_at
+	rows, err := r.DB.Conn(ctx).Query(ctx, `SELECT id,email,display_name,kind,platform_role,created_at,avatar_version,status_emoji,status_text,status_expires_at,availability
 		FROM identity_users WHERE kind='human' AND enabled AND deleted_at IS NULL AND id>$1
 		AND ($2='' OR email ILIKE $3 ESCAPE '\' OR display_name ILIKE $3 ESCAPE '\')
 		ORDER BY id LIMIT $4`, afterID, query, likePattern, limit)
@@ -188,11 +286,15 @@ func (r *Repository) ListAdminHumans(ctx context.Context, afterID, query, likePa
 		return nil, err
 	}
 	defer rows.Close()
+	now := time.Now().UTC()
 	for rows.Next() {
 		var u domain.User
-		if err = rows.Scan(&u.ID, &u.Email, &u.DisplayName, &u.Kind, &u.PlatformRole, &u.CreatedAt); err != nil {
+		var emoji, text, availability string
+		var expiresAt *time.Time
+		if err = rows.Scan(&u.ID, &u.Email, &u.DisplayName, &u.Kind, &u.PlatformRole, &u.CreatedAt, &u.AvatarVersion, &emoji, &text, &expiresAt, &availability); err != nil {
 			return nil, err
 		}
+		u.Status = domain.EffectiveUserStatus(emoji, text, availability, expiresAt, now)
 		users = append(users, u)
 	}
 	return users, rows.Err()

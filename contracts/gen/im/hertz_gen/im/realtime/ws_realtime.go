@@ -102,13 +102,88 @@ func (p *RealtimeClientFrame) String() string {
 	return fmt.Sprintf("RealtimeClientFrame(%+v)", *p)
 }
 
+type ProfileStatusDTO struct {
+	Emoji        *string `thrift:"emoji,1,optional" json:"emoji,omitempty"`
+	Text         *string `thrift:"text,2,optional" json:"text,omitempty"`
+	ExpiresAt    *string `thrift:"expiresAt,3,optional" json:"expiresAt,omitempty"`
+	Availability *string `thrift:"availability,4,optional" json:"availability,omitempty"`
+}
+
+func NewProfileStatusDTO() *ProfileStatusDTO {
+	return &ProfileStatusDTO{}
+}
+
+func (p *ProfileStatusDTO) InitDefault() {
+}
+
+var ProfileStatusDTO_Emoji_DEFAULT string
+
+func (p *ProfileStatusDTO) GetEmoji() (v string) {
+	if !p.IsSetEmoji() {
+		return ProfileStatusDTO_Emoji_DEFAULT
+	}
+	return *p.Emoji
+}
+
+var ProfileStatusDTO_Text_DEFAULT string
+
+func (p *ProfileStatusDTO) GetText() (v string) {
+	if !p.IsSetText() {
+		return ProfileStatusDTO_Text_DEFAULT
+	}
+	return *p.Text
+}
+
+var ProfileStatusDTO_ExpiresAt_DEFAULT string
+
+func (p *ProfileStatusDTO) GetExpiresAt() (v string) {
+	if !p.IsSetExpiresAt() {
+		return ProfileStatusDTO_ExpiresAt_DEFAULT
+	}
+	return *p.ExpiresAt
+}
+
+var ProfileStatusDTO_Availability_DEFAULT string
+
+func (p *ProfileStatusDTO) GetAvailability() (v string) {
+	if !p.IsSetAvailability() {
+		return ProfileStatusDTO_Availability_DEFAULT
+	}
+	return *p.Availability
+}
+
+func (p *ProfileStatusDTO) IsSetEmoji() bool {
+	return p.Emoji != nil
+}
+
+func (p *ProfileStatusDTO) IsSetText() bool {
+	return p.Text != nil
+}
+
+func (p *ProfileStatusDTO) IsSetExpiresAt() bool {
+	return p.ExpiresAt != nil
+}
+
+func (p *ProfileStatusDTO) IsSetAvailability() bool {
+	return p.Availability != nil
+}
+
+func (p *ProfileStatusDTO) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("ProfileStatusDTO(%+v)", *p)
+}
+
 type RealtimeServerFrame struct {
-	Type           string  `thrift:"type,1,required" json:"type"`
-	ConversationId *string `thrift:"conversationId,2,optional" json:"conversationId,omitempty"`
-	UserId         *string `thrift:"userId,3,optional" json:"userId,omitempty"`
-	DisplayName    *string `thrift:"displayName,4,optional" json:"displayName,omitempty"`
-	IsTyping       *bool   `thrift:"isTyping,5,optional" json:"isTyping,omitempty"`
-	State          *string `thrift:"state,6,optional" json:"state,omitempty"`
+	Type           string            `thrift:"type,1,required" json:"type"`
+	ConversationId *string           `thrift:"conversationId,2,optional" json:"conversationId,omitempty"`
+	UserId         *string           `thrift:"userId,3,optional" json:"userId,omitempty"`
+	DisplayName    *string           `thrift:"displayName,4,optional" json:"displayName,omitempty"`
+	IsTyping       *bool             `thrift:"isTyping,5,optional" json:"isTyping,omitempty"`
+	State          *string           `thrift:"state,6,optional" json:"state,omitempty"`
+	AvatarVersion  *string           `thrift:"avatarVersion,7,optional" json:"avatarVersion,omitempty"`
+	Status         *ProfileStatusDTO `thrift:"status,8,optional" json:"status,omitempty"`
 }
 
 func NewRealtimeServerFrame() *RealtimeServerFrame {
@@ -167,6 +242,24 @@ func (p *RealtimeServerFrame) GetState() (v string) {
 	return *p.State
 }
 
+var RealtimeServerFrame_AvatarVersion_DEFAULT string
+
+func (p *RealtimeServerFrame) GetAvatarVersion() (v string) {
+	if !p.IsSetAvatarVersion() {
+		return RealtimeServerFrame_AvatarVersion_DEFAULT
+	}
+	return *p.AvatarVersion
+}
+
+var RealtimeServerFrame_Status_DEFAULT *ProfileStatusDTO
+
+func (p *RealtimeServerFrame) GetStatus() (v *ProfileStatusDTO) {
+	if !p.IsSetStatus() {
+		return RealtimeServerFrame_Status_DEFAULT
+	}
+	return p.Status
+}
+
 func (p *RealtimeServerFrame) IsSetConversationId() bool {
 	return p.ConversationId != nil
 }
@@ -185,6 +278,14 @@ func (p *RealtimeServerFrame) IsSetIsTyping() bool {
 
 func (p *RealtimeServerFrame) IsSetState() bool {
 	return p.State != nil
+}
+
+func (p *RealtimeServerFrame) IsSetAvatarVersion() bool {
+	return p.AvatarVersion != nil
+}
+
+func (p *RealtimeServerFrame) IsSetStatus() bool {
+	return p.Status != nil
 }
 
 func (p *RealtimeServerFrame) String() string {

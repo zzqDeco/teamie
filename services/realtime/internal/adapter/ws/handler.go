@@ -109,6 +109,39 @@ func ToServerFrame(ev domain.Event) *realtimegen.RealtimeServerFrame {
 			UserId: &userID,
 			State:  &state,
 		}
+	case "profile.updated":
+		userID := ev.UserID
+		avatarVersion := ev.AvatarVersion
+		frame := &realtimegen.RealtimeServerFrame{
+			Type:          ev.Type,
+			UserId:        &userID,
+			AvatarVersion: &avatarVersion,
+		}
+		if ev.DisplayName != "" {
+			dn := ev.DisplayName
+			frame.DisplayName = &dn
+		}
+		if ev.Status != nil {
+			st := &realtimegen.ProfileStatusDTO{}
+			if ev.Status.Emoji != "" {
+				v := ev.Status.Emoji
+				st.Emoji = &v
+			}
+			if ev.Status.Text != "" {
+				v := ev.Status.Text
+				st.Text = &v
+			}
+			if ev.Status.ExpiresAt != "" {
+				v := ev.Status.ExpiresAt
+				st.ExpiresAt = &v
+			}
+			if ev.Status.Availability != "" {
+				v := ev.Status.Availability
+				st.Availability = &v
+			}
+			frame.Status = st
+		}
+		return frame
 	default:
 		return &realtimegen.RealtimeServerFrame{
 			Type: ev.Type,

@@ -7,13 +7,107 @@ import (
 	"fmt"
 )
 
+type UserStatus struct {
+	Emoji        *string `thrift:"emoji,1,optional" frugal:"1,optional,string" json:"emoji,omitempty"`
+	Text         *string `thrift:"text,2,optional" frugal:"2,optional,string" json:"text,omitempty"`
+	ExpiresAt    *string `thrift:"expiresAt,3,optional" frugal:"3,optional,string" json:"expiresAt,omitempty"`
+	Availability *string `thrift:"availability,4,optional" frugal:"4,optional,string" json:"availability,omitempty"`
+}
+
+func NewUserStatus() *UserStatus {
+	return &UserStatus{}
+}
+
+func (p *UserStatus) InitDefault() {
+}
+
+var UserStatus_Emoji_DEFAULT string
+
+func (p *UserStatus) GetEmoji() (v string) {
+	if !p.IsSetEmoji() {
+		return UserStatus_Emoji_DEFAULT
+	}
+	return *p.Emoji
+}
+
+var UserStatus_Text_DEFAULT string
+
+func (p *UserStatus) GetText() (v string) {
+	if !p.IsSetText() {
+		return UserStatus_Text_DEFAULT
+	}
+	return *p.Text
+}
+
+var UserStatus_ExpiresAt_DEFAULT string
+
+func (p *UserStatus) GetExpiresAt() (v string) {
+	if !p.IsSetExpiresAt() {
+		return UserStatus_ExpiresAt_DEFAULT
+	}
+	return *p.ExpiresAt
+}
+
+var UserStatus_Availability_DEFAULT string
+
+func (p *UserStatus) GetAvailability() (v string) {
+	if !p.IsSetAvailability() {
+		return UserStatus_Availability_DEFAULT
+	}
+	return *p.Availability
+}
+func (p *UserStatus) SetEmoji(val *string) {
+	p.Emoji = val
+}
+func (p *UserStatus) SetText(val *string) {
+	p.Text = val
+}
+func (p *UserStatus) SetExpiresAt(val *string) {
+	p.ExpiresAt = val
+}
+func (p *UserStatus) SetAvailability(val *string) {
+	p.Availability = val
+}
+
+func (p *UserStatus) IsSetEmoji() bool {
+	return p.Emoji != nil
+}
+
+func (p *UserStatus) IsSetText() bool {
+	return p.Text != nil
+}
+
+func (p *UserStatus) IsSetExpiresAt() bool {
+	return p.ExpiresAt != nil
+}
+
+func (p *UserStatus) IsSetAvailability() bool {
+	return p.Availability != nil
+}
+
+func (p *UserStatus) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("UserStatus(%+v)", *p)
+}
+
+var fieldIDToName_UserStatus = map[int16]string{
+	1: "emoji",
+	2: "text",
+	3: "expiresAt",
+	4: "availability",
+}
+
 type User struct {
-	Id           string `thrift:"id,1,required" frugal:"1,required,string" json:"id"`
-	Email        string `thrift:"email,2,required" frugal:"2,required,string" json:"email"`
-	DisplayName  string `thrift:"displayName,3,required" frugal:"3,required,string" json:"displayName"`
-	Kind         string `thrift:"kind,4,required" frugal:"4,required,string" json:"kind"`
-	CreatedAt    string `thrift:"createdAt,5,required" frugal:"5,required,string" json:"createdAt"`
-	PlatformRole string `thrift:"platformRole,6,required" frugal:"6,required,string" json:"platformRole"`
+	Id            string      `thrift:"id,1,required" frugal:"1,required,string" json:"id"`
+	Email         string      `thrift:"email,2,required" frugal:"2,required,string" json:"email"`
+	DisplayName   string      `thrift:"displayName,3,required" frugal:"3,required,string" json:"displayName"`
+	Kind          string      `thrift:"kind,4,required" frugal:"4,required,string" json:"kind"`
+	CreatedAt     string      `thrift:"createdAt,5,required" frugal:"5,required,string" json:"createdAt"`
+	PlatformRole  string      `thrift:"platformRole,6,required" frugal:"6,required,string" json:"platformRole"`
+	AvatarVersion *string     `thrift:"avatarVersion,7,optional" frugal:"7,optional,string" json:"avatarVersion,omitempty"`
+	Status        *UserStatus `thrift:"status,8,optional" frugal:"8,optional,UserStatus" json:"status,omitempty"`
 }
 
 func NewUser() *User {
@@ -46,6 +140,24 @@ func (p *User) GetCreatedAt() (v string) {
 func (p *User) GetPlatformRole() (v string) {
 	return p.PlatformRole
 }
+
+var User_AvatarVersion_DEFAULT string
+
+func (p *User) GetAvatarVersion() (v string) {
+	if !p.IsSetAvatarVersion() {
+		return User_AvatarVersion_DEFAULT
+	}
+	return *p.AvatarVersion
+}
+
+var User_Status_DEFAULT *UserStatus
+
+func (p *User) GetStatus() (v *UserStatus) {
+	if !p.IsSetStatus() {
+		return User_Status_DEFAULT
+	}
+	return p.Status
+}
 func (p *User) SetId(val string) {
 	p.Id = val
 }
@@ -64,6 +176,20 @@ func (p *User) SetCreatedAt(val string) {
 func (p *User) SetPlatformRole(val string) {
 	p.PlatformRole = val
 }
+func (p *User) SetAvatarVersion(val *string) {
+	p.AvatarVersion = val
+}
+func (p *User) SetStatus(val *UserStatus) {
+	p.Status = val
+}
+
+func (p *User) IsSetAvatarVersion() bool {
+	return p.AvatarVersion != nil
+}
+
+func (p *User) IsSetStatus() bool {
+	return p.Status != nil
+}
 
 func (p *User) String() string {
 	if p == nil {
@@ -79,6 +205,8 @@ var fieldIDToName_User = map[int16]string{
 	4: "kind",
 	5: "createdAt",
 	6: "platformRole",
+	7: "avatarVersion",
+	8: "status",
 }
 
 type PingRequest struct {

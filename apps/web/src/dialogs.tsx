@@ -20,7 +20,6 @@ import { errorText } from "./errors";
 import { formatDateTime } from "./format-datetime";
 import { chatStore } from "./store";
 import {
-  Avatar,
   Button,
   Field,
   Modal,
@@ -43,6 +42,8 @@ import type { ThemePreference } from "./theme";
 import { useNotificationPreferences } from "./notifications";
 import { PwaInstallSettingsCard } from "./pwa/install-prompt";
 import { WebPushSettingsControl } from "./pwa/push-settings";
+import { ProfileAvatarEditor } from "./profile/profile-avatar-editor";
+import { StatusEditor } from "./profile/status-picker";
 export type DialogKind =
   | "workspace"
   | "channel"
@@ -454,7 +455,7 @@ export function ProfileSettings() {
       <div className="profile-card">
         <div className="profile-banner"></div>
         <div className="profile-content">
-          <Avatar name={user!.displayName} seed={user!.id} size="large" />
+          <ProfileAvatarEditor />
           <h2>{user!.displayName}</h2>
           <p>{user!.email}</p>
           <span
@@ -493,6 +494,13 @@ export function ProfileSettings() {
           保存更改
         </Button>
       </form>
+      <section className="settings-form" aria-label="个人状态">
+        <h3>个人状态</h3>
+        <p className="field-help">
+          向同工作空间的成员展示你当前的状态；选择「勿扰」时自动静音 Web Push 提醒。
+        </p>
+        <StatusEditor />
+      </section>
       <section className="settings-form theme-settings" aria-label="外观">
         <h3>外观</h3>
         <p className="field-help">选择界面外观主题，仅保存在当前设备。</p>

@@ -87,6 +87,8 @@ func (s *Service) ResolvedMembers(ctx context.Context, userID, workspaceID strin
 		if u, ok := names[members[i].UserID]; ok {
 			members[i].DisplayName = u.DisplayName
 			members[i].Kind = u.Kind
+			members[i].AvatarVersion = u.AvatarVersion
+			members[i].Status = u.Status
 		}
 	}
 	return members, nil

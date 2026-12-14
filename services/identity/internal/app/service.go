@@ -18,6 +18,8 @@ type Service struct {
 	Passwords           domain.PasswordHasher
 	Tokens              domain.TokenGenerator
 	Flags               domain.FeatureFlags
+	Avatars             domain.AvatarProcessor
+	Hints               domain.ProfileHintPublisher
 	BootstrapInviteCode string
 	ControlToken        string
 	RuntimeToken        string

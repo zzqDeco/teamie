@@ -12,12 +12,14 @@ const DefaultBootstrapInviteCode = "teamie-bootstrap"
 
 // User represents an authenticated human or machine principal in Teamie.
 type User struct {
-	ID           string    `json:"id"`
-	Email        string    `json:"email"`
-	DisplayName  string    `json:"displayName"`
-	Kind         string    `json:"kind"`
-	PlatformRole string    `json:"platformRole"`
-	CreatedAt    time.Time `json:"createdAt"`
+	ID            string      `json:"id"`
+	Email         string      `json:"email"`
+	DisplayName   string      `json:"displayName"`
+	Kind          string      `json:"kind"`
+	PlatformRole  string      `json:"platformRole"`
+	CreatedAt     time.Time   `json:"createdAt"`
+	AvatarVersion string      `json:"avatarVersion,omitempty"`
+	Status        *UserStatus `json:"status,omitempty"`
 }
 
 // Principal is an alias for User (human or agent participant).

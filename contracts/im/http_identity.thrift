@@ -3,6 +3,13 @@ namespace go im.identity
 // Public HTTP wire contract for the Teamie Identity service.
 // Kept independent from any Agent runtime or Eino types.
 
+struct UserStatusDTO {
+  1: optional string emoji (api.body="emoji")
+  2: optional string text (api.body="text")
+  3: optional string expiresAt (api.body="expiresAt")
+  4: optional string availability (api.body="availability")
+}
+
 struct UserDTO {
   1: required string id (api.body="id")
   2: required string email (api.body="email")
@@ -10,6 +17,8 @@ struct UserDTO {
   4: required string kind (api.body="kind")
   5: required string platformRole (api.body="platformRole")
   6: required string createdAt (api.body="createdAt")
+  7: optional string avatarVersion (api.body="avatarVersion")
+  8: optional UserStatusDTO status (api.body="status")
 }
 
 struct SessionResp {
@@ -53,6 +62,28 @@ struct UpdateProfileReq {
 
 struct UpdateProfileResp {
   1: required UserDTO user (api.body="user")
+}
+
+struct UpdateStatusReq {
+  1: optional string emoji (api.body="emoji")
+  2: optional string text (api.body="text")
+  3: optional string expiresAt (api.body="expiresAt")
+  4: optional string availability (api.body="availability")
+}
+
+struct UploadAvatarReq {
+  1: required binary content
+}
+
+struct DeleteAvatarReq {}
+
+struct GetUserAvatarReq {
+  1: required string id (api.path="id")
+  2: optional string v (api.query="v")
+}
+
+struct GetUserAvatarResp {
+  1: required binary content
 }
 
 struct RegistrationInviteDTO {
@@ -145,6 +176,10 @@ service IdentityHTTPService {
   EmptyResp Logout(1: LogoutReq req) (api.post="/api/v1/auth/logout")
   EmptyResp ChangePassword(1: ChangePasswordReq req) (api.post="/api/v1/auth/password")
   UpdateProfileResp UpdateProfile(1: UpdateProfileReq req) (api.patch="/api/v1/auth/profile")
+  UpdateProfileResp UpdateStatus(1: UpdateStatusReq req) (api.put="/api/v1/auth/profile/status")
+  UpdateProfileResp UploadAvatar(1: UploadAvatarReq req) (api.put="/api/v1/auth/profile/avatar")
+  UpdateProfileResp DeleteAvatar(1: DeleteAvatarReq req) (api.delete="/api/v1/auth/profile/avatar")
+  GetUserAvatarResp GetUserAvatar(1: GetUserAvatarReq req) (api.get="/api/v1/auth/users/:id/avatar")
   ListInvitesResp ListInvites(1: ListInvitesReq req) (api.get="/api/v1/auth/admin/invites")
   CreateInviteResp CreateInvite(1: CreateInviteReq req) (api.post="/api/v1/auth/admin/invites", api.status="201", api.body="json")
   EmptyResp RevokeInvite(1: RevokeInviteReq req) (api.delete="/api/v1/auth/admin/invites/:id")

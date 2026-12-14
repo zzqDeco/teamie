@@ -53,6 +53,10 @@ const (
 	PatternLogout = "POST /api/v1/auth/logout"
 	PatternChangePassword = "POST /api/v1/auth/password"
 	PatternUpdateProfile = "PATCH /api/v1/auth/profile"
+	PatternUpdateStatus = "PUT /api/v1/auth/profile/status"
+	PatternUploadAvatar = "PUT /api/v1/auth/profile/avatar"
+	PatternDeleteAvatar = "DELETE /api/v1/auth/profile/avatar"
+	PatternGetUserAvatar = "GET /api/v1/auth/users/{id}/avatar"
 	PatternListInvites = "GET /api/v1/auth/admin/invites"
 	PatternCreateInvite = "POST /api/v1/auth/admin/invites"
 	PatternRevokeInvite = "DELETE /api/v1/auth/admin/invites/{id}"
@@ -62,7 +66,7 @@ const (
 	PatternResetPassword = "POST /api/v1/auth/password-reset"
 )
 
-// IdentityHTTPServiceRoutes lists all 14 route specifications declared on IdentityHTTPService.
+// IdentityHTTPServiceRoutes lists all 18 route specifications declared on IdentityHTTPService.
 var IdentityHTTPServiceRoutes = []RouteSpec{
 	{Name: "GetRegistrationMetadata", Method: "GET", Path: "/api/v1/auth/registration", MuxPattern: PatternGetRegistrationMetadata, RequestType: "GetRegistrationMetadataReq", ResponseType: "RegistrationMetadataResp"},
 	{Name: "Register", Method: "POST", Path: "/api/v1/auth/register", MuxPattern: PatternRegister, RequestType: "RegisterReq", ResponseType: "SessionResp"},
@@ -71,6 +75,10 @@ var IdentityHTTPServiceRoutes = []RouteSpec{
 	{Name: "Logout", Method: "POST", Path: "/api/v1/auth/logout", MuxPattern: PatternLogout, RequestType: "LogoutReq", ResponseType: "EmptyResp"},
 	{Name: "ChangePassword", Method: "POST", Path: "/api/v1/auth/password", MuxPattern: PatternChangePassword, RequestType: "ChangePasswordReq", ResponseType: "EmptyResp"},
 	{Name: "UpdateProfile", Method: "PATCH", Path: "/api/v1/auth/profile", MuxPattern: PatternUpdateProfile, RequestType: "UpdateProfileReq", ResponseType: "UpdateProfileResp"},
+	{Name: "UpdateStatus", Method: "PUT", Path: "/api/v1/auth/profile/status", MuxPattern: PatternUpdateStatus, RequestType: "UpdateStatusReq", ResponseType: "UpdateProfileResp"},
+	{Name: "UploadAvatar", Method: "PUT", Path: "/api/v1/auth/profile/avatar", MuxPattern: PatternUploadAvatar, RequestType: "UploadAvatarReq", ResponseType: "UpdateProfileResp"},
+	{Name: "DeleteAvatar", Method: "DELETE", Path: "/api/v1/auth/profile/avatar", MuxPattern: PatternDeleteAvatar, RequestType: "DeleteAvatarReq", ResponseType: "UpdateProfileResp"},
+	{Name: "GetUserAvatar", Method: "GET", Path: "/api/v1/auth/users/:id/avatar", MuxPattern: PatternGetUserAvatar, RequestType: "GetUserAvatarReq", ResponseType: "GetUserAvatarResp"},
 	{Name: "ListInvites", Method: "GET", Path: "/api/v1/auth/admin/invites", MuxPattern: PatternListInvites, RequestType: "ListInvitesReq", ResponseType: "ListInvitesResp"},
 	{Name: "CreateInvite", Method: "POST", Path: "/api/v1/auth/admin/invites", MuxPattern: PatternCreateInvite, RequestType: "CreateInviteReq", ResponseType: "CreateInviteResp"},
 	{Name: "RevokeInvite", Method: "DELETE", Path: "/api/v1/auth/admin/invites/:id", MuxPattern: PatternRevokeInvite, RequestType: "RevokeInviteReq", ResponseType: "EmptyResp"},
@@ -89,6 +97,10 @@ type IdentityHTTPServiceRouteHandlers struct {
 	Logout http.HandlerFunc
 	ChangePassword http.HandlerFunc
 	UpdateProfile http.HandlerFunc
+	UpdateStatus http.HandlerFunc
+	UploadAvatar http.HandlerFunc
+	DeleteAvatar http.HandlerFunc
+	GetUserAvatar http.HandlerFunc
 	ListInvites http.HandlerFunc
 	CreateInvite http.HandlerFunc
 	RevokeInvite http.HandlerFunc
@@ -128,6 +140,22 @@ func RegisterIdentityHTTPServiceRoutes(mux *http.ServeMux, h IdentityHTTPService
 		panic("IdentityHTTPServiceRouteHandlers.UpdateProfile (" + PatternUpdateProfile + ") is nil")
 	}
 	mux.HandleFunc(PatternUpdateProfile, h.UpdateProfile)
+	if h.UpdateStatus == nil {
+		panic("IdentityHTTPServiceRouteHandlers.UpdateStatus (" + PatternUpdateStatus + ") is nil")
+	}
+	mux.HandleFunc(PatternUpdateStatus, h.UpdateStatus)
+	if h.UploadAvatar == nil {
+		panic("IdentityHTTPServiceRouteHandlers.UploadAvatar (" + PatternUploadAvatar + ") is nil")
+	}
+	mux.HandleFunc(PatternUploadAvatar, h.UploadAvatar)
+	if h.DeleteAvatar == nil {
+		panic("IdentityHTTPServiceRouteHandlers.DeleteAvatar (" + PatternDeleteAvatar + ") is nil")
+	}
+	mux.HandleFunc(PatternDeleteAvatar, h.DeleteAvatar)
+	if h.GetUserAvatar == nil {
+		panic("IdentityHTTPServiceRouteHandlers.GetUserAvatar (" + PatternGetUserAvatar + ") is nil")
+	}
+	mux.HandleFunc(PatternGetUserAvatar, h.GetUserAvatar)
 	if h.ListInvites == nil {
 		panic("IdentityHTTPServiceRouteHandlers.ListInvites (" + PatternListInvites + ") is nil")
 	}
@@ -385,6 +413,150 @@ func RegisterIdentityHTTPServiceHertzServer(r *route.RouterGroup, srv IdentityHT
 				return
 			}
 			resp, err := srv.UpdateProfile(ctx, &req)
+			if err != nil {
+				m.WriteDomainError(ctx, c, err)
+				return
+			}
+			m.WriteOK(ctx, c, resp)
+		})
+	}
+	if hasHMW {
+		if hfn := hmw.HertzHandler(RouteSpec{Name: "UpdateStatus", Method: "PUT", Path: "/api/v1/auth/profile/status", MuxPattern: PatternUpdateStatus, RequestType: "UpdateStatusReq", ResponseType: "UpdateProfileResp"}); hfn != nil {
+			r.PUT("/api/v1/auth/profile/status", hfn)
+		} else {
+			r.PUT("/api/v1/auth/profile/status", func(ctx context.Context, c *app.RequestContext) {
+				var req UpdateStatusReq
+				if err := c.BindAndValidate(&req); err != nil {
+					m.WriteBindError(ctx, c, err)
+					return
+				}
+				resp, err := srv.UpdateStatus(ctx, &req)
+				if err != nil {
+					m.WriteDomainError(ctx, c, err)
+					return
+				}
+				m.WriteOK(ctx, c, resp)
+			})
+		}
+	} else {
+		r.PUT("/api/v1/auth/profile/status", func(ctx context.Context, c *app.RequestContext) {
+			var req UpdateStatusReq
+			if err := c.BindAndValidate(&req); err != nil {
+				m.WriteBindError(ctx, c, err)
+				return
+			}
+			resp, err := srv.UpdateStatus(ctx, &req)
+			if err != nil {
+				m.WriteDomainError(ctx, c, err)
+				return
+			}
+			m.WriteOK(ctx, c, resp)
+		})
+	}
+	if hasHMW {
+		if hfn := hmw.HertzHandler(RouteSpec{Name: "UploadAvatar", Method: "PUT", Path: "/api/v1/auth/profile/avatar", MuxPattern: PatternUploadAvatar, RequestType: "UploadAvatarReq", ResponseType: "UpdateProfileResp"}); hfn != nil {
+			r.PUT("/api/v1/auth/profile/avatar", hfn)
+		} else {
+			r.PUT("/api/v1/auth/profile/avatar", func(ctx context.Context, c *app.RequestContext) {
+				var req UploadAvatarReq
+				if err := c.BindAndValidate(&req); err != nil {
+					m.WriteBindError(ctx, c, err)
+					return
+				}
+				resp, err := srv.UploadAvatar(ctx, &req)
+				if err != nil {
+					m.WriteDomainError(ctx, c, err)
+					return
+				}
+				m.WriteOK(ctx, c, resp)
+			})
+		}
+	} else {
+		r.PUT("/api/v1/auth/profile/avatar", func(ctx context.Context, c *app.RequestContext) {
+			var req UploadAvatarReq
+			if err := c.BindAndValidate(&req); err != nil {
+				m.WriteBindError(ctx, c, err)
+				return
+			}
+			resp, err := srv.UploadAvatar(ctx, &req)
+			if err != nil {
+				m.WriteDomainError(ctx, c, err)
+				return
+			}
+			m.WriteOK(ctx, c, resp)
+		})
+	}
+	if hasHMW {
+		if hfn := hmw.HertzHandler(RouteSpec{Name: "DeleteAvatar", Method: "DELETE", Path: "/api/v1/auth/profile/avatar", MuxPattern: PatternDeleteAvatar, RequestType: "DeleteAvatarReq", ResponseType: "UpdateProfileResp"}); hfn != nil {
+			r.DELETE("/api/v1/auth/profile/avatar", hfn)
+		} else {
+			r.DELETE("/api/v1/auth/profile/avatar", func(ctx context.Context, c *app.RequestContext) {
+				var req DeleteAvatarReq
+				if err := c.BindAndValidate(&req); err != nil {
+					m.WriteBindError(ctx, c, err)
+					return
+				}
+				resp, err := srv.DeleteAvatar(ctx, &req)
+				if err != nil {
+					m.WriteDomainError(ctx, c, err)
+					return
+				}
+				m.WriteOK(ctx, c, resp)
+			})
+		}
+	} else {
+		r.DELETE("/api/v1/auth/profile/avatar", func(ctx context.Context, c *app.RequestContext) {
+			var req DeleteAvatarReq
+			if err := c.BindAndValidate(&req); err != nil {
+				m.WriteBindError(ctx, c, err)
+				return
+			}
+			resp, err := srv.DeleteAvatar(ctx, &req)
+			if err != nil {
+				m.WriteDomainError(ctx, c, err)
+				return
+			}
+			m.WriteOK(ctx, c, resp)
+		})
+	}
+	if hasHMW {
+		if hfn := hmw.HertzHandler(RouteSpec{Name: "GetUserAvatar", Method: "GET", Path: "/api/v1/auth/users/:id/avatar", MuxPattern: PatternGetUserAvatar, RequestType: "GetUserAvatarReq", ResponseType: "GetUserAvatarResp"}); hfn != nil {
+			r.GET("/api/v1/auth/users/:id/avatar", hfn)
+		} else {
+			r.GET("/api/v1/auth/users/:id/avatar", func(ctx context.Context, c *app.RequestContext) {
+				var req GetUserAvatarReq
+				if err := c.BindAndValidate(&req); err != nil {
+					m.WriteBindError(ctx, c, err)
+					return
+				}
+				if req.ID == "" {
+					req.ID = c.Param("id")
+				}
+				if v := c.Query("v"); v != "" {
+					req.V = &v
+				}
+				resp, err := srv.GetUserAvatar(ctx, &req)
+				if err != nil {
+					m.WriteDomainError(ctx, c, err)
+					return
+				}
+				m.WriteOK(ctx, c, resp)
+			})
+		}
+	} else {
+		r.GET("/api/v1/auth/users/:id/avatar", func(ctx context.Context, c *app.RequestContext) {
+			var req GetUserAvatarReq
+			if err := c.BindAndValidate(&req); err != nil {
+				m.WriteBindError(ctx, c, err)
+				return
+			}
+			if req.ID == "" {
+				req.ID = c.Param("id")
+			}
+			if v := c.Query("v"); v != "" {
+				req.V = &v
+			}
+			resp, err := srv.GetUserAvatar(ctx, &req)
 			if err != nil {
 				m.WriteDomainError(ctx, c, err)
 				return
@@ -782,6 +954,75 @@ func RegisterIdentityHTTPServer(mux *http.ServeMux, srv IdentityHTTPServer, m HT
 			fn = mw.WrapRoute(RouteSpec{Name: "UpdateProfile", Method: "PATCH", Path: "/api/v1/auth/profile", MuxPattern: PatternUpdateProfile, RequestType: "UpdateProfileReq", ResponseType: "UpdateProfileResp"}, fn)
 		}
 		h.UpdateProfile = fn
+	}
+	if h.UpdateStatus == nil {
+		fn := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var req UpdateStatusReq
+			if err := m.DecodeRequest(w, r, &req); err != nil {
+				m.WriteBindErrorHTTP(w, r, err)
+				return
+			}
+			resp, err := srv.UpdateStatus(r.Context(), &req)
+			if err != nil {
+				m.WriteDomainErrorHTTP(w, r, err)
+				return
+			}
+			m.WriteOKHTTP(w, r, http.StatusOK, resp)
+		})
+		if hasMW {
+			fn = mw.WrapRoute(RouteSpec{Name: "UpdateStatus", Method: "PUT", Path: "/api/v1/auth/profile/status", MuxPattern: PatternUpdateStatus, RequestType: "UpdateStatusReq", ResponseType: "UpdateProfileResp"}, fn)
+		}
+		h.UpdateStatus = fn
+	}
+	if h.UploadAvatar == nil {
+		fn := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var req UploadAvatarReq
+			resp, err := srv.UploadAvatar(r.Context(), &req)
+			if err != nil {
+				m.WriteDomainErrorHTTP(w, r, err)
+				return
+			}
+			m.WriteOKHTTP(w, r, http.StatusOK, resp)
+		})
+		if hasMW {
+			fn = mw.WrapRoute(RouteSpec{Name: "UploadAvatar", Method: "PUT", Path: "/api/v1/auth/profile/avatar", MuxPattern: PatternUploadAvatar, RequestType: "UploadAvatarReq", ResponseType: "UpdateProfileResp"}, fn)
+		}
+		h.UploadAvatar = fn
+	}
+	if h.DeleteAvatar == nil {
+		fn := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var req DeleteAvatarReq
+			resp, err := srv.DeleteAvatar(r.Context(), &req)
+			if err != nil {
+				m.WriteDomainErrorHTTP(w, r, err)
+				return
+			}
+			m.WriteOKHTTP(w, r, http.StatusOK, resp)
+		})
+		if hasMW {
+			fn = mw.WrapRoute(RouteSpec{Name: "DeleteAvatar", Method: "DELETE", Path: "/api/v1/auth/profile/avatar", MuxPattern: PatternDeleteAvatar, RequestType: "DeleteAvatarReq", ResponseType: "UpdateProfileResp"}, fn)
+		}
+		h.DeleteAvatar = fn
+	}
+	if h.GetUserAvatar == nil {
+		fn := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var req GetUserAvatarReq
+			req.ID = r.PathValue("id")
+			q := r.URL.Query()
+			if v := q.Get("v"); v != "" {
+				req.V = &v
+			}
+			resp, err := srv.GetUserAvatar(r.Context(), &req)
+			if err != nil {
+				m.WriteDomainErrorHTTP(w, r, err)
+				return
+			}
+			m.WriteOKHTTP(w, r, http.StatusOK, resp)
+		})
+		if hasMW {
+			fn = mw.WrapRoute(RouteSpec{Name: "GetUserAvatar", Method: "GET", Path: "/api/v1/auth/users/:id/avatar", MuxPattern: PatternGetUserAvatar, RequestType: "GetUserAvatarReq", ResponseType: "GetUserAvatarResp"}, fn)
+		}
+		h.GetUserAvatar = fn
 	}
 	if h.ListInvites == nil {
 		fn := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

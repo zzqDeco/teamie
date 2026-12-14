@@ -1,6 +1,7 @@
 import { createCollaborationClient } from "./collaboration";
 import { createModelGatewayClient } from "./model-gateway";
 import { createMarketplaceClient } from "./marketplace";
+import { createProfileClient } from "./profile";
 import { createPushClient } from "./push";
 import {
   IDL_ROUTES, type AgentListResp, type AgentResp, type AttachmentResp,
@@ -29,6 +30,7 @@ export * from "./generated";
 export * from "./types";
 export * from "./transport";
 export * from "./normalizers";
+export { userAvatarUrl } from "./profile";
 
 export class TeamieClient {
   csrfToken = "";
@@ -178,6 +180,11 @@ export class TeamieClient {
       method: IDL_ROUTES.UpdateProfile.method,
       body: JSON.stringify({ displayName } satisfies UpdateProfileReq),
     });
+  #profile = createProfileClient(this);
+  updateStatus = this.#profile.updateStatus;
+  uploadAvatar = this.#profile.uploadAvatar;
+  deleteAvatar = this.#profile.deleteAvatar;
+  userAvatarUrl = this.#profile.userAvatarUrl;
   bootstrap = () =>
     this.#request<Bootstrap>(IDL_ROUTES.GetBootstrap.clientPath);
   createWorkspace = (name: string) =>

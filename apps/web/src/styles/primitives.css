@@ -95,6 +95,13 @@
     font-size: var(--font-lg);
     flex-shrink: 0;
     user-select: none;
+    overflow: hidden;
+  }
+  .avatar-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
   }
   .avatar.small {
     width: 26px;

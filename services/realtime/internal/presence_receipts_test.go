@@ -442,3 +442,107 @@ func TestPresenceStoreTTLRefreshedWhileConnectedAndAbandonedKeysExpire(t *testin
 		t.Fatalf("after disconnect + grace: want 0 presence items, got %#v", itemsAfterDisconnect)
 	}
 }
+
+func TestProfileUpdatedBroadcastIsolationAndFlagIndependence(t *testing.T) {
+	aliceToken := strings.Repeat("a", 64)
+	bobToken := strings.Repeat("b", 64)
+	carolToken := strings.Repeat("c", 64)
+
+	identity := &testIdentity{sessions: map[string]httpx.User{
+		aliceToken: {ID: "alice", DisplayName: "Alice", Kind: "human"},
+		bobToken:   {ID: "bob", DisplayName: "Bob", Kind: "human"},
+		carolToken: {ID: "carol", DisplayName: "Carol", Kind: "human"},
+	}}
+	// presenceEnabled = false proves profile.updated is independent of im.presence.publish.
+	access := &workspacePresenceAccess{
+		wsAllowed:       map[string]bool{"alice": true, "bob": true},
+		sharedMembers:   []string{"alice", "bob"},
+		presenceEnabled: false,
+	}
+
+	h := &Hub{
+		Identity: identity,
+		Chat:     access,
+		Origin:   "https://teamie.example",
+	}
+	server := httptest.NewServer(h.Routes())
+	defer server.Close()
+	wsURL := "ws" + strings.TrimPrefix(server.URL, "http") + "/api/v1/ws"
+
+	connect := func(token string) *websocket.Conn {
+		t.Helper()
+		headers := http.Header{"Origin": {h.Origin}, "Cookie": {httpx.CookieName + "=" + token}}
+		c, _, err := websocket.DefaultDialer.Dial(wsURL, headers)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = c.Close() })
+		for _, kind := range []string{"ready", "sync.required"} {
+			var v map[string]any
+			if err = c.ReadJSON(&v); err != nil || v["type"] != kind {
+				t.Fatalf("handshake event = %#v, err = %v", v, err)
+			}
+		}
+		return c
+	}
+
+	aliceWS := connect(aliceToken)
+	bobWS := connect(bobToken)
+	carolWS := connect(carolToken)
+
+	// 1. Broadcast populated avatarVersion + status.
+	h.deliver(context.Background(), domain.Event{
+		Type:          "profile.updated",
+		UserID:        "alice",
+		DisplayName:   "Alice Updated",
+		AvatarVersion: "0123456789abcdef",
+		Status: &domain.ProfileStatus{
+			Emoji:        "💻",
+			Text:         "Deep work",
+			Availability: "dnd",
+		},
+	})
+
+	for name, conn := range map[string]*websocket.Conn{"alice": aliceWS, "bob": bobWS} {
+		_ = conn.SetReadDeadline(time.Now().Add(time.Second))
+		var ev map[string]any
+		if err := conn.ReadJSON(&ev); err != nil {
+			t.Fatalf("%s read profile.updated: %v", name, err)
+		}
+		if ev["type"] != "profile.updated" || ev["userId"] != "alice" || ev["displayName"] != "Alice Updated" || ev["avatarVersion"] != "0123456789abcdef" {
+			t.Fatalf("%s frame = %#v", name, ev)
+		}
+		st, ok := ev["status"].(map[string]any)
+		if !ok || st["emoji"] != "💻" || st["text"] != "Deep work" || st["availability"] != "dnd" {
+			t.Fatalf("%s status = %#v", name, ev["status"])
+		}
+	}
+
+	// Outsider Carol must NOT receive Alice's profile update.
+	_ = carolWS.SetReadDeadline(time.Now().Add(80 * time.Millisecond))
+	var outsider map[string]any
+	if err := carolWS.ReadJSON(&outsider); err == nil {
+		t.Fatalf("outsider received profile.updated: %#v", outsider)
+	}
+
+	// 2. Broadcast cleared avatar ("") and cleared status (nil) -> avatarVersion must still serialize as "".
+	h.deliver(context.Background(), domain.Event{
+		Type:          "profile.updated",
+		UserID:        "alice",
+		DisplayName:   "Alice Updated",
+		AvatarVersion: "",
+		Status:        nil,
+	})
+	_ = bobWS.SetReadDeadline(time.Now().Add(time.Second))
+	var cleared map[string]any
+	if err := bobWS.ReadJSON(&cleared); err != nil {
+		t.Fatalf("bob read cleared profile.updated: %v", err)
+	}
+	av, hasAv := cleared["avatarVersion"]
+	if !hasAv || av != "" {
+		t.Fatalf("expected explicit empty avatarVersion, got %#v", cleared)
+	}
+	if _, hasStatus := cleared["status"]; hasStatus {
+		t.Fatalf("expected nil status omitted, got %#v", cleared)
+	}
+}

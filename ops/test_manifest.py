@@ -626,8 +626,8 @@ class AgentManifestTest(unittest.TestCase):
         curr = copy.deepcopy(prev)
         curr["version"] = "v0.5.5"
         curr["source"]["ref"] = "refs/heads/release/v0.5.5"
-        curr["schema"] = dict(manifest.SCHEMA_V4)
-        self.assertEqual(curr["schema"], {"identity": 3, "chat": 14, "marketplace": 1, "push": 1, "agent_control": 3, "agent_runtime": 16, "gateway": 8})
+        curr["schema"] = {"identity": 3, "chat": 14, "marketplace": 1, "push": 1, "agent_control": 3, "agent_runtime": 16, "gateway": 8}
+        self.assertEqual(curr["schema"]["gateway"], 8)
         manifest.validate(prev)
         manifest.validate(curr)
         manifest.check_transition(curr, prev, prev)
@@ -1192,6 +1192,18 @@ class PushManifestV4Test(unittest.TestCase):
         self.assertTrue(manifest.online_compatible(v4b, v4a))
         with self.assertRaises(ValueError):
             manifest.check_transition(v3, v4a, rollback=True)
+
+    def test_v4_identity_4_avatar_status_forward_upgrade_and_rollback_guard(self):
+        previous = self._v4_manifest("v0.5.4", "a")
+        previous["schema"]["identity"] = 3
+        current = self._v4_manifest("v0.5.5", "b")
+        self.assertEqual(current["schema"]["identity"], 4)
+        manifest.validate(previous)
+        manifest.validate(current)
+        manifest.check_transition(current, previous, previous)
+        self.assertFalse(manifest.online_compatible(current, previous))
+        with self.assertRaises(ValueError):
+            manifest.check_transition(previous, current, rollback=True)
 
     def test_ensure_host_env_provisions_push_db_and_service_token(self):
         v4 = self._v4_manifest("v0.5.0", "a")

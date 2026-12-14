@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { RefObject } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -12,6 +13,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { userAvatarUrl } from "@teamie/api-client";
 import type { Conversation, Member, Workspace } from "@teamie/api-client";
 import { AgentAvatar, AgentAvailability, AgentBadge } from "./agent-ui";
 import { agentDisabledState } from "./member-picker";
@@ -29,6 +31,10 @@ import {
   Notice,
 } from "./ui";
 import { ICON } from "./icons";
+import {
+  UserProfileModal,
+  UserStatusBadge,
+} from "./profile/user-profile-popover";
 
 export function ShellMembersPane({
   membersRef,
@@ -83,6 +89,9 @@ export function ShellMembersPane({
 }) {
   const presenceEnabled = !!caps["im.presence.publish"];
   const presenceMap = usePresenceMap(presenceEnabled);
+  const [selectedProfile, setSelectedProfile] = useState<Participant | null>(
+    null,
+  );
   return (
     <>
       {overlayMembers && !sidebar && (
@@ -143,20 +152,55 @@ export function ShellMembersPane({
               {member.kind === "agent" ? (
                 <AgentAvatar seed={member.userId} disabled={agentDisabledState(member)} />
               ) : humanPresence ? (
-                <div className="avatar-with-presence">
-                  <Avatar name={member.displayName} seed={member.userId} />
-                  <i
-                    className={`presence-dot ${presenceClassName(humanPresence)}`}
-                    title={formatPresenceLabel(humanPresence)}
-                    aria-hidden="true"
-                  />
-                </div>
+                <button
+                  type="button"
+                  className="avatar-trigger-btn"
+                  aria-label={`查看 ${member.displayName} 的资料`}
+                  onClick={() => setSelectedProfile(member)}
+                >
+                  <div className="avatar-with-presence">
+                    <Avatar
+                      name={member.displayName}
+                      seed={member.userId}
+                      avatarUrl={userAvatarUrl(member.userId, member.avatarVersion)}
+                    />
+                    <i
+                      className={`presence-dot ${presenceClassName(humanPresence)}`}
+                      title={formatPresenceLabel(humanPresence)}
+                      aria-hidden="true"
+                    />
+                  </div>
+                </button>
               ) : (
-                <Avatar name={member.displayName} seed={member.userId} />
+                <button
+                  type="button"
+                  className="avatar-trigger-btn"
+                  aria-label={`查看 ${member.displayName} 的资料`}
+                  onClick={() => setSelectedProfile(member)}
+                >
+                  <Avatar
+                    name={member.displayName}
+                    seed={member.userId}
+                    avatarUrl={userAvatarUrl(member.userId, member.avatarVersion)}
+                  />
+                </button>
               )}
               <div className="member-row-info">
                 <b>
-                  <span className="member-row-name">{member.displayName}</span>
+                  {member.kind === "human" ? (
+                    <button
+                      type="button"
+                      className="sender-name-btn member-row-name"
+                      onClick={() => setSelectedProfile(member)}
+                    >
+                      {member.displayName}
+                    </button>
+                  ) : (
+                    <span className="member-row-name">{member.displayName}</span>
+                  )}
+                  {member.kind === "human" && (
+                    <UserStatusBadge status={member.status} compact />
+                  )}
                   {member.userId === userId && <small>你</small>}
                   {member.kind === "agent" && (
                     <AgentBadge compact ownerName={member.ownerName} />
@@ -263,6 +307,21 @@ export function ShellMembersPane({
           </button>
         )}
       </aside>
+      {selectedProfile && (
+        <UserProfileModal
+          member={selectedProfile}
+          isSelf={selectedProfile.userId === userId}
+          presenceEnabled={presenceEnabled}
+          onStartDirect={
+            selectedProfile.userId !== userId &&
+            caps["im.dm.create"] &&
+            selectedProfile.selectable !== false
+              ? () => onStartDirect(selectedProfile)
+              : undefined
+          }
+          onClose={() => setSelectedProfile(null)}
+        />
+      )}
     </>
   );
 }
