@@ -140,6 +140,7 @@
 
   .search-filter-field select,
   .search-filter-field input[type="date"],
+  .search-filter-field input[type="time"],
   .search-sender-trigger {
     min-height: 36px;
     height: 36px;
@@ -155,8 +156,16 @@
     min-width: 140px;
   }
 
-  .search-filter-field input[type="date"] {
+  .search-filter-field input[type="date"],
+  .search-filter-field input[type="time"] {
     padding-right: var(--space-2_5);
+  }
+  .search-filter-field input[type="time"] {
+    min-width: 112px;
+  }
+  .search-filter-field input[type="time"]:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
   }
 
   .search-sender-field {

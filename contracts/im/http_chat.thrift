@@ -400,6 +400,7 @@ struct SearchMessagesReq {
   7: optional string before (api.query="before")
   8: optional string cursor (api.query="cursor")
   9: optional string limit (api.query="limit")
+  10: optional string fileType (api.query="fileType")
 }
 
 struct GlobalSearchPageResp {

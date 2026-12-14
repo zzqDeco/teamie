@@ -9,9 +9,9 @@ import (
 // SearchMessages searches unretracted messages across all authorized workspaces
 // (or optionally narrowed to one workspace/conversation/sender/time/files) using
 // two-phase lock-minimizing share-lock verification.
-func (s *Service) SearchMessages(ctx context.Context, userID, rawQ, workspaceID, conversationID, senderID, rawHasFiles, rawAfter, rawBefore, rawCursor string, limit int) (domain.GlobalSearchPage, error) {
+func (s *Service) SearchMessages(ctx context.Context, userID, rawQ, workspaceID, conversationID, senderID, rawHasFiles, rawFileType, rawAfter, rawBefore, rawCursor string, limit int) (domain.GlobalSearchPage, error) {
 	out := domain.GlobalSearchPage{Items: []domain.GlobalSearchItem{}}
-	q, err := domain.ValidateGlobalSearchQuery(rawQ, workspaceID, conversationID, senderID, rawHasFiles, rawAfter, rawBefore, rawCursor, limit)
+	q, err := domain.ValidateGlobalSearchQuery(rawQ, workspaceID, conversationID, senderID, rawHasFiles, rawFileType, rawAfter, rawBefore, rawCursor, limit)
 	if err != nil {
 		return out, err
 	}

@@ -1,12 +1,14 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Check, ChevronDown, Paperclip, RotateCcw, Search, X } from "lucide-react";
-import type { Conversation, Workspace } from "@teamie/api-client";
+import type { Conversation, SearchFileType, Workspace } from "@teamie/api-client";
 import { ICON } from "../icons";
 import { conversationName } from "../messages";
 import type { Participant } from "../participants";
+import { SEARCH_FILE_TYPE_OPTIONS } from "./search-filters-util";
+import type { DatePreset } from "./search-filters-util";
 
-export type DatePreset = "any" | "7d" | "30d" | "custom";
+export type { DatePreset } from "./search-filters-util";
 
 function isSenderSearchComposing(
   event: Pick<ReactKeyboardEvent<HTMLInputElement>, "keyCode"> & {
@@ -33,9 +35,12 @@ export function GlobalSearchFilters({
   senderId,
   senderFilterText,
   hasFiles,
+  fileType = "",
   datePreset,
   customAfter,
+  customAfterTime = "",
   customBefore,
+  customBeforeTime = "",
   hasAnyFilter,
   onWorkspaceChange,
   onConversationChange,
@@ -43,7 +48,10 @@ export function GlobalSearchFilters({
   onSenderChange,
   onDatePresetChange,
   onCustomAfterChange,
+  onCustomAfterTimeChange,
   onCustomBeforeChange,
+  onCustomBeforeTimeChange,
+  onFileTypeChange,
   onToggleHasFiles,
   onReset,
 }: {
@@ -59,9 +67,12 @@ export function GlobalSearchFilters({
   senderId: string;
   senderFilterText: string;
   hasFiles: boolean;
+  fileType?: "" | SearchFileType;
   datePreset: DatePreset;
   customAfter: string;
+  customAfterTime?: string;
   customBefore: string;
+  customBeforeTime?: string;
   hasAnyFilter: boolean;
   onWorkspaceChange: (workspaceId: string) => void;
   onConversationChange: (conversationId: string) => void;
@@ -69,7 +80,10 @@ export function GlobalSearchFilters({
   onSenderChange: (senderId: string) => void;
   onDatePresetChange: (preset: DatePreset) => void;
   onCustomAfterChange: (date: string) => void;
+  onCustomAfterTimeChange?: (time: string) => void;
   onCustomBeforeChange: (date: string) => void;
+  onCustomBeforeTimeChange?: (time: string) => void;
+  onFileTypeChange?: (fileType: "" | SearchFileType) => void;
   onToggleHasFiles: () => void;
   onReset: () => void;
 }) {
@@ -77,12 +91,46 @@ export function GlobalSearchFilters({
   const senderComposingRef = useRef(false);
   const senderWrapRef = useRef<HTMLDivElement>(null);
   const senderSearchRef = useRef<HTMLInputElement>(null);
+  const senderListRef = useRef<HTMLDivElement>(null);
   const senderListId = useId();
   const wsSelectId = useId();
   const convSelectId = useId();
   const dateSelectId = useId();
+  const fileTypeSelectId = useId();
   const afterInputId = useId();
+  const afterTimeInputId = useId();
   const beforeInputId = useId();
+  const beforeTimeInputId = useId();
+
+  function senderOptionButtons(): HTMLButtonElement[] {
+    return Array.from(
+      senderListRef.current?.querySelectorAll<HTMLButtonElement>(
+        ".search-sender-option",
+      ) || [],
+    );
+  }
+
+  function handleSenderOptionKeyDown(
+    event: ReactKeyboardEvent<HTMLButtonElement>,
+  ) {
+    const buttons = senderOptionButtons();
+    const index = buttons.indexOf(event.currentTarget);
+    if (index < 0) return;
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      buttons[Math.min(index + 1, buttons.length - 1)]?.focus();
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      if (index === 0) senderSearchRef.current?.focus();
+      else buttons[index - 1]?.focus();
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      buttons[0]?.focus();
+    } else if (event.key === "End") {
+      event.preventDefault();
+      buttons[buttons.length - 1]?.focus();
+    }
+  }
 
   const senderPool = allSenders ?? filteredSenders;
   const selectedSender = senderId
@@ -217,17 +265,23 @@ export function GlobalSearchFilters({
                   senderComposingRef.current = false;
                 }}
                 onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    if (
-                      senderComposingRef.current ||
-                      isSenderSearchComposing(event)
-                    ) {
-                      return;
-                    }
-                    if (filteredSenders.length === 1) {
+                  if (
+                    senderComposingRef.current ||
+                    isSenderSearchComposing(event)
+                  ) {
+                    return;
+                  }
+                  if (event.key === "ArrowDown") {
+                    const first = senderOptionButtons()[0];
+                    if (first) {
                       event.preventDefault();
-                      selectSender(filteredSenders[0]!.userId);
+                      first.focus();
                     }
+                    return;
+                  }
+                  if (event.key === "Enter" && filteredSenders.length === 1) {
+                    event.preventDefault();
+                    selectSender(filteredSenders[0]!.userId);
                   }
                 }}
                 placeholder="输入拼音或姓名搜索成员"
@@ -250,6 +304,7 @@ export function GlobalSearchFilters({
             </div>
             <div
               id={senderListId}
+              ref={senderListRef}
               className="search-sender-options"
               role="listbox"
               aria-label="发送人列表"
@@ -260,6 +315,7 @@ export function GlobalSearchFilters({
                 aria-selected={!senderId}
                 className={`search-sender-option${!senderId ? " selected" : ""}`}
                 onClick={() => selectSender("")}
+                onKeyDown={handleSenderOptionKeyDown}
               >
                 <span>全部成员</span>
                 {!senderId && <Check size={ICON.xs} aria-hidden="true" />}
@@ -272,6 +328,7 @@ export function GlobalSearchFilters({
                     aria-selected
                     className="search-sender-option selected"
                     onClick={() => selectSender(senderId)}
+                    onKeyDown={handleSenderOptionKeyDown}
                   >
                     <span>{senderLabel}</span>
                     <Check size={ICON.xs} aria-hidden="true" />
@@ -287,6 +344,7 @@ export function GlobalSearchFilters({
                     aria-selected={isSelected}
                     className={`search-sender-option${isSelected ? " selected" : ""}`}
                     onClick={() => selectSender(member.userId)}
+                    onKeyDown={handleSenderOptionKeyDown}
                   >
                     <span>
                       {member.displayName}
@@ -315,6 +373,7 @@ export function GlobalSearchFilters({
           }
         >
           <option value="any">不限时间</option>
+          <option value="today">今天</option>
           <option value="7d">近 7 天</option>
           <option value="30d">近 30 天</option>
           <option value="custom">自定义日期</option>
@@ -334,6 +393,17 @@ export function GlobalSearchFilters({
             />
           </div>
           <div className="search-filter-field">
+            <label htmlFor={afterTimeInputId}>起始时间</label>
+            <input
+              id={afterTimeInputId}
+              type="time"
+              aria-label="起始时间"
+              value={customAfterTime}
+              disabled={!customAfter}
+              onChange={(event) => onCustomAfterTimeChange?.(event.target.value)}
+            />
+          </div>
+          <div className="search-filter-field">
             <label htmlFor={beforeInputId}>结束日期</label>
             <input
               id={beforeInputId}
@@ -343,14 +413,43 @@ export function GlobalSearchFilters({
               onChange={(event) => onCustomBeforeChange(event.target.value)}
             />
           </div>
+          <div className="search-filter-field">
+            <label htmlFor={beforeTimeInputId}>结束时间</label>
+            <input
+              id={beforeTimeInputId}
+              type="time"
+              aria-label="结束时间"
+              value={customBeforeTime}
+              disabled={!customBefore}
+              onChange={(event) => onCustomBeforeTimeChange?.(event.target.value)}
+            />
+          </div>
         </div>
       )}
+
+      <div className="search-filter-field">
+        <label htmlFor={fileTypeSelectId}>附件类型</label>
+        <select
+          id={fileTypeSelectId}
+          aria-label="按附件类型筛选"
+          value={fileType}
+          onChange={(event) =>
+            onFileTypeChange?.(event.target.value as "" | SearchFileType)
+          }
+        >
+          {SEARCH_FILE_TYPE_OPTIONS.map((opt) => (
+            <option key={opt.value || "all"} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
+      </div>
 
       <div className="search-filter-actions">
         <button
           type="button"
-          className={`search-filter-chip ${hasFiles ? "active" : ""}`}
-          aria-pressed={hasFiles}
+          className={`search-filter-chip ${hasFiles || Boolean(fileType) ? "active" : ""}`}
+          aria-pressed={hasFiles || Boolean(fileType)}
           onClick={onToggleHasFiles}
         >
           <Paperclip size={ICON.xs} aria-hidden="true" />

@@ -2703,6 +2703,7 @@ type SearchMessagesReq struct {
 	Before         *string `thrift:"before,7,optional" json:"before,omitempty"`
 	Cursor         *string `thrift:"cursor,8,optional" json:"cursor,omitempty"`
 	Limit          *string `thrift:"limit,9,optional" json:"limit,omitempty"`
+	FileType       *string `thrift:"fileType,10,optional" json:"fileType,omitempty"`
 }
 
 func NewSearchMessagesReq() *SearchMessagesReq {
@@ -2793,6 +2794,15 @@ func (p *SearchMessagesReq) GetLimit() (v string) {
 	return *p.Limit
 }
 
+var SearchMessagesReq_FileType_DEFAULT string
+
+func (p *SearchMessagesReq) GetFileType() (v string) {
+	if !p.IsSetFileType() {
+		return SearchMessagesReq_FileType_DEFAULT
+	}
+	return *p.FileType
+}
+
 func (p *SearchMessagesReq) IsSetQ() bool {
 	return p.Q != nil
 }
@@ -2827,6 +2837,10 @@ func (p *SearchMessagesReq) IsSetCursor() bool {
 
 func (p *SearchMessagesReq) IsSetLimit() bool {
 	return p.Limit != nil
+}
+
+func (p *SearchMessagesReq) IsSetFileType() bool {
+	return p.FileType != nil
 }
 
 func (p *SearchMessagesReq) String() string {

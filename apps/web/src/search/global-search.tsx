@@ -26,7 +26,13 @@ import {
   parseSearchQuery,
 } from "./search-highlight";
 import { GlobalSearchFilters } from "./global-search-filters";
-import type { DatePreset } from "./global-search-filters";
+import {
+  isInvertedDateTimeRange,
+  isoDateTimeBoundary,
+  parseDatePreset,
+  parseSearchFileType,
+  presetStartIso,
+} from "./search-filters-util";
 import { GlobalSearchResults } from "./global-search-results";
 import type { VisibleGlobalSearchHit } from "./global-search-results";
 import "../styles/global-search.css";
@@ -35,40 +41,11 @@ type SearchPageState = {
   key: string;
   items: GlobalSearchItem[];
   cursor?: string;
+  frozenAfter?: string;
+  frozenBefore?: string;
   error: string;
   loadingMore: boolean;
 };
-
-function parsePreset(raw: string | null, after: string, before: string): DatePreset {
-  if (raw === "7d" || raw === "30d" || raw === "custom") return raw;
-  if (after || before) return "custom";
-  return "any";
-}
-
-function isoDateBoundary(rawDate: string, endOfDay: boolean): string | undefined {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(rawDate);
-  if (!match) return undefined;
-  const year = Number(match[1]);
-  const month = Number(match[2]) - 1;
-  const day = Number(match[3]);
-  const parsed = endOfDay
-    ? new Date(year, month, day, 23, 59, 59, 999)
-    : new Date(year, month, day, 0, 0, 0, 0);
-  if (
-    Number.isNaN(parsed.getTime()) ||
-    parsed.getFullYear() !== year ||
-    parsed.getMonth() !== month ||
-    parsed.getDate() !== day
-  ) {
-    return undefined;
-  }
-  return parsed.toISOString();
-}
-
-function presetStartIso(preset: "7d" | "30d"): string {
-  const days = preset === "7d" ? 7 : 30;
-  return new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
-}
 
 export function GlobalSearchView({
   onMenu,
@@ -85,10 +62,14 @@ export function GlobalSearchView({
   const workspaceId = searchParams.get("workspaceId") || "";
   const conversationId = searchParams.get("conversationId") || "";
   const senderId = searchParams.get("senderId") || "";
-  const hasFiles = searchParams.get("hasFiles") === "true";
+  const fileType = parseSearchFileType(searchParams.get("fileType"));
+  const rawHasFiles = searchParams.get("hasFiles");
+  const hasFiles = rawHasFiles === "true" || rawHasFiles === "1";
   const customAfter = searchParams.get("after") || "";
+  const customAfterTime = searchParams.get("afterTime") || "";
   const customBefore = searchParams.get("before") || "";
-  const datePreset = parsePreset(
+  const customBeforeTime = searchParams.get("beforeTime") || "";
+  const datePreset = parseDatePreset(
     searchParams.get("range"),
     customAfter,
     customBefore,
@@ -208,13 +189,27 @@ export function GlobalSearchView({
 
   const effectiveWorkspaceId =
     workspaceId && workspaceMap.has(workspaceId) ? workspaceId : "";
-  const effectiveConversationId =
-    conversationId &&
-    scopedConversations.some((c) => c.id === conversationId)
-      ? conversationId
-      : "";
+  const effectiveConversation = conversationId
+    ? scopedConversations.find((c) => c.id === conversationId)
+    : undefined;
+  const effectiveConversationId = effectiveConversation?.id || "";
 
-  const allSenders = [...senderOptionsMap.values()].sort((a, b) =>
+  const scopedSenderPool = (() => {
+    if (!effectiveConversation) return [...senderOptionsMap.values()];
+    const wsMembers =
+      membersByWorkspace.get(effectiveConversation.workspaceId) ||
+      [...senderOptionsMap.values()];
+    if (
+      effectiveConversation.type !== "channel" &&
+      effectiveConversation.memberIds.length > 0
+    ) {
+      const allowed = new Set(effectiveConversation.memberIds);
+      return wsMembers.filter((member) => allowed.has(member.userId));
+    }
+    return wsMembers;
+  })();
+
+  const allSenders = [...scopedSenderPool].sort((a, b) =>
     a.displayName.localeCompare(b.displayName, "zh-Hans-CN"),
   );
   const selectedSender = senderId
@@ -244,23 +239,29 @@ export function GlobalSearchView({
   const parsed = useMemo(() => parseSearchQuery(query), [query]);
   const invertedCustomDates =
     datePreset === "custom" &&
-    Boolean(customAfter && customBefore && customAfter > customBefore);
+    isInvertedDateTimeRange(
+      customAfter,
+      customAfterTime,
+      customBefore,
+      customBeforeTime,
+    );
 
-  const computedAfter =
-    datePreset === "7d" || datePreset === "30d"
-      ? presetStartIso(datePreset)
-      : datePreset === "custom"
-        ? isoDateBoundary(customAfter, false)
-        : undefined;
-  const computedBefore =
-    datePreset === "custom" ? isoDateBoundary(customBefore, true) : undefined;
+  const hasTimeFilter =
+    datePreset === "today" ||
+    datePreset === "7d" ||
+    datePreset === "30d" ||
+    (datePreset === "custom" &&
+      Boolean(
+        isoDateTimeBoundary(customAfter, customAfterTime, false) ||
+          isoDateTimeBoundary(customBefore, customBeforeTime, true),
+      ));
 
   const hasCriteria =
     parsed.terms.length > 0 ||
     Boolean(senderId) ||
     hasFiles ||
-    Boolean(computedAfter) ||
-    Boolean(computedBefore);
+    Boolean(fileType) ||
+    hasTimeFilter;
   const hasValidationError =
     parsed.tooLong || parsed.tooManyTerms || invertedCustomDates;
   const canSearch = hasCriteria && !hasValidationError;
@@ -274,31 +275,33 @@ export function GlobalSearchView({
     effectiveConversationId,
     senderId,
     hasFiles,
+    fileType,
     datePreset,
     datePreset === "custom" ? customAfter : "",
+    datePreset === "custom" ? customAfterTime : "",
     datePreset === "custom" ? customBefore : "",
+    datePreset === "custom" ? customBeforeTime : "",
     retryNonce,
   ]);
 
   const currentPage = page?.key === searchKey ? page : null;
   const pending = canSearch && !currentPage;
 
-  function buildRequestOptions(cursor?: string): GlobalSearchOptions {
+  function buildRequestOptions(
+    frozenAfter?: string,
+    frozenBefore?: string,
+    cursor?: string,
+  ): GlobalSearchOptions {
     const options: GlobalSearchOptions = { limit: 20 };
     if (trimmedQuery) options.q = trimmedQuery;
     if (effectiveWorkspaceId) options.workspaceId = effectiveWorkspaceId;
     if (effectiveConversationId)
       options.conversationId = effectiveConversationId;
     if (senderId) options.senderId = senderId;
-    if (hasFiles) options.hasFiles = true;
-    if (datePreset === "7d" || datePreset === "30d") {
-      options.after = presetStartIso(datePreset);
-    } else if (datePreset === "custom") {
-      const a = isoDateBoundary(customAfter, false);
-      const b = isoDateBoundary(customBefore, true);
-      if (a) options.after = a;
-      if (b) options.before = b;
-    }
+    if (fileType) options.fileType = fileType;
+    else if (hasFiles) options.hasFiles = true;
+    if (frozenAfter) options.after = frozenAfter;
+    if (frozenBefore) options.before = frozenBefore;
     if (cursor) options.cursor = cursor;
     return options;
   }
@@ -318,23 +321,28 @@ export function GlobalSearchView({
       };
     }
 
-    const requestOptions: GlobalSearchOptions = { limit: 20 };
-    if (trimmedQuery) requestOptions.q = trimmedQuery;
-    if (effectiveWorkspaceId) requestOptions.workspaceId = effectiveWorkspaceId;
-    if (effectiveConversationId)
-      requestOptions.conversationId = effectiveConversationId;
-    if (senderId) requestOptions.senderId = senderId;
-    if (hasFiles) requestOptions.hasFiles = true;
-    if (datePreset === "7d" || datePreset === "30d") {
-      requestOptions.after = presetStartIso(datePreset);
-    } else if (datePreset === "custom") {
-      const a = isoDateBoundary(customAfter, false);
-      const b = isoDateBoundary(customBefore, true);
-      if (a) requestOptions.after = a;
-      if (b) requestOptions.before = b;
-    }
-
     const timer = setTimeout(() => {
+      const frozenAfter =
+        datePreset === "today" || datePreset === "7d" || datePreset === "30d"
+          ? presetStartIso(datePreset)
+          : datePreset === "custom"
+            ? isoDateTimeBoundary(customAfter, customAfterTime, false)
+            : undefined;
+      const frozenBefore =
+        datePreset === "custom"
+          ? isoDateTimeBoundary(customBefore, customBeforeTime, true)
+          : undefined;
+      const requestOptions: GlobalSearchOptions = { limit: 20 };
+      if (trimmedQuery) requestOptions.q = trimmedQuery;
+      if (effectiveWorkspaceId) requestOptions.workspaceId = effectiveWorkspaceId;
+      if (effectiveConversationId)
+        requestOptions.conversationId = effectiveConversationId;
+      if (senderId) requestOptions.senderId = senderId;
+      if (fileType) requestOptions.fileType = fileType;
+      else if (hasFiles) requestOptions.hasFiles = true;
+      if (frozenAfter) requestOptions.after = frozenAfter;
+      if (frozenBefore) requestOptions.before = frozenBefore;
+
       activeRequests.add(controller);
       void api
         .searchGlobalMessages(requestOptions, controller.signal)
@@ -344,6 +352,8 @@ export function GlobalSearchView({
               key: searchKey,
               items: response.items,
               cursor: response.cursor,
+              frozenAfter,
+              frozenBefore,
               error: "",
               loadingMore: false,
             });
@@ -354,6 +364,8 @@ export function GlobalSearchView({
             setPage({
               key: searchKey,
               items: [],
+              frozenAfter,
+              frozenBefore,
               error: errorText(err),
               loadingMore: false,
             });
@@ -371,10 +383,13 @@ export function GlobalSearchView({
   }, [
     canSearch,
     customAfter,
+    customAfterTime,
     customBefore,
+    customBeforeTime,
     datePreset,
     effectiveConversationId,
     effectiveWorkspaceId,
+    fileType,
     generation,
     hasFiles,
     retryNonce,
@@ -395,7 +410,11 @@ export function GlobalSearchView({
     setPage({ ...currentPage, error: "", loadingMore: true });
     try {
       const response = await api.searchGlobalMessages(
-        buildRequestOptions(currentPage.cursor),
+        buildRequestOptions(
+          currentPage.frozenAfter,
+          currentPage.frozenBefore,
+          currentPage.cursor,
+        ),
         controller.signal,
       );
       if (isCurrent()) {
@@ -450,7 +469,7 @@ export function GlobalSearchView({
       // Only re-check terms when local sync modified the body; trust server hits otherwise.
       if (
         message.body !== rawItem.message.body &&
-        !matchesSearchTerms(message, parsed.terms, hasFiles)
+        !matchesSearchTerms(message, parsed.terms, hasFiles || Boolean(fileType))
       ) {
         continue;
       }
@@ -474,7 +493,12 @@ export function GlobalSearchView({
   }
 
   const hasAnyFilter = Boolean(
-    workspaceId || conversationId || senderId || hasFiles || datePreset !== "any",
+    workspaceId ||
+      conversationId ||
+      senderId ||
+      hasFiles ||
+      fileType ||
+      datePreset !== "any",
   );
   function resetFilters() {
     setSenderFilterText("");
@@ -483,9 +507,12 @@ export function GlobalSearchView({
       conversationId: null,
       senderId: null,
       hasFiles: null,
+      fileType: null,
       range: null,
       after: null,
+      afterTime: null,
       before: null,
+      beforeTime: null,
     });
   }
 
@@ -558,9 +585,12 @@ export function GlobalSearchView({
           senderId={senderId}
           senderFilterText={senderFilterText}
           hasFiles={hasFiles}
+          fileType={fileType}
           datePreset={datePreset}
           customAfter={customAfter}
+          customAfterTime={customAfterTime}
           customBefore={customBefore}
+          customBeforeTime={customBeforeTime}
           hasAnyFilter={hasAnyFilter}
           onWorkspaceChange={(nextWs) => {
             setSenderFilterText("");
@@ -581,17 +611,43 @@ export function GlobalSearchView({
             patchParams({
               range: nextPreset === "any" ? null : nextPreset,
               after: nextPreset === "custom" ? customAfter || null : null,
+              afterTime: nextPreset === "custom" ? customAfterTime || null : null,
               before: nextPreset === "custom" ? customBefore || null : null,
+              beforeTime: nextPreset === "custom" ? customBeforeTime || null : null,
             })
           }
           onCustomAfterChange={(nextAfter) =>
-            patchParams({ range: "custom", after: nextAfter || null })
+            patchParams({
+              range: "custom",
+              after: nextAfter || null,
+              ...(nextAfter ? {} : { afterTime: null }),
+            })
+          }
+          onCustomAfterTimeChange={(nextTime) =>
+            patchParams({ range: "custom", afterTime: nextTime || null })
           }
           onCustomBeforeChange={(nextBefore) =>
-            patchParams({ range: "custom", before: nextBefore || null })
+            patchParams({
+              range: "custom",
+              before: nextBefore || null,
+              ...(nextBefore ? {} : { beforeTime: null }),
+            })
+          }
+          onCustomBeforeTimeChange={(nextTime) =>
+            patchParams({ range: "custom", beforeTime: nextTime || null })
+          }
+          onFileTypeChange={(nextFileType) =>
+            patchParams({
+              fileType: nextFileType || null,
+              hasFiles: null,
+            })
           }
           onToggleHasFiles={() =>
-            patchParams({ hasFiles: hasFiles ? null : "true" })
+            patchParams(
+              hasFiles || fileType
+                ? { hasFiles: null, fileType: null }
+                : { hasFiles: "true", fileType: null },
+            )
           }
           onReset={resetFilters}
         />
@@ -603,7 +659,7 @@ export function GlobalSearchView({
           <Notice kind="error">单次搜索最多支持 8 个独立关键词</Notice>
         )}
         {invertedCustomDates && (
-          <Notice kind="error">起始日期不能晚于结束日期</Notice>
+          <Notice kind="error">起始时间不能晚于结束时间</Notice>
         )}
       </div>
 

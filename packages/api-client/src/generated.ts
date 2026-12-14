@@ -546,6 +546,7 @@ export interface SearchMessagesReq {
   before?: string;
   cursor?: string;
   limit?: string;
+  fileType?: string;
 }
 
 export interface GlobalSearchPageResp {

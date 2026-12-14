@@ -26,6 +26,30 @@ func escapeLikePattern(term string) string {
 	return b.String()
 }
 
+const (
+	attachmentImagePred    = `(split_part(lower(COALESCE(file->>'mediaType','')),';',1) LIKE 'image/%' OR COALESCE((file->'image'->>'width')::int,0)>0)`
+	attachmentVideoPred    = `(split_part(lower(COALESCE(file->>'mediaType','')),';',1) LIKE 'video/%' OR lower(COALESCE(file->>'filename','')) ~ '\.(mp4|webm|mov|mkv|avi|m4v)$')`
+	attachmentAudioPred    = `(split_part(lower(COALESCE(file->>'mediaType','')),';',1) LIKE 'audio/%' OR split_part(lower(COALESCE(file->>'mediaType','')),';',1)='application/ogg' OR lower(COALESCE(file->>'filename','')) ~ '\.(mp3|wav|m4a|flac|ogg|aac)$')`
+	attachmentDocumentPred = `(split_part(lower(COALESCE(file->>'mediaType','')),';',1)='application/pdf' OR split_part(lower(COALESCE(file->>'mediaType','')),';',1) LIKE 'text/%' OR lower(COALESCE(file->>'filename','')) ~ '\.(pdf|doc|docx|xls|xlsx|ppt|pptx|txt|md|csv|json|xml|rtf|pages|numbers|key)$')`
+)
+
+func attachmentFileTypePredicate(fileType string) string {
+	switch fileType {
+	case domain.SearchFileTypeImage:
+		return attachmentImagePred
+	case domain.SearchFileTypeVideo:
+		return attachmentVideoPred
+	case domain.SearchFileTypeAudio:
+		return attachmentAudioPred
+	case domain.SearchFileTypeDocument:
+		return attachmentDocumentPred
+	case domain.SearchFileTypeOther:
+		return fmt.Sprintf("NOT (%s OR %s OR %s OR %s)", attachmentImagePred, attachmentVideoPred, attachmentAudioPred, attachmentDocumentPred)
+	default:
+		return ""
+	}
+}
+
 // appendGlobalSearchFilters appends strictly parameterized WHERE predicates shared
 // between the unlocked candidate scan and the locked verification query.
 func appendGlobalSearchFilters(conds *[]string, args *[]any, q domain.GlobalSearchQuery) {
@@ -42,7 +66,13 @@ func appendGlobalSearchFilters(conds *[]string, args *[]any, q domain.GlobalSear
 	if q.SenderID != "" {
 		*conds = append(*conds, "m.sender_id="+nextArg(q.SenderID))
 	}
-	if q.HasFiles {
+	filePred := attachmentFileTypePredicate(q.FileType)
+	if filePred != "" {
+		*conds = append(*conds, fmt.Sprintf(
+			"EXISTS(SELECT 1 FROM jsonb_array_elements(m.attachments||COALESCE(m.forwarded->'attachments','[]'::jsonb)) AS file WHERE %s)",
+			filePred,
+		))
+	} else if q.HasFiles {
 		*conds = append(*conds, "jsonb_array_length(m.attachments||COALESCE(m.forwarded->'attachments','[]'::jsonb))>0")
 	}
 	if q.After != nil {
@@ -60,10 +90,17 @@ func appendGlobalSearchFilters(conds *[]string, args *[]any, q domain.GlobalSear
 		lowerTerm := strings.ToLower(term)
 		rawArg := nextArg(lowerTerm)
 		if q.HasFiles {
-			*conds = append(*conds, fmt.Sprintf(
-				"(strpos(lower(m.body),%s)>0 OR strpos(lower(COALESCE(m.forwarded->>'body','')),%s)>0 OR EXISTS(SELECT 1 FROM jsonb_array_elements(m.attachments||COALESCE(m.forwarded->'attachments','[]'::jsonb)) AS file WHERE strpos(lower(file->>'filename'),%s)>0))",
-				rawArg, rawArg, rawArg,
-			))
+			if filePred != "" {
+				*conds = append(*conds, fmt.Sprintf(
+					"(strpos(lower(m.body),%s)>0 OR strpos(lower(COALESCE(m.forwarded->>'body','')),%s)>0 OR EXISTS(SELECT 1 FROM jsonb_array_elements(m.attachments||COALESCE(m.forwarded->'attachments','[]'::jsonb)) AS file WHERE (%s) AND strpos(lower(file->>'filename'),%s)>0))",
+					rawArg, rawArg, filePred, rawArg,
+				))
+			} else {
+				*conds = append(*conds, fmt.Sprintf(
+					"(strpos(lower(m.body),%s)>0 OR strpos(lower(COALESCE(m.forwarded->>'body','')),%s)>0 OR EXISTS(SELECT 1 FROM jsonb_array_elements(m.attachments||COALESCE(m.forwarded->'attachments','[]'::jsonb)) AS file WHERE strpos(lower(file->>'filename'),%s)>0))",
+					rawArg, rawArg, rawArg,
+				))
+			}
 			continue
 		}
 		if utf8.RuneCountInString(lowerTerm) >= 3 {

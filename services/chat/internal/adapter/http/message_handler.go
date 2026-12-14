@@ -239,6 +239,7 @@ func (a *Adapter) SearchMessages(ctx context.Context, req *chatgen.SearchMessage
 		req.GetConversationId(),
 		req.GetSenderId(),
 		req.GetHasFiles(),
+		req.GetFileType(),
 		req.GetAfter(),
 		req.GetBefore(),
 		req.GetCursor(),

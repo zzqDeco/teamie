@@ -402,7 +402,12 @@ func (s *Store) Read(ctx context.Context, user, conversation string, seq int64) 
 }
 
 func (s *Store) SearchMessages(ctx context.Context, user, query, workspaceID, conversationID, senderID, hasFiles, after, before, rawCursor string, limit int) (domain.GlobalSearchPage, error) {
-	page, err := s.App(nil, "").SearchMessages(ctx, user, query, workspaceID, conversationID, senderID, hasFiles, after, before, rawCursor, limit)
+	page, err := s.App(nil, "").SearchMessages(ctx, user, query, workspaceID, conversationID, senderID, hasFiles, "", after, before, rawCursor, limit)
+	return page, compatErr(err)
+}
+
+func (s *Store) SearchMessagesWithFileType(ctx context.Context, user, query, workspaceID, conversationID, senderID, hasFiles, fileType, after, before, rawCursor string, limit int) (domain.GlobalSearchPage, error) {
+	page, err := s.App(nil, "").SearchMessages(ctx, user, query, workspaceID, conversationID, senderID, hasFiles, fileType, after, before, rawCursor, limit)
 	return page, compatErr(err)
 }
 
