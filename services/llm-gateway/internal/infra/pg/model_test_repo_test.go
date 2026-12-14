@@ -151,8 +151,8 @@ func TestSchema6To7MigrationPreservesAllStoresAndAdvancesFence(t *testing.T) {
 	if err := conn.QueryRow(ctx, `SELECT max(version), count(*) FROM gateway_schema_migrations`).Scan(&maxVer, &countVer); err != nil {
 		t.Fatal(err)
 	}
-	if maxVer != 7 || countVer != 7 {
-		t.Fatalf("expected ledger 1..7, got max=%d count=%d", maxVer, countVer)
+	if maxVer != pg.GatewaySchemaVersion || countVer != pg.GatewaySchemaVersion {
+		t.Fatalf("expected ledger 1..%d, got max=%d count=%d", pg.GatewaySchemaVersion, maxVer, countVer)
 	}
 
 	cfg, err := store.Load(ctx)
