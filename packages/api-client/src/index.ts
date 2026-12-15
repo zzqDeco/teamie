@@ -472,6 +472,8 @@ export class TeamieClient {
   deleteAnnouncement = this.#collaboration.deleteAnnouncement;
   searchGlobalMessages = this.#collaboration.searchGlobalMessages;
   listConversationAttachments = this.#collaboration.listConversationAttachments;
+  listForwardedBundleItems = this.#collaboration.listForwardedBundleItems;
+  batchSaveMessages = this.#collaboration.batchSaveMessages;
   #push = createPushClient(this);
   pushConfig = this.#push.pushConfig;
   pushSubscriptions = this.#push.pushSubscriptions;

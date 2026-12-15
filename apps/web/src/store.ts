@@ -91,6 +91,7 @@ export function reconcileMessages(
           mentions: undefined,
           reactions: undefined,
           forwarded: undefined,
+          forwardedBundle: undefined,
         }
       : incomingMessage;
     const key = clientKey(message);

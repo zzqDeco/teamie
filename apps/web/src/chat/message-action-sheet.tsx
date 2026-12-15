@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   Bookmark,
+  CheckSquare,
   ChevronUp,
   Copy,
   CornerUpLeft,
@@ -31,6 +32,7 @@ import { reactionAriaLabel } from "./emoji-recent";
 export type MessageSheetPermissions = {
   canReact: boolean;
   canForward: boolean;
+  canMultiSelect?: boolean;
   canPin: boolean;
   canSave: boolean;
   canMarkUnread: boolean;
@@ -54,6 +56,7 @@ export function MessageActionSheet({
   onReact,
   onReply,
   onForward,
+  onMultiSelect,
   onCopyText,
   onCopyLink,
   onEdit,
@@ -67,6 +70,7 @@ export function MessageActionSheet({
   onReact: (emoji: string) => void;
   onReply: () => void;
   onForward: () => void;
+  onMultiSelect?: () => void;
   onCopyText: () => void;
   onCopyLink: () => void;
   onEdit: () => void;
@@ -154,6 +158,7 @@ export function MessageActionSheet({
         <ul className="message-sheet-actions">
           {action("回复", <CornerUpLeft size={ICON.md} />, onReply)}
           {p.canForward && action("转发", <CornerUpRight size={ICON.md} />, onForward)}
+          {p.canMultiSelect && onMultiSelect && action("多选", <CheckSquare size={ICON.md} />, onMultiSelect)}
           {(p.canPin || p.isPinned) &&
             action(p.isPinned ? "取消置顶" : "置顶", <Pin size={ICON.md} />, () =>
               void toggleMessagePin(conversationId, message, p.isPinned),

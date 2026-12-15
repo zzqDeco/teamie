@@ -69,6 +69,7 @@ const (
 	PatternListMessages = "GET /api/v1/conversations/{id}/messages"
 	PatternGetMessage = "GET /api/v1/conversations/{id}/messages/{messageId}"
 	PatternSendMessage = "POST /api/v1/conversations/{id}/messages"
+	PatternListForwardedBundleItems = "GET /api/v1/conversations/{id}/messages/{messageId}/forwarded-items"
 	PatternEditMessage = "PATCH /api/v1/conversations/{id}/messages/{messageId}"
 	PatternRetractMessage = "DELETE /api/v1/conversations/{id}/messages/{messageId}"
 	PatternPutReaction = "PUT /api/v1/conversations/{id}/messages/{messageId}/reactions/{emoji}"
@@ -80,6 +81,7 @@ const (
 	PatternUnsaveMessage = "DELETE /api/v1/conversations/{id}/messages/{messageId}/saved"
 	PatternListSaved = "GET /api/v1/saved"
 	PatternListConversationSaved = "GET /api/v1/conversations/{id}/saved"
+	PatternBatchSaveMessages = "POST /api/v1/conversations/{id}/saved/batch"
 	PatternMarkRead = "POST /api/v1/conversations/{id}/read"
 	PatternMarkUnread = "POST /api/v1/conversations/{id}/unread"
 	PatternClearUnread = "DELETE /api/v1/conversations/{id}/unread"
@@ -101,7 +103,7 @@ const (
 	PatternDeleteAnnouncement = "DELETE /api/v1/admin/announcements/{id}"
 )
 
-// ChatHTTPServiceRoutes lists all 52 route specifications declared on ChatHTTPService.
+// ChatHTTPServiceRoutes lists all 54 route specifications declared on ChatHTTPService.
 var ChatHTTPServiceRoutes = []RouteSpec{
 	{Name: "GetBootstrap", Method: "GET", Path: "/api/v1/bootstrap", MuxPattern: PatternGetBootstrap, RequestType: "GetBootstrapReq", ResponseType: "BootstrapResp"},
 	{Name: "CreateWorkspace", Method: "POST", Path: "/api/v1/workspaces", MuxPattern: PatternCreateWorkspace, RequestType: "CreateWorkspaceReq", ResponseType: "CreateWorkspaceResp"},
@@ -125,6 +127,7 @@ var ChatHTTPServiceRoutes = []RouteSpec{
 	{Name: "ListMessages", Method: "GET", Path: "/api/v1/conversations/:id/messages", MuxPattern: PatternListMessages, RequestType: "ListMessagesReq", ResponseType: "ListMessagesResp"},
 	{Name: "GetMessage", Method: "GET", Path: "/api/v1/conversations/:id/messages/:messageId", MuxPattern: PatternGetMessage, RequestType: "GetMessageReq", ResponseType: "MessageResp"},
 	{Name: "SendMessage", Method: "POST", Path: "/api/v1/conversations/:id/messages", MuxPattern: PatternSendMessage, RequestType: "SendMessageReq", ResponseType: "MessageResp"},
+	{Name: "ListForwardedBundleItems", Method: "GET", Path: "/api/v1/conversations/:id/messages/:messageId/forwarded-items", MuxPattern: PatternListForwardedBundleItems, RequestType: "ListForwardedBundleItemsReq", ResponseType: "ListForwardedBundleItemsResp"},
 	{Name: "EditMessage", Method: "PATCH", Path: "/api/v1/conversations/:id/messages/:messageId", MuxPattern: PatternEditMessage, RequestType: "EditMessageReq", ResponseType: "MessageResp"},
 	{Name: "RetractMessage", Method: "DELETE", Path: "/api/v1/conversations/:id/messages/:messageId", MuxPattern: PatternRetractMessage, RequestType: "RetractMessageReq", ResponseType: "MessageResp"},
 	{Name: "PutReaction", Method: "PUT", Path: "/api/v1/conversations/:id/messages/:messageId/reactions/:emoji", MuxPattern: PatternPutReaction, RequestType: "PutReactionReq", ResponseType: "ReactionsResp"},
@@ -136,6 +139,7 @@ var ChatHTTPServiceRoutes = []RouteSpec{
 	{Name: "UnsaveMessage", Method: "DELETE", Path: "/api/v1/conversations/:id/messages/:messageId/saved", MuxPattern: PatternUnsaveMessage, RequestType: "UnsaveMessageReq", ResponseType: "EmptyResp"},
 	{Name: "ListSaved", Method: "GET", Path: "/api/v1/saved", MuxPattern: PatternListSaved, RequestType: "ListSavedReq", ResponseType: "ListSavedResp"},
 	{Name: "ListConversationSaved", Method: "GET", Path: "/api/v1/conversations/:id/saved", MuxPattern: PatternListConversationSaved, RequestType: "ListConversationSavedReq", ResponseType: "ListConversationSavedResp"},
+	{Name: "BatchSaveMessages", Method: "POST", Path: "/api/v1/conversations/:id/saved/batch", MuxPattern: PatternBatchSaveMessages, RequestType: "BatchSaveMessagesReq", ResponseType: "BatchSaveMessagesResp"},
 	{Name: "MarkRead", Method: "POST", Path: "/api/v1/conversations/:id/read", MuxPattern: PatternMarkRead, RequestType: "MarkReadReq", ResponseType: "MarkReadResp"},
 	{Name: "MarkUnread", Method: "POST", Path: "/api/v1/conversations/:id/unread", MuxPattern: PatternMarkUnread, RequestType: "MarkUnreadReq", ResponseType: "MarkUnreadResp"},
 	{Name: "ClearUnread", Method: "DELETE", Path: "/api/v1/conversations/:id/unread", MuxPattern: PatternClearUnread, RequestType: "ClearUnreadReq", ResponseType: "EmptyResp"},
@@ -181,6 +185,7 @@ type ChatHTTPServiceRouteHandlers struct {
 	ListMessages http.HandlerFunc
 	GetMessage http.HandlerFunc
 	SendMessage http.HandlerFunc
+	ListForwardedBundleItems http.HandlerFunc
 	EditMessage http.HandlerFunc
 	RetractMessage http.HandlerFunc
 	PutReaction http.HandlerFunc
@@ -192,6 +197,7 @@ type ChatHTTPServiceRouteHandlers struct {
 	UnsaveMessage http.HandlerFunc
 	ListSaved http.HandlerFunc
 	ListConversationSaved http.HandlerFunc
+	BatchSaveMessages http.HandlerFunc
 	MarkRead http.HandlerFunc
 	MarkUnread http.HandlerFunc
 	ClearUnread http.HandlerFunc
@@ -303,6 +309,10 @@ func RegisterChatHTTPServiceRoutes(mux *http.ServeMux, h ChatHTTPServiceRouteHan
 		panic("ChatHTTPServiceRouteHandlers.SendMessage (" + PatternSendMessage + ") is nil")
 	}
 	mux.HandleFunc(PatternSendMessage, h.SendMessage)
+	if h.ListForwardedBundleItems == nil {
+		panic("ChatHTTPServiceRouteHandlers.ListForwardedBundleItems (" + PatternListForwardedBundleItems + ") is nil")
+	}
+	mux.HandleFunc(PatternListForwardedBundleItems, h.ListForwardedBundleItems)
 	if h.EditMessage == nil {
 		panic("ChatHTTPServiceRouteHandlers.EditMessage (" + PatternEditMessage + ") is nil")
 	}
@@ -347,6 +357,10 @@ func RegisterChatHTTPServiceRoutes(mux *http.ServeMux, h ChatHTTPServiceRouteHan
 		panic("ChatHTTPServiceRouteHandlers.ListConversationSaved (" + PatternListConversationSaved + ") is nil")
 	}
 	mux.HandleFunc(PatternListConversationSaved, h.ListConversationSaved)
+	if h.BatchSaveMessages == nil {
+		panic("ChatHTTPServiceRouteHandlers.BatchSaveMessages (" + PatternBatchSaveMessages + ") is nil")
+	}
+	mux.HandleFunc(PatternBatchSaveMessages, h.BatchSaveMessages)
 	if h.MarkRead == nil {
 		panic("ChatHTTPServiceRouteHandlers.MarkRead (" + PatternMarkRead + ") is nil")
 	}
@@ -1335,6 +1349,63 @@ func RegisterChatHTTPServiceHertzServer(r *route.RouterGroup, srv ChatHTTPServer
 		})
 	}
 	if hasHMW {
+		if hfn := hmw.HertzHandler(RouteSpec{Name: "ListForwardedBundleItems", Method: "GET", Path: "/api/v1/conversations/:id/messages/:messageId/forwarded-items", MuxPattern: PatternListForwardedBundleItems, RequestType: "ListForwardedBundleItemsReq", ResponseType: "ListForwardedBundleItemsResp"}); hfn != nil {
+			r.GET("/api/v1/conversations/:id/messages/:messageId/forwarded-items", hfn)
+		} else {
+			r.GET("/api/v1/conversations/:id/messages/:messageId/forwarded-items", func(ctx context.Context, c *app.RequestContext) {
+				var req ListForwardedBundleItemsReq
+				if err := c.BindAndValidate(&req); err != nil {
+					m.WriteBindError(ctx, c, err)
+					return
+				}
+				if req.ID == "" {
+					req.ID = c.Param("id")
+				}
+				if req.MessageId == "" {
+					req.MessageId = c.Param("messageId")
+				}
+				if v := c.Query("afterIndex"); v != "" {
+					req.AfterIndex = &v
+				}
+				if v := c.Query("limit"); v != "" {
+					req.Limit = &v
+				}
+				resp, err := srv.ListForwardedBundleItems(ctx, &req)
+				if err != nil {
+					m.WriteDomainError(ctx, c, err)
+					return
+				}
+				m.WriteOK(ctx, c, resp)
+			})
+		}
+	} else {
+		r.GET("/api/v1/conversations/:id/messages/:messageId/forwarded-items", func(ctx context.Context, c *app.RequestContext) {
+			var req ListForwardedBundleItemsReq
+			if err := c.BindAndValidate(&req); err != nil {
+				m.WriteBindError(ctx, c, err)
+				return
+			}
+			if req.ID == "" {
+				req.ID = c.Param("id")
+			}
+			if req.MessageId == "" {
+				req.MessageId = c.Param("messageId")
+			}
+			if v := c.Query("afterIndex"); v != "" {
+				req.AfterIndex = &v
+			}
+			if v := c.Query("limit"); v != "" {
+				req.Limit = &v
+			}
+			resp, err := srv.ListForwardedBundleItems(ctx, &req)
+			if err != nil {
+				m.WriteDomainError(ctx, c, err)
+				return
+			}
+			m.WriteOK(ctx, c, resp)
+		})
+	}
+	if hasHMW {
 		if hfn := hmw.HertzHandler(RouteSpec{Name: "EditMessage", Method: "PATCH", Path: "/api/v1/conversations/:id/messages/:messageId", MuxPattern: PatternEditMessage, RequestType: "EditMessageReq", ResponseType: "MessageResp"}); hfn != nil {
 			r.PATCH("/api/v1/conversations/:id/messages/:messageId", hfn)
 		} else {
@@ -1822,6 +1893,45 @@ func RegisterChatHTTPServiceHertzServer(r *route.RouterGroup, srv ChatHTTPServer
 				req.ID = c.Param("id")
 			}
 			resp, err := srv.ListConversationSaved(ctx, &req)
+			if err != nil {
+				m.WriteDomainError(ctx, c, err)
+				return
+			}
+			m.WriteOK(ctx, c, resp)
+		})
+	}
+	if hasHMW {
+		if hfn := hmw.HertzHandler(RouteSpec{Name: "BatchSaveMessages", Method: "POST", Path: "/api/v1/conversations/:id/saved/batch", MuxPattern: PatternBatchSaveMessages, RequestType: "BatchSaveMessagesReq", ResponseType: "BatchSaveMessagesResp"}); hfn != nil {
+			r.POST("/api/v1/conversations/:id/saved/batch", hfn)
+		} else {
+			r.POST("/api/v1/conversations/:id/saved/batch", func(ctx context.Context, c *app.RequestContext) {
+				var req BatchSaveMessagesReq
+				if err := c.BindAndValidate(&req); err != nil {
+					m.WriteBindError(ctx, c, err)
+					return
+				}
+				if req.ID == "" {
+					req.ID = c.Param("id")
+				}
+				resp, err := srv.BatchSaveMessages(ctx, &req)
+				if err != nil {
+					m.WriteDomainError(ctx, c, err)
+					return
+				}
+				m.WriteOK(ctx, c, resp)
+			})
+		}
+	} else {
+		r.POST("/api/v1/conversations/:id/saved/batch", func(ctx context.Context, c *app.RequestContext) {
+			var req BatchSaveMessagesReq
+			if err := c.BindAndValidate(&req); err != nil {
+				m.WriteBindError(ctx, c, err)
+				return
+			}
+			if req.ID == "" {
+				req.ID = c.Param("id")
+			}
+			resp, err := srv.BatchSaveMessages(ctx, &req)
 			if err != nil {
 				m.WriteDomainError(ctx, c, err)
 				return
@@ -3126,6 +3236,30 @@ func RegisterChatHTTPServer(mux *http.ServeMux, srv ChatHTTPServer, m HTTPRespon
 		}
 		h.SendMessage = fn
 	}
+	if h.ListForwardedBundleItems == nil {
+		fn := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var req ListForwardedBundleItemsReq
+			req.ID = r.PathValue("id")
+			req.MessageId = r.PathValue("messageId")
+			q := r.URL.Query()
+			if v := q.Get("afterIndex"); v != "" {
+				req.AfterIndex = &v
+			}
+			if v := q.Get("limit"); v != "" {
+				req.Limit = &v
+			}
+			resp, err := srv.ListForwardedBundleItems(r.Context(), &req)
+			if err != nil {
+				m.WriteDomainErrorHTTP(w, r, err)
+				return
+			}
+			m.WriteOKHTTP(w, r, http.StatusOK, resp)
+		})
+		if hasMW {
+			fn = mw.WrapRoute(RouteSpec{Name: "ListForwardedBundleItems", Method: "GET", Path: "/api/v1/conversations/:id/messages/:messageId/forwarded-items", MuxPattern: PatternListForwardedBundleItems, RequestType: "ListForwardedBundleItemsReq", ResponseType: "ListForwardedBundleItemsResp"}, fn)
+		}
+		h.ListForwardedBundleItems = fn
+	}
 	if h.EditMessage == nil {
 		fn := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			var req EditMessageReq
@@ -3321,6 +3455,26 @@ func RegisterChatHTTPServer(mux *http.ServeMux, srv ChatHTTPServer, m HTTPRespon
 			fn = mw.WrapRoute(RouteSpec{Name: "ListConversationSaved", Method: "GET", Path: "/api/v1/conversations/:id/saved", MuxPattern: PatternListConversationSaved, RequestType: "ListConversationSavedReq", ResponseType: "ListConversationSavedResp"}, fn)
 		}
 		h.ListConversationSaved = fn
+	}
+	if h.BatchSaveMessages == nil {
+		fn := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var req BatchSaveMessagesReq
+			if err := m.DecodeRequest(w, r, &req); err != nil {
+				m.WriteBindErrorHTTP(w, r, err)
+				return
+			}
+			req.ID = r.PathValue("id")
+			resp, err := srv.BatchSaveMessages(r.Context(), &req)
+			if err != nil {
+				m.WriteDomainErrorHTTP(w, r, err)
+				return
+			}
+			m.WriteOKHTTP(w, r, http.StatusOK, resp)
+		})
+		if hasMW {
+			fn = mw.WrapRoute(RouteSpec{Name: "BatchSaveMessages", Method: "POST", Path: "/api/v1/conversations/:id/saved/batch", MuxPattern: PatternBatchSaveMessages, RequestType: "BatchSaveMessagesReq", ResponseType: "BatchSaveMessagesResp"}, fn)
+		}
+		h.BatchSaveMessages = fn
 	}
 	if h.MarkRead == nil {
 		fn := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -39,15 +39,28 @@ export function plainPreview(body: string): string {
   return text.replace(/\s+/g, " ").trim();
 }
 
-/** Plain one-line preview, or 「N 个文件」 for attachment-only messages. */
+/** Plain one-line preview, or fallback for attachment/forwarded/bundle messages. */
 export function messagePreviewText(
-  message: { body: string; attachments?: unknown[] } | undefined,
+  message:
+    | {
+        body: string;
+        attachments?: unknown[];
+        forwarded?: { senderName: string };
+        forwardedBundle?: { title: string };
+      }
+    | undefined,
   fallback = "",
 ): string {
   if (!message) return fallback;
   return (
     plainPreview(message.body) ||
-    (message.attachments?.length ? `${message.attachments.length} 个文件` : fallback)
+    (message.attachments?.length
+      ? `${message.attachments.length} 个文件`
+      : message.forwardedBundle
+        ? `[聊天记录] ${message.forwardedBundle.title}`
+        : message.forwarded
+          ? `[转发自 ${message.forwarded.senderName}]`
+          : fallback)
   );
 }
 

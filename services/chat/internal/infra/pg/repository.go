@@ -83,7 +83,7 @@ const (
 	principalMembershipSeed int64 = 704106
 	savedItemsSeed          int64 = 704108
 	pinnedConversationsSeed int64 = 704109
-	messageColumns                = "id,conversation_id,sender_id,sender_name,sender_kind,client_message_id,seq,body,reply_to_id,created_at,edited_at,retracted_at,attachments,mentions,forwarded"
+	messageColumns                = "id,conversation_id,sender_id,sender_name,sender_kind,client_message_id,seq,body,reply_to_id,created_at,edited_at,retracted_at,attachments,mentions,forwarded,forwarded_bundle"
 )
 
 // Repository implements the Chat domain repository and TxManager interfaces on

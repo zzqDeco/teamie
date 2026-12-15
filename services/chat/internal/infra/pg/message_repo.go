@@ -39,12 +39,16 @@ func (r *Repository) FindMessageBySenderClientID(ctx context.Context, senderID, 
 	m.Reactions = byID[m.ID].Reactions
 	m.ReactionsVersion = byID[m.ID].ReactionsVersion
 	var identity domain.MessageIdentity
-	var forwardConversationID, forwardMessageID *string
-	if err = conn.QueryRow(ctx, "SELECT original_body_hash,original_attachment_ids,original_mentions,forward_source_conversation_id,forward_source_message_id FROM messages WHERE id=$1", m.ID).Scan(&identity.BodyHash, &identity.AttachmentIDs, &identity.Mentions, &forwardConversationID, &forwardMessageID); err != nil {
+	var forwardConversationID, forwardMessageID, forwardBundleConvID *string
+	var forwardBundleMessageIDs []string
+	if err = conn.QueryRow(ctx, "SELECT original_body_hash,original_attachment_ids,original_mentions,forward_source_conversation_id,forward_source_message_id,forward_bundle_source_conversation_id,forward_bundle_source_message_ids FROM messages WHERE id=$1", m.ID).Scan(&identity.BodyHash, &identity.AttachmentIDs, &identity.Mentions, &forwardConversationID, &forwardMessageID, &forwardBundleConvID, &forwardBundleMessageIDs); err != nil {
 		return domain.Message{}, domain.MessageIdentity{}, false, err
 	}
 	if forwardConversationID != nil && forwardMessageID != nil {
 		identity.ForwardOf = &domain.ForwardSource{ConversationID: *forwardConversationID, MessageID: *forwardMessageID}
+	}
+	if forwardBundleConvID != nil && len(forwardBundleMessageIDs) > 0 {
+		identity.ForwardBatchOf = &domain.ForwardBatchSource{ConversationID: *forwardBundleConvID, MessageIDs: forwardBundleMessageIDs}
 	}
 	return m, identity, true, nil
 }
@@ -55,13 +59,18 @@ func (r *Repository) MessageExistsInConversation(ctx context.Context, messageID,
 	return exists, err
 }
 
-func (r *Repository) InsertMessage(ctx context.Context, m domain.Message, originalBodyHash string, forwardOf *domain.ForwardSource) (time.Time, error) {
+func (r *Repository) InsertMessage(ctx context.Context, m domain.Message, originalBodyHash string, forwardOf *domain.ForwardSource, forwardBatchOf *domain.ForwardBatchSource) (time.Time, error) {
 	var createdAt time.Time
-	var forwardConversationID, forwardMessageID *string
+	var forwardConversationID, forwardMessageID, forwardBundleConvID *string
+	forwardBundleIDs := []string{}
 	if forwardOf != nil {
 		forwardConversationID, forwardMessageID = &forwardOf.ConversationID, &forwardOf.MessageID
 	}
-	err := r.DB.Conn(ctx).QueryRow(ctx, "INSERT INTO messages(id,conversation_id,sender_id,sender_name,sender_kind,client_message_id,seq,body,original_body_hash,reply_to_id,forward_source_conversation_id,forward_source_message_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING created_at", m.ID, m.ConversationID, m.SenderID, m.SenderName, m.SenderKind, m.ClientMessageID, m.Seq, m.Body, originalBodyHash, m.ReplyToID, forwardConversationID, forwardMessageID).Scan(&createdAt)
+	if forwardBatchOf != nil {
+		forwardBundleConvID = &forwardBatchOf.ConversationID
+		forwardBundleIDs = forwardBatchOf.MessageIDs
+	}
+	err := r.DB.Conn(ctx).QueryRow(ctx, "INSERT INTO messages(id,conversation_id,sender_id,sender_name,sender_kind,client_message_id,seq,body,original_body_hash,reply_to_id,forward_source_conversation_id,forward_source_message_id,forward_bundle_source_conversation_id,forward_bundle_source_message_ids) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING created_at", m.ID, m.ConversationID, m.SenderID, m.SenderName, m.SenderKind, m.ClientMessageID, m.Seq, m.Body, originalBodyHash, m.ReplyToID, forwardConversationID, forwardMessageID, forwardBundleConvID, forwardBundleIDs).Scan(&createdAt)
 	return createdAt, err
 }
 
@@ -115,7 +124,10 @@ func (r *Repository) SetMessageInitialAttachments(ctx context.Context, messageID
 
 func (r *Repository) RetractMessageAndDeleteAttachments(ctx context.Context, messageID string, retractedAt time.Time) error {
 	conn := r.DB.Conn(ctx)
-	if _, err := conn.Exec(ctx, "UPDATE messages SET body='',attachments='[]',mentions='[]',forwarded=NULL,broadcast_recipient_ids='{}',retracted_at=$2 WHERE id=$1", messageID, retractedAt); err != nil {
+	if _, err := conn.Exec(ctx, "UPDATE messages SET body='',attachments='[]',mentions='[]',forwarded=NULL,forwarded_bundle=NULL,broadcast_recipient_ids='{}',retracted_at=$2 WHERE id=$1", messageID, retractedAt); err != nil {
+		return err
+	}
+	if _, err := conn.Exec(ctx, "DELETE FROM forwarded_bundle_items WHERE message_id=$1", messageID); err != nil {
 		return err
 	}
 	tag, err := conn.Exec(ctx, "DELETE FROM message_reactions WHERE message_id=$1", messageID)
@@ -140,10 +152,11 @@ func (r *Repository) UpdateMessageBodyAndMentions(ctx context.Context, messageID
 }
 
 func (r *Repository) QueryMessageHistory(ctx context.Context, conversationID string, before, around int64, query string, limit int, filesOnly bool) ([]domain.Message, bool, error) {
-	filter := "($3::text='' OR (retracted_at IS NULL AND (strpos(lower(body),lower($3))>0 OR strpos(lower(COALESCE(forwarded->>'body','')),lower($3))>0)))"
+	filter := "($3::text='' OR (retracted_at IS NULL AND (strpos(lower(body),lower($3))>0 OR strpos(lower(COALESCE(forwarded->>'body','')),lower($3))>0 OR strpos(lower(COALESCE(forwarded_bundle->>'title','')),lower($3))>0 OR EXISTS(SELECT 1 FROM forwarded_bundle_items fbi WHERE fbi.message_id=messages.id AND strpos(lower(fbi.body),lower($3))>0))))"
 	if filesOnly {
-		// Forward snapshot copies are published target-conversation files too.
-		filter = "(retracted_at IS NULL AND jsonb_array_length(attachments||COALESCE(forwarded->'attachments','[]'::jsonb))>0 AND ($3::text='' OR EXISTS (SELECT 1 FROM jsonb_array_elements(attachments||COALESCE(forwarded->'attachments','[]'::jsonb)) AS file WHERE strpos(lower(file->>'filename'),lower($3))>0)))"
+		// Direct attachments, single-forward copies, and merged-forward copies
+		// are all published target-conversation rows in attachments.
+		filter = "(retracted_at IS NULL AND (jsonb_array_length(attachments||COALESCE(forwarded->'attachments','[]'::jsonb))>0 OR COALESCE((forwarded_bundle->>'attachmentCount')::bigint,0)>0) AND ($3::text='' OR EXISTS (SELECT 1 FROM jsonb_array_elements(attachments||COALESCE(forwarded->'attachments','[]'::jsonb)) AS file WHERE strpos(lower(file->>'filename'),lower($3))>0) OR EXISTS (SELECT 1 FROM attachments a WHERE a.message_id=messages.id AND a.conversation_id=$1 AND strpos(lower(a.filename),lower($3))>0)))"
 	}
 	rows, err := r.DB.Conn(ctx).Query(ctx, "SELECT "+messageColumns+" FROM messages WHERE conversation_id=$1 AND ($2::bigint=0 OR seq<$2) AND "+filter+" AND ($4::bigint=0 OR seq BETWEEN GREATEST(1,$4-($5::bigint/2)) AND $4+(($5::bigint-1)/2)) ORDER BY seq DESC LIMIT $6", conversationID, before, query, around, limit, limit+1)
 	if err != nil {
@@ -182,7 +195,7 @@ JOIN conversations c ON c.id=m.conversation_id
 JOIN workspace_members wm ON wm.workspace_id=c.workspace_id AND wm.user_id=$1
 WHERE c.workspace_id=$2 AND m.retracted_at IS NULL
   AND (c.type='channel' OR EXISTS(SELECT 1 FROM conversation_members cm WHERE cm.conversation_id=c.id AND cm.user_id=$1))
-  AND (strpos(lower(m.body),lower($3))>0 OR strpos(lower(COALESCE(m.forwarded->>'body','')),lower($3))>0)
+  AND (strpos(lower(m.body),lower($3))>0 OR strpos(lower(COALESCE(m.forwarded->>'body','')),lower($3))>0 OR strpos(lower(COALESCE(m.forwarded_bundle->>'title','')),lower($3))>0 OR EXISTS(SELECT 1 FROM forwarded_bundle_items fbi WHERE fbi.message_id=m.id AND strpos(lower(fbi.body),lower($3))>0))
   AND ($4::timestamptz IS NULL OR (m.created_at,m.id)<($4,$5::text))
 ORDER BY m.created_at DESC,m.id DESC LIMIT $6
 `, userID, workspaceID, query, before, cursorID, limit)
@@ -232,12 +245,12 @@ WITH page AS (
  JOIN workspace_members wm ON wm.workspace_id=c.workspace_id AND wm.user_id=$1
  WHERE m.id=ANY($6::text[]) AND c.id=ANY($7::text[]) AND m.retracted_at IS NULL
    AND (c.type='channel' OR EXISTS(SELECT 1 FROM conversation_members cm WHERE cm.conversation_id=c.id AND cm.user_id=$1))
-   AND (strpos(lower(m.body),lower($2))>0 OR strpos(lower(COALESCE(m.forwarded->>'body','')),lower($2))>0)
+   AND (strpos(lower(m.body),lower($2))>0 OR strpos(lower(COALESCE(m.forwarded->>'body','')),lower($2))>0 OR strpos(lower(COALESCE(m.forwarded_bundle->>'title','')),lower($2))>0 OR EXISTS(SELECT 1 FROM forwarded_bundle_items fbi WHERE fbi.message_id=m.id AND strpos(lower(fbi.body),lower($2))>0))
    AND ($3::timestamptz IS NULL OR (m.created_at,m.id)<($3,$4::text))
  ORDER BY m.created_at DESC,m.id DESC LIMIT $5
 )
 SELECT COALESCE((SELECT jsonb_agg(jsonb_build_object(
-  'message',jsonb_build_object('id',m.id,'conversationId',m.conversation_id,'senderId',m.sender_id,'senderName',m.sender_name,'senderKind',m.sender_kind,'clientMessageId',m.client_message_id,'seq',m.seq,'body',m.body,'replyToId',m.reply_to_id,'createdAt',m.created_at,'editedAt',m.edited_at,'retractedAt',m.retracted_at,'attachments',m.attachments,'mentions',m.mentions,'forwarded',m.forwarded),
+  'message',jsonb_build_object('id',m.id,'conversationId',m.conversation_id,'senderId',m.sender_id,'senderName',m.sender_name,'senderKind',m.sender_kind,'clientMessageId',m.client_message_id,'seq',m.seq,'body',m.body,'replyToId',m.reply_to_id,'createdAt',m.created_at,'editedAt',m.edited_at,'retractedAt',m.retracted_at,'attachments',m.attachments,'mentions',m.mentions,'forwarded',m.forwarded,'forwardedBundle',m.forwarded_bundle),
   'conversation',jsonb_build_object('id',c.id,'workspaceId',c.workspace_id,'name',c.name,'type',c.type)
 ) ORDER BY p.created_at DESC,p.id DESC)
 FROM page p JOIN messages m ON m.id=p.id JOIN conversations c ON c.id=m.conversation_id),'[]'::jsonb)
@@ -299,7 +312,7 @@ WITH candidates AS MATERIALIZED (
 SELECT (SELECT count(*) FROM candidates WHERE unread),
  (SELECT count(*) FROM candidates WHERE unread AND conversation_type='channel'),
  COALESCE((SELECT jsonb_agg(jsonb_build_object(
-   'message',jsonb_build_object('id',m.id,'conversationId',m.conversation_id,'senderId',m.sender_id,'senderName',m.sender_name,'senderKind',m.sender_kind,'clientMessageId',m.client_message_id,'seq',m.seq,'body',m.body,'replyToId',m.reply_to_id,'createdAt',m.created_at,'editedAt',m.edited_at,'retractedAt',m.retracted_at,'attachments',m.attachments,'mentions',m.mentions,'forwarded',m.forwarded),
+   'message',jsonb_build_object('id',m.id,'conversationId',m.conversation_id,'senderId',m.sender_id,'senderName',m.sender_name,'senderKind',m.sender_kind,'clientMessageId',m.client_message_id,'seq',m.seq,'body',m.body,'replyToId',m.reply_to_id,'createdAt',m.created_at,'editedAt',m.edited_at,'retractedAt',m.retracted_at,'attachments',m.attachments,'mentions',m.mentions,'forwarded',m.forwarded,'forwardedBundle',m.forwarded_bundle),
    'conversation',jsonb_build_object('id',c.id,'workspaceId',c.workspace_id,'name',c.name,'type',c.type),
    'workspaceName',w.name,'isRead',NOT p.unread,
    'reasons',to_jsonb(array_remove(ARRAY[CASE WHEN p.mentioned THEN 'mention' END,CASE WHEN p.replied THEN 'reply' END],NULL))

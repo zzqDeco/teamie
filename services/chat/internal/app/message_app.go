@@ -122,7 +122,7 @@ func (s *Service) SendMessage(ctx context.Context, user domain.User, req domain.
 				return m, false, domain.ErrConversationArchived()
 			}
 			contentCount := len(ids)
-			if req.ForwardOf != nil {
+			if req.ForwardOf != nil || req.ForwardBatchOf != nil {
 				contentCount = 1
 			}
 			if err := domain.ValidateMessage(body, contentCount); err != nil {
@@ -142,7 +142,7 @@ func (s *Service) SendMessage(ctx context.Context, user domain.User, req domain.
 					return m, false, err
 				}
 			}
-			if req.ForwardOf != nil {
+			if req.ForwardOf != nil || req.ForwardBatchOf != nil {
 				if err := s.requireFlag("im.messages.forward"); err != nil {
 					return m, false, err
 				}
@@ -160,6 +160,10 @@ func (s *Service) SendMessage(ctx context.Context, user domain.User, req domain.
 			}
 		}
 	}
+	var directBundleNames []string
+	if req.ForwardBatchOf != nil {
+		directBundleNames = s.lookupDirectBundleParticipantNames(ctx, user.ID, req.ForwardBatchOf.ConversationID)
+	}
 	created := false
 	err := s.Tx.WithinTx(ctx, func(txCtx context.Context) error {
 		if err := s.Tx.LockSenderClientMessage(txCtx, user.ID, clientID); err != nil {
@@ -168,10 +172,13 @@ func (s *Service) SendMessage(ctx context.Context, user domain.User, req domain.
 		var c domain.Conversation
 		var source forwardSourceScope
 		var err error
-		if req.ForwardOf == nil {
+		switch {
+		case req.ForwardOf != nil:
+			c, source, err = s.lockForwardConversations(txCtx, user.ID, conversationID, req.ForwardOf.ConversationID)
+		case req.ForwardBatchOf != nil:
+			c, source, err = s.lockForwardConversations(txCtx, user.ID, conversationID, req.ForwardBatchOf.ConversationID)
+		default:
 			c, err = s.Conversations.LockConversation(txCtx, conversationID, user.ID)
-		} else {
-			c, source, err = s.lockForwardConversations(txCtx, user.ID, conversationID, *req.ForwardOf)
 		}
 		if err != nil {
 			return err
@@ -185,7 +192,7 @@ func (s *Service) SendMessage(ctx context.Context, user domain.User, req domain.
 			// forward source is never rechecked, even after retraction/access loss.
 			m = existing
 			sameReply := (reply == nil && m.ReplyToID == nil) || (reply != nil && m.ReplyToID != nil && *reply == *m.ReplyToID)
-			if m.ConversationID != conversationID || identity.BodyHash != domain.HashString(body) || !sameReply || !slices.Equal(ids, identity.AttachmentIDs) || !domain.SameMentions(reqMentions, identity.Mentions) || !domain.SameForwardSource(req.ForwardOf, identity.ForwardOf) {
+			if m.ConversationID != conversationID || identity.BodyHash != domain.HashString(body) || !sameReply || !slices.Equal(ids, identity.AttachmentIDs) || !domain.SameMentions(reqMentions, identity.Mentions) || !domain.SameForwardSource(req.ForwardOf, identity.ForwardOf) || !domain.SameForwardBatchSource(req.ForwardBatchOf, identity.ForwardBatchOf) {
 				return domain.ErrIdempotencyConflict()
 			}
 			return nil
@@ -194,7 +201,7 @@ func (s *Service) SendMessage(ctx context.Context, user domain.User, req domain.
 			return domain.ErrConversationArchived()
 		}
 		contentCount := len(ids)
-		if req.ForwardOf != nil {
+		if req.ForwardOf != nil || req.ForwardBatchOf != nil {
 			contentCount = 1
 		}
 		if err = domain.ValidateMessage(body, contentCount); err != nil {
@@ -239,11 +246,20 @@ func (s *Service) SendMessage(ctx context.Context, user domain.User, req domain.
 			}
 		}
 		var sourceMessage domain.Message
+		var batchSourceConv domain.Conversation
+		var batchSourceMessages []domain.Message
 		if req.ForwardOf != nil {
 			if err = s.requireFlag("im.messages.forward"); err != nil {
 				return err
 			}
 			if sourceMessage, err = s.authorizeForwardSource(txCtx, user.ID, c, *req.ForwardOf, source); err != nil {
+				return err
+			}
+		} else if req.ForwardBatchOf != nil {
+			if err = s.requireFlag("im.messages.forward"); err != nil {
+				return err
+			}
+			if batchSourceConv, batchSourceMessages, err = s.authorizeForwardBatchSources(txCtx, user.ID, c, *req.ForwardBatchOf, source); err != nil {
 				return err
 			}
 		}
@@ -262,7 +278,7 @@ func (s *Service) SendMessage(ctx context.Context, user domain.User, req domain.
 			return err
 		}
 		m.Seq = seq
-		createdAt, err := s.Messages.InsertMessage(txCtx, m, domain.HashString(body), req.ForwardOf)
+		createdAt, err := s.Messages.InsertMessage(txCtx, m, domain.HashString(body), req.ForwardOf, req.ForwardBatchOf)
 		if err != nil {
 			return err
 		}
@@ -283,22 +299,36 @@ func (s *Service) SendMessage(ctx context.Context, user domain.User, req domain.
 			}
 		}
 		if req.ForwardOf != nil {
-			snapshot := domain.NewForwardedSnapshot(sourceMessage)
-			if len(snapshot.Attachments) > 0 {
-				snapshot.Attachments, err = s.Messages.CopyForwardAttachments(txCtx, sourceMessage.ConversationID, sourceMessage.ID, conversationID, m.ID, user.ID, snapshot.Attachments)
-				if err != nil {
+			if sourceMessage.ForwardedBundle != nil {
+				summary, cloneErr := s.cloneBundleForSingleForward(txCtx, sourceMessage, conversationID, m.ID, user.ID)
+				if cloneErr != nil {
+					return cloneErr
+				}
+				m.ForwardedBundle = &summary
+			} else {
+				snapshot := domain.NewForwardedSnapshot(sourceMessage)
+				if len(snapshot.Attachments) > 0 {
+					snapshot.Attachments, err = s.Messages.CopyForwardAttachments(txCtx, sourceMessage.ConversationID, sourceMessage.ID, conversationID, m.ID, user.ID, snapshot.Attachments)
+					if err != nil {
+						return err
+					}
+				} else {
+					snapshot.Attachments = nil
+				}
+				if len(snapshot.Mentions) == 0 {
+					snapshot.Mentions = nil
+				}
+				if err = s.Messages.SetMessageForwarded(txCtx, m.ID, snapshot); err != nil {
 					return err
 				}
-			} else {
-				snapshot.Attachments = nil
+				m.Forwarded = &snapshot
 			}
-			if len(snapshot.Mentions) == 0 {
-				snapshot.Mentions = nil
+		} else if req.ForwardBatchOf != nil {
+			summary, bundleErr := s.materializeMergedForwardBundle(txCtx, batchSourceConv, directBundleNames, batchSourceMessages, conversationID, m.ID, user.ID)
+			if bundleErr != nil {
+				return bundleErr
 			}
-			if err = s.Messages.SetMessageForwarded(txCtx, m.ID, snapshot); err != nil {
-				return err
-			}
-			m.Forwarded = &snapshot
+			m.ForwardedBundle = &summary
 		}
 		if err = s.Conversations.Fanout(txCtx, c.MemberIDs, domain.Event{
 			Type:           "message.created",
@@ -340,7 +370,7 @@ type forwardSourceScope struct {
 // send lock on the target), then rechecks target access after the waits.
 // Cross-workspace or missing sources lock only the target; such sends are
 // rejected after the retry lookup.
-func (s *Service) lockForwardConversations(ctx context.Context, userID, targetID string, forwardOf domain.ForwardSource) (domain.Conversation, forwardSourceScope, error) {
+func (s *Service) lockForwardConversations(ctx context.Context, userID, targetID, sourceConvID string) (domain.Conversation, forwardSourceScope, error) {
 	var scope forwardSourceScope
 	targetWorkspace, err := s.Conversations.GetConversationWorkspaceID(ctx, targetID)
 	if err != nil {
@@ -349,7 +379,7 @@ func (s *Service) lockForwardConversations(ctx context.Context, userID, targetID
 	if err = s.Workspaces.WorkspaceLock(ctx, targetWorkspace, userID, false, false); err != nil {
 		return domain.Conversation{}, scope, err
 	}
-	sourceWorkspace, err := s.Conversations.GetConversationWorkspaceID(ctx, forwardOf.ConversationID)
+	sourceWorkspace, err := s.Conversations.GetConversationWorkspaceID(ctx, sourceConvID)
 	switch {
 	case err == nil:
 		scope.exists = true
@@ -359,8 +389,8 @@ func (s *Service) lockForwardConversations(ctx context.Context, userID, targetID
 		return domain.Conversation{}, scope, err
 	}
 	ids := []string{targetID}
-	if scope.sameWorkspace && forwardOf.ConversationID != targetID {
-		ids = append(ids, forwardOf.ConversationID)
+	if scope.sameWorkspace && sourceConvID != targetID {
+		ids = append(ids, sourceConvID)
 		slices.Sort(ids)
 	}
 	for _, id := range ids {
@@ -441,7 +471,7 @@ func (s *Service) ChangeAnnotatedMessage(ctx context.Context, userID, conversati
 				return m, domain.ErrAuthorOnlyMessageChange()
 			}
 			contentCount := len(preMsg.Attachments)
-			if preMsg.Forwarded != nil {
+			if preMsg.Forwarded != nil || preMsg.ForwardedBundle != nil {
 				contentCount = 1
 			}
 			if err = domain.ValidateMessage(body, contentCount); err != nil {
@@ -490,8 +520,8 @@ func (s *Service) ChangeAnnotatedMessage(ctx context.Context, userID, conversati
 		var broadcastRecipients []string
 		if !retract {
 			contentCount := len(m.Attachments)
-			if m.Forwarded != nil {
-				// A forward's comment may be empty; its snapshot is immutable.
+			if m.Forwarded != nil || m.ForwardedBundle != nil {
+				// A forward's comment may be empty; its snapshot/bundle is immutable.
 				contentCount = 1
 			}
 			if err = domain.ValidateMessage(body, contentCount); err != nil {
@@ -538,6 +568,7 @@ func (s *Service) ChangeAnnotatedMessage(ctx context.Context, userID, conversati
 			m.Attachments = nil
 			m.Mentions = nil
 			m.Forwarded = nil
+			m.ForwardedBundle = nil
 			event = "message.retracted"
 			if err = s.Messages.RetractMessageAndDeleteAttachments(txCtx, messageID, now); err != nil {
 				return err

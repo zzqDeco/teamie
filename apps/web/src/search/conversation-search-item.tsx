@@ -92,10 +92,14 @@ export function ConversationSearchResultItem({
     forwarded?.body &&
       (!termLower || forwarded.body.toLowerCase().includes(termLower)),
   );
+  const bundle = message.forwardedBundle;
   const snippetParts: string[] = [];
-  if (message.body || !forwardedMatches) {
+  if (message.body || (!forwardedMatches && !bundle)) {
     const text = formatSnippetText(message.body, term);
     if (text) snippetParts.push(text);
+  }
+  if (bundle) {
+    snippetParts.push(`[聊天记录] ${bundle.title}（共 ${bundle.itemCount} 条）`);
   }
   if (forwardedMatches && forwarded) {
     snippetParts.push(
@@ -127,9 +131,16 @@ export function ConversationSearchResultItem({
           onKeyDown={onResultKey}
           aria-label={accessibleLabel}
         >
-          {(message.body || !forwardedMatches) && (
+          {(message.body || (!forwardedMatches && !bundle)) && (
             <span className="search-comment-snippet">
               <Snippet body={message.body} query={term} />
+            </span>
+          )}
+          {bundle && (
+            <span className="search-forwarded-snippet">
+              <span className="search-forwarded-label">
+                [聊天记录] {bundle.title}（共 {bundle.itemCount} 条）
+              </span>
             </span>
           )}
           {forwardedMatches && forwarded && (

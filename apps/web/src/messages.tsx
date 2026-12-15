@@ -30,6 +30,9 @@ import {
 import {
   ForwardMessageModal, ManualUnreadBanner, PinnedMessagesBar,
 } from "./chat/collaboration-ui";
+import { BatchForwardModal } from "./chat/batch-forward-modal";
+import { MultiSelectBar } from "./chat/multi-select-bar";
+import { useMessageSelection } from "./chat/use-message-selection";
 import { MessageComposer } from "./message-composer";
 import { ArchivedChannelBanner } from "./workspace-management-modals";
 import type { ChannelLifecycleAction } from "./workspace-management-modals";
@@ -111,7 +114,10 @@ export function ConversationView({
   const [locating, setLocating] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [forwardingMessage, setForwardingMessage] = useState<Message | null>(null);
+  const [batchForwardMode, setBatchForwardMode] = useState<"merged" | "individual" | null>(null);
   const [draggingFiles, setDraggingFiles] = useState(false);
+  const selection = useMessageSelection(conversation.id, messages, batchForwardMode !== null);
+  useEffect(() => { setBatchForwardMode(null); }, [conversation.id]);
   const closeSearch = useCallback(() => setSearchOpen(false), []);
   const navigation = useRef(0);
   const historyBefore = useRef<{ seq: number; generation: number } | null>(null);
@@ -169,46 +175,16 @@ export function ConversationView({
   useEffect(() => {
     setDraggingFiles(false);
   }, [conversation.id, uploadsEnabled]);
-  const {
-    fetchLatest,
-    focusMessage,
-    loadUnreadContext,
-    returnToLatest,
-    locate,
-  } = useConversationContextLoader({
-    conversation,
-    messages,
-    located,
-    readSeq,
-    initialMessageId,
-    onClearMessageTarget,
-    visible,
-    membersOpen: membersOpen || galleryOpen || appsOpen,
-    offlineMode,
-    highlightId,
-    setHighlightId,
-    setEntry,
-    setAnchorPending,
-    setHasMore,
-    setLatestLoaded,
-    setLocated,
-    setUnreadContext,
-    setLocating,
-    setLoadingOlder,
-    setLoadingNewer,
-    setAtBottom,
-    setLoading,
-    setError,
-    setResolvedTargets,
-    fetchedLatestRef: fetchedLatest,
-    skipNextFetchLatestRef: skipNextFetchLatest,
-    locatedScrollSettledRef: locatedScrollSettled,
-    acknowledgementRef: acknowledgement,
-    historyBeforeRef: historyBefore,
-    initialScrollRef: initialScroll,
-    navigationRef: navigation,
-    scrollRef,
-  });
+  const { fetchLatest, focusMessage, loadUnreadContext, returnToLatest, locate } =
+    useConversationContextLoader({
+      conversation, messages, located, readSeq, initialMessageId, onClearMessageTarget, visible,
+      membersOpen: membersOpen || galleryOpen || appsOpen, offlineMode, highlightId, setHighlightId,
+      setEntry, setAnchorPending, setHasMore, setLatestLoaded, setLocated, setUnreadContext,
+      setLocating, setLoadingOlder, setLoadingNewer, setAtBottom, setLoading, setError,
+      setResolvedTargets, fetchedLatestRef: fetchedLatest, skipNextFetchLatestRef: skipNextFetchLatest,
+      locatedScrollSettledRef: locatedScrollSettled, acknowledgementRef: acknowledgement,
+      historyBeforeRef: historyBefore, initialScrollRef: initialScroll, navigationRef: navigation, scrollRef,
+    });
   const latest = messages.filter((m) => !m.status).at(-1)?.seq || 0;
   const storeLatestSeq = allMessages.reduce((max, m) => (m.status ? max : Math.max(max, m.seq)), 0);
   const currentLastSeq = Math.max(
@@ -576,46 +552,32 @@ export function ConversationView({
                 key={message.id} message={message}
                 showDate={row.showDate} compact={row.compact} showOwner={row.showOwner}
                 previousId={row.previousId} nextId={row.nextId} replyTarget={row.replyTarget}
-                workspaceId={conversation.workspaceId}
-                conversationId={conversation.id}
-                conversationType={conversation.type}
-                userId={userId}
-                agentOwnerName={
-                  message.senderKind === "agent" ? agentOwners.get(message.senderId) : undefined
-                }
+                workspaceId={conversation.workspaceId} conversationId={conversation.id}
+                conversationType={conversation.type} userId={userId}
+                agentOwnerName={message.senderKind === "agent" ? agentOwners.get(message.senderId) : undefined}
                 mentionMembers={isEditing ? mentionMembers : noMembers}
-                allMembers={mentionMembers}
-                mentionsEnabled={mentionsEnabled}
-                canEdit={canEdit} canRetract={canRetract}
-                canReact={canReact}
-                canViewReceipts={canViewReceipts}
-                canForward={canForward}
-                canPin={canPin}
-                canSave={canSave}
-                canMarkUnread={canMarkUnread}
-                isPinned={pinnedIdSet.has(message.id)}
-                isSaved={savedIdSet.has(message.id)}
-                allowBroadcastMentions={allowBroadcastMentions}
-                allowHereMention={presenceEnabled}
+                allMembers={mentionMembers} mentionsEnabled={mentionsEnabled}
+                canEdit={canEdit} canRetract={canRetract} canReact={canReact}
+                canViewReceipts={canViewReceipts} canForward={canForward} canPin={canPin}
+                canSave={canSave} canMarkUnread={canMarkUnread}
+                isPinned={pinnedIdSet.has(message.id)} isSaved={savedIdSet.has(message.id)}
+                allowBroadcastMentions={allowBroadcastMentions} allowHereMention={presenceEnabled}
                 isLatestOwn={message.id === latestOwnMessageId}
                 senderReadSeq={message.senderId === userId ? readSeq : 0}
                 showUnreadDivider={message.id === firstUnread && (hasManualUnread || (entry?.readSeq ?? 0) > 0)}
                 isRovingTarget={message.id === rovingMessageId}
                 highlighted={highlightId === message.id && fadedHighlight !== highlightId}
                 actionsOpen={actionMessageId === message.id}
-                editing={isEditing ? editing : null}
-                editBody={isEditing ? editBody : ""}
+                editing={isEditing ? editing : null} editBody={isEditing ? editBody : ""}
                 editMentions={isEditing ? editMentions : noMentions}
-                actionBusy={isEditing && actionBusy}
-                actionError={isEditing ? actionError : ""}
-                inputRef={inputRef}
-                setFocusedMessageId={setFocusedMessageId} setActionMessageId={setActionMessageId}
-                focusMessage={focusMessage} locate={locateStable} onEditSubmit={submitEdit}
-                setEditBody={setEditBody} setEditMentions={setEditMentions}
-                setEditing={setEditing} startEdit={startEdit}
-                onReply={replyToMessage}
-                onForward={setForwardingMessage}
-                onRetractRequest={requestRetract}
+                actionBusy={isEditing && actionBusy} actionError={isEditing ? actionError : ""}
+                inputRef={inputRef} setFocusedMessageId={setFocusedMessageId}
+                setActionMessageId={setActionMessageId} focusMessage={focusMessage}
+                locate={locateStable} onEditSubmit={submitEdit} setEditBody={setEditBody}
+                setEditMentions={setEditMentions} setEditing={setEditing} startEdit={startEdit}
+                onReply={replyToMessage} onForward={setForwardingMessage} onRetractRequest={requestRetract}
+                selectMode={selection.active} isSelected={selection.selectedIds.has(message.id)}
+                onToggleSelect={selection.toggle} onStartSelect={selection.enter}
               />
             );
           })}
@@ -652,7 +614,18 @@ export function ConversationView({
       {located && !locating && locatedNewCount > 0 && (
         <LocatedNewMessagesPill count={locatedNewCount} onReturn={returnToLatest} />
       )}
-      {isArchived ? (
+      {selection.active ? (
+        <MultiSelectBar
+          conversationId={conversation.id}
+          selectedMessages={selection.selectedMessages}
+          canForward={canForward}
+          canSave={canSave}
+          onForwardMerged={() => setBatchForwardMode("merged")}
+          onForwardIndividual={() => setBatchForwardMode("individual")}
+          onClear={selection.clear}
+          onCancel={() => { setBatchForwardMode(null); selection.exit(); }}
+        />
+      ) : isArchived ? (
         <ArchivedChannelBanner
           canUnarchive={Boolean(canUseChannelBroadcast)}
           onUnarchive={onChannelAction ? () => onChannelAction("unarchive") : undefined}
@@ -690,6 +663,19 @@ export function ConversationView({
           allowBroadcastMentions={data?.capabilities["im.mentions.broadcast"] !== false}
           isWorkspaceOwner={Boolean(canUseChannelBroadcast)} allowHereMention={presenceEnabled}
           onClose={() => setForwardingMessage(null)}
+        />
+      )}
+      {batchForwardMode && selection.selectedMessages.length > 0 && (
+        <BatchForwardModal
+          initialMode={batchForwardMode}
+          messages={selection.selectedMessages}
+          currentConversation={conversation}
+          conversations={Object.values(snapshot.conversations).length > 0 ? Object.values(snapshot.conversations) : data?.conversations || [conversation]}
+          members={members} userId={userId} mentionsEnabled={mentionsEnabled}
+          allowBroadcastMentions={data?.capabilities["im.mentions.broadcast"] !== false}
+          isWorkspaceOwner={Boolean(canUseChannelBroadcast)} allowHereMention={presenceEnabled}
+          onClose={() => setBatchForwardMode(null)}
+          onComplete={() => { setBatchForwardMode(null); selection.exit(); }}
         />
       )}
     </section>

@@ -26,6 +26,7 @@ import type {
   AttachmentLimitsDTO,
   AttentionItemDTO,
   AttentionPageResp,
+  BatchSaveMessagesResp,
   BootstrapResp,
   ConversationAttachmentItemDTO,
   ConversationDTO,
@@ -35,6 +36,10 @@ import type {
   CreatePasswordResetLinkResp,
   DeletePinResp,
   EventDTO,
+  ForwardBatchSourceDTO,
+  ForwardedBundleItemDTO,
+  ForwardedBundlePreviewItemDTO,
+  ForwardedBundleSummaryDTO,
   ForwardedSnapshotDTO,
   ForwardSourceDTO,
   GlobalSearchItemDTO,
@@ -42,6 +47,7 @@ import type {
   ListAnnouncementsResp,
   ListConversationAttachmentsResp,
   ListConversationSavedResp,
+  ListForwardedBundleItemsResp,
   ListMessagesResp,
   ListPinsResp,
   ListSavedResp,
@@ -184,8 +190,37 @@ export const defaultAttachmentLimits: AttachmentLimits = {
 export type BroadcastMentionKind = "all" | "here";
 export type Mention = MentionDTO;
 export type ForwardSource = ForwardSourceDTO;
+export type ForwardBatchSource = ForwardBatchSourceDTO;
+export type ForwardedBundlePreviewItem = Omit<
+  ForwardedBundlePreviewItemDTO,
+  "senderKind"
+> & {
+  senderKind: "human" | "agent";
+};
+export type ForwardedBundleSummary = Omit<
+  ForwardedBundleSummaryDTO,
+  "sourceConversationType" | "preview"
+> & {
+  sourceConversationType: Conversation["type"];
+  preview: ForwardedBundlePreviewItem[];
+};
 export type ForwardedSnapshot = Omit<ForwardedSnapshotDTO, "senderKind"> & {
   senderKind: "human" | "agent";
+};
+export type ForwardedBundleItem = Omit<
+  ForwardedBundleItemDTO,
+  "senderKind" | "forwarded" | "forwardedBundle"
+> & {
+  senderKind: "human" | "agent";
+  forwarded?: ForwardedSnapshot;
+  forwardedBundle?: ForwardedBundleSummary;
+};
+export type ForwardedBundlePage = Omit<
+  ListForwardedBundleItemsResp,
+  "summary" | "items"
+> & {
+  summary: ForwardedBundleSummary;
+  items: ForwardedBundleItem[];
 };
 export type Reaction = ReactionDTO;
 export type ReadSeqCount = ReadSeqCountDTO;
@@ -195,9 +230,13 @@ export type PresenceState = "online" | "away" | "offline";
 export type PresenceItem = Omit<PresenceItemDTO, "state"> & {
   state: "online" | "away";
 };
-export type Message = Omit<MessageDTO, "senderKind" | "forwarded"> & {
+export type Message = Omit<
+  MessageDTO,
+  "senderKind" | "forwarded" | "forwardedBundle"
+> & {
   senderKind: "human" | "agent";
   forwarded?: ForwardedSnapshot;
+  forwardedBundle?: ForwardedBundleSummary;
 };
 export type Pin = Omit<PinDTO, "message"> & { message: Message };
 export type PutPinResult = Omit<PutPinResp, "pin"> & { pin: Pin };
@@ -205,6 +244,7 @@ export type DeletePinResult = DeletePinResp;
 export type PinsList = Omit<ListPinsResp, "pins"> & { pins: Pin[] };
 export type SavedMarker = SavedMarkerDTO;
 export type SaveMessageResult = SaveMessageResp;
+export type BatchSaveResult = BatchSaveMessagesResp;
 export type SavedItem = Omit<SavedItemDTO, "message" | "conversation"> & {
   message: Message;
   conversation: Pick<Conversation, "id" | "workspaceId" | "name" | "type">;

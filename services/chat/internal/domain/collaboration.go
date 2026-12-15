@@ -42,7 +42,7 @@ type ForwardedSnapshot struct {
 	Attachments          []Attachment `json:"attachments,omitempty"`
 }
 
-// SendRequest is one ordinary message send, optionally forwarding a source.
+// SendRequest is one ordinary message send, optionally forwarding a source or batch.
 type SendRequest struct {
 	ConversationID  string
 	ClientMessageID string
@@ -51,21 +51,28 @@ type SendRequest struct {
 	AttachmentIDs   []string
 	Mentions        []Mention
 	ForwardOf       *ForwardSource
+	ForwardBatchOf  *ForwardBatchSource
 }
 
 // ValidateForwardRequest checks the request shape before any lock is taken.
 func ValidateForwardRequest(req SendRequest) error {
-	if req.ForwardOf == nil {
+	if req.ForwardOf != nil && req.ForwardBatchOf != nil {
+		return ErrInvalidForward()
+	}
+	if req.ForwardOf == nil && req.ForwardBatchOf == nil {
 		return nil
 	}
 	if req.ReplyToID != nil || len(req.AttachmentIDs) > 0 {
 		return ErrInvalidForward()
 	}
-	if !BoundedString(req.ForwardOf.ConversationID, 1, 128) || !BoundedString(req.ForwardOf.MessageID, 1, 128) ||
-		strings.ContainsRune(req.ForwardOf.ConversationID, 0) || strings.ContainsRune(req.ForwardOf.MessageID, 0) {
-		return ErrInvalidForward()
+	if req.ForwardOf != nil {
+		if !BoundedString(req.ForwardOf.ConversationID, 1, 128) || !BoundedString(req.ForwardOf.MessageID, 1, 128) ||
+			strings.ContainsRune(req.ForwardOf.ConversationID, 0) || strings.ContainsRune(req.ForwardOf.MessageID, 0) {
+			return ErrInvalidForward()
+		}
+		return nil
 	}
-	return nil
+	return ValidateForwardBatchSource(req.ForwardBatchOf)
 }
 
 // SameForwardSource compares immutable forward identities for retries.
@@ -108,10 +115,11 @@ func NewForwardedSnapshot(source Message) ForwardedSnapshot {
 
 // MessageIdentity is the immutable original send identity used for retries.
 type MessageIdentity struct {
-	BodyHash      string
-	AttachmentIDs []string
-	Mentions      []Mention
-	ForwardOf     *ForwardSource
+	BodyHash       string
+	AttachmentIDs  []string
+	Mentions       []Mention
+	ForwardOf      *ForwardSource
+	ForwardBatchOf *ForwardBatchSource
 }
 
 // Pin is one conversation-scoped pin with its complete current message.

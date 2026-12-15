@@ -134,6 +134,15 @@ export function GlobalSearchResults({
                             />
                           </p>
                         )}
+                        {message.forwardedBundle && (
+                          <p className="global-search-forwarded">
+                            <Forward size={ICON.xs} aria-hidden="true" />
+                            <span>
+                              [聊天记录] {message.forwardedBundle.title}（共{" "}
+                              {message.forwardedBundle.itemCount} 条）
+                            </span>
+                          </p>
+                        )}
                         {forwarded && (
                           <p className="global-search-forwarded">
                             <Forward size={ICON.xs} aria-hidden="true" />

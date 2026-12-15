@@ -619,6 +619,8 @@ export function AttentionInbox({ onMenu }: { onMenu: () => void }) {
                           mentions={message.mentions}
                           userId={scope.userId}
                         />
+                      ) : message.forwardedBundle ? (
+                        `[聊天记录] ${message.forwardedBundle.title}（共 ${message.forwardedBundle.itemCount} 条）`
                       ) : message.forwarded ? (
                         (() => {
                           const snippet =

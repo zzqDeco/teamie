@@ -1,17 +1,8 @@
 import { Fragment, memo, useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent, RefObject } from "react";
-import {
-  CornerUpLeft,
-  MoreHorizontal,
-  SmilePlus,
-} from "lucide-react";
+import { Check, CornerUpLeft, MoreHorizontal, SmilePlus } from "lucide-react";
 import { api, ApiError, userAvatarUrl } from "@teamie/api-client";
-import type {
-  Conversation,
-  Member,
-  Mention,
-  Message,
-} from "@teamie/api-client";
+import type { Conversation, Member, Mention, Message } from "@teamie/api-client";
 import { chatStore, isUserMentioned } from "./store";
 import { errorText } from "./errors";
 import { toast } from "./toast";
@@ -45,6 +36,7 @@ import {
   MessageCollaborationIndicators,
   toggleMessagePin,
 } from "./chat/collaboration-ui";
+import { ForwardedBundleCard } from "./chat/forwarded-bundle-card";
 import { MessageOverflowMenu } from "./chat/message-overflow-menu";
 import {
   ConversationBanners,
@@ -69,114 +61,44 @@ export {
 };
 
 export const MessageItem = memo(function MessageItem({
-  message,
-  showDate,
-  compact,
-  showOwner = true,
-  previousId,
-  nextId,
-  replyTarget: target,
-  workspaceId,
-  conversationId,
-  conversationType = "channel",
-  userId,
-  agentOwnerName,
-  mentionMembers,
-  allMembers = emptyMembers,
-  mentionsEnabled,
-  canEdit,
-  canRetract,
-  canReact = false,
-  canViewReceipts = false,
-  canForward = true,
-  canPin = true,
-  canSave = true,
-  canMarkUnread = true,
-  isPinned = false,
-  isSaved = false,
-  allowBroadcastMentions = false,
-  allowHereMention = true,
-  isLatestOwn = false,
-  senderReadSeq = 0,
-  showUnreadDivider,
-  isRovingTarget,
-  highlighted,
-  actionsOpen,
-  editing,
-  editBody,
-  editMentions,
-  actionBusy,
-  actionError,
-  inputRef,
-  setFocusedMessageId,
-  setActionMessageId,
-  focusMessage,
-  locate,
-  onEditSubmit,
-  setEditBody,
-  setEditMentions,
-  setEditing,
-  startEdit,
-  onReply,
-  onForward,
-  onRetractRequest,
+  message, showDate, compact, showOwner = true, previousId, nextId, replyTarget: target,
+  workspaceId, conversationId, conversationType = "channel", userId, agentOwnerName,
+  mentionMembers, allMembers = emptyMembers, mentionsEnabled, canEdit, canRetract,
+  canReact = false, canViewReceipts = false, canForward = true, canPin = true, canSave = true,
+  canMarkUnread = true, isPinned = false, isSaved = false, allowBroadcastMentions = false,
+  allowHereMention = true, isLatestOwn = false, senderReadSeq = 0, showUnreadDivider,
+  isRovingTarget, highlighted, actionsOpen, editing, editBody, editMentions, actionBusy, actionError,
+  selectMode = false, isSelected = false, onToggleSelect, onStartSelect,
+  inputRef, setFocusedMessageId, setActionMessageId, focusMessage, locate, onEditSubmit,
+  setEditBody, setEditMentions, setEditing, startEdit, onReply, onForward, onRetractRequest,
 }: {
-  message: LocalMessage;
-  showDate: boolean;
-  compact: boolean;
+  message: LocalMessage; showDate: boolean; compact: boolean;
   /** Show 「由 X 创建」 for an Agent sender (first head of that sender's run). */
-  showOwner?: boolean;
-  previousId?: string;
-  nextId?: string;
+  showOwner?: boolean; previousId?: string; nextId?: string;
   /** Resolved reply target (reconciled cached/store/view versions). */
   replyTarget?: LocalMessage;
-  workspaceId: string;
-  conversationId: string;
-  conversationType?: Conversation["type"];
-  userId: string;
-  agentOwnerName?: string;
-  mentionMembers: Member[];
-  allMembers?: Member[];
-  mentionsEnabled: boolean;
-  canEdit: boolean;
-  canRetract: boolean;
-  canReact?: boolean;
-  canViewReceipts?: boolean;
-  canForward?: boolean;
-  canPin?: boolean;
-  canSave?: boolean;
-  canMarkUnread?: boolean;
-  isPinned?: boolean;
-  isSaved?: boolean;
-  allowBroadcastMentions?: boolean;
-  allowHereMention?: boolean;
-  isLatestOwn?: boolean;
-  senderReadSeq?: number;
-  showUnreadDivider: boolean;
-  isRovingTarget: boolean;
-  highlighted: boolean;
-  actionsOpen: boolean;
+  workspaceId: string; conversationId: string; conversationType?: Conversation["type"];
+  userId: string; agentOwnerName?: string; mentionMembers: Member[]; allMembers?: Member[];
+  mentionsEnabled: boolean; canEdit: boolean; canRetract: boolean;
+  canReact?: boolean; canViewReceipts?: boolean; canForward?: boolean; canPin?: boolean;
+  canSave?: boolean; canMarkUnread?: boolean; isPinned?: boolean; isSaved?: boolean;
+  allowBroadcastMentions?: boolean; allowHereMention?: boolean; isLatestOwn?: boolean;
+  senderReadSeq?: number; showUnreadDivider: boolean; isRovingTarget: boolean;
+  highlighted: boolean; actionsOpen: boolean;
   /** The message being edited, only when it is this row. */
-  editing: Message | null;
-  editBody: string;
-  editMentions: Mention[];
-  actionBusy: boolean;
-  actionError: string;
+  editing: Message | null; editBody: string; editMentions: Mention[];
+  actionBusy: boolean; actionError: string;
+  selectMode?: boolean; isSelected?: boolean;
+  onToggleSelect?: (message: LocalMessage) => void;
+  onStartSelect?: (message: LocalMessage) => void;
   inputRef: RefObject<HTMLTextAreaElement | null>;
   setFocusedMessageId: (id: string) => void;
-  setActionMessageId: (
-    value: string | ((current: string) => string),
-  ) => void;
-  focusMessage: (id: string) => void;
-  locate: (id: string) => Promise<void>;
-  onEditSubmit: (event: FormEvent) => Promise<void>;
-  setEditBody: (value: string) => void;
-  setEditMentions: (mentions: Mention[]) => void;
-  setEditing: (message: Message | null) => void;
-  startEdit: (message: Message) => void;
-  onReply: (messageId: string) => void;
-  onForward?: (message: Message) => void;
-  onRetractRequest: (message: Message) => void;
+  setActionMessageId: (value: string | ((current: string) => string)) => void;
+  focusMessage: (id: string) => void; locate: (id: string) => Promise<void>;
+  onEditSubmit: (event: FormEvent) => Promise<void>; setEditBody: (value: string) => void;
+  setEditMentions: (mentions: Mention[]) => void; setEditing: (message: Message | null) => void;
+  startEdit: (message: Message) => void; onReply: (messageId: string) => void;
+  onForward?: (message: Message) => void; onRetractRequest: (message: Message) => void;
 }) {
   const actionTabIndex = isRovingTarget || actionsOpen ? 0 : -1;
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -203,7 +125,9 @@ export const MessageItem = memo(function MessageItem({
     !target.retractedAt &&
     target.senderId === userId;
   const relevantToMe = mentionedMe || repliedToMe;
-  const canOpenSheet = !message.retractedAt && !message.status && editing?.id !== message.id;
+  const canOpenSheet = !selectMode && !message.retractedAt && !message.status && editing?.id !== message.id;
+  const selectable = !message.retractedAt && !message.status;
+  const canMultiSelect = Boolean((canForward || canSave) && onStartSelect && selectable);
   const longPress = useLongPress<HTMLElement>(() => setSheetOpen(true), {
     enabled: canOpenSheet,
     // Interactive children keep their own touch behaviour (links, chips, buttons).
@@ -330,8 +254,29 @@ export const MessageItem = memo(function MessageItem({
             inputRef.current?.focus();
           }
         }}
-        className={`message ${highlighted ? "located" : ""} ${compact ? "compact" : ""} ${relevantToMe ? "relevant-to-me" : ""} ${message.status || ""} ${message.retractedAt ? "retracted" : ""} ${actionsOpen || pickerOpen || overflowOpen ? "actions-open" : ""} ${sheetOpen ? "sheet-open" : ""}`}
+        className={`message ${highlighted ? "located" : ""} ${compact ? "compact" : ""} ${relevantToMe ? "relevant-to-me" : ""} ${message.status || ""} ${message.retractedAt ? "retracted" : ""} ${actionsOpen || pickerOpen || overflowOpen ? "actions-open" : ""} ${sheetOpen ? "sheet-open" : ""} ${selectMode ? "selecting" : ""} ${isSelected ? "is-selected" : ""}`}
+        onClick={(event) => {
+          if (!selectMode || !selectable) return;
+          if ((event.target as HTMLElement | null)?.closest("a, button:not(:disabled), input, textarea")) return;
+          onToggleSelect?.(message);
+        }}
       >
+        {selectMode && (
+          <button
+            type="button"
+            role="checkbox"
+            aria-checked={isSelected}
+            aria-label={isSelected ? `取消选择 ${message.senderName} 的消息` : `选择 ${message.senderName} 的消息`}
+            disabled={!selectable}
+            className={`message-select-box${isSelected ? " checked" : ""}`}
+            onClick={(event) => {
+              event.stopPropagation();
+              onToggleSelect?.(message);
+            }}
+          >
+            {isSelected && <Check size={ICON.xs} aria-hidden="true" />}
+          </button>
+        )}
         <div className="message-avatar">
           {!compact ? (
             message.senderKind === "agent" ? (
@@ -430,6 +375,15 @@ export const MessageItem = memo(function MessageItem({
               workspaceId={workspaceId}
               userId={userId}
               onLocateMessage={(mid) => void locate(mid)}
+            />
+          )}
+          {!message.retractedAt && message.forwardedBundle && (
+            <ForwardedBundleCard
+              conversationId={conversationId}
+              messageId={message.id}
+              bundle={message.forwardedBundle}
+              userId={userId}
+              disabled={selectMode}
             />
           )}
           {message.replyToId && (
@@ -551,7 +505,8 @@ export const MessageItem = memo(function MessageItem({
             inputRef={inputRef}
           />
         </div>
-        {!message.retractedAt &&
+        {!selectMode &&
+          !message.retractedAt &&
           !message.status &&
           editing?.id !== message.id && (
             <Fragment>
@@ -629,6 +584,7 @@ export const MessageItem = memo(function MessageItem({
                   canPin={canPin}
                   isPinned={isPinned}
                   canMarkUnread={canMarkUnread}
+                  canMultiSelect={canMultiSelect}
                   hasBody={!!message.body}
                   canEdit={isOwn && canEdit}
                   canRetract={isOwn && canRetract}
@@ -638,6 +594,7 @@ export const MessageItem = memo(function MessageItem({
                   onMarkUnread={() =>
                     void markMessageAsUnread(conversationId, message)
                   }
+                  onMultiSelect={() => onStartSelect?.(message)}
                   onCopyText={() => void copy(message.body, "已复制消息文本")}
                   onCopyLink={() =>
                     void copy(
@@ -659,6 +616,7 @@ export const MessageItem = memo(function MessageItem({
             permissions={{
               canReact,
               canForward: canForward && Boolean(onForward),
+              canMultiSelect,
               canPin,
               canSave,
               canMarkUnread,
@@ -672,6 +630,7 @@ export const MessageItem = memo(function MessageItem({
             onReact={(emoji) => void toggleReaction(emoji)}
             onReply={() => onReply(message.id)}
             onForward={() => onForward?.(message)}
+            onMultiSelect={() => onStartSelect?.(message)}
             onCopyText={() => void copy(message.body, "已复制消息文本")}
             onCopyLink={() =>
               void copy(messageLink(workspaceId, conversationId, message.id), "已复制消息链接")
