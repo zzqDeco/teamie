@@ -50,12 +50,14 @@ func TestGroupDeletionACLChannelDirectAndDisabledCreateFlag(t *testing.T) {
 		t.Fatalf("expected 404 for workspace non-member, got %d", status)
 	}
 
-	// Channels and direct chats cannot be deleted.
-	for _, nonGroupID := range []string{channel.ID, direct.ID} {
-		status, out := cli.json(http.MethodDelete, "/api/v1/conversations/"+nonGroupID, "tok-owner", nil)
-		if status != http.StatusBadRequest {
-			t.Fatalf("expected 400 invalid_conversation for %s, got %d (%v)", nonGroupID, status, out)
-		}
+	// Direct chats cannot be deleted (400); the sole active channel is protected (409).
+	status, out := cli.json(http.MethodDelete, "/api/v1/conversations/"+direct.ID, "tok-owner", nil)
+	if status != http.StatusBadRequest {
+		t.Fatalf("expected 400 invalid_conversation for direct %s, got %d (%v)", direct.ID, status, out)
+	}
+	status, out = cli.json(http.MethodDelete, "/api/v1/conversations/"+channel.ID, "tok-owner", nil)
+	if status != http.StatusConflict {
+		t.Fatalf("expected 409 last_active_channel for sole channel %s, got %d (%v)", channel.ID, status, out)
 	}
 
 	// Ordinary member and platform admin (not owner/creator) get 403.

@@ -1,0 +1,97 @@
+/* Features layer: workspace/channel/group management dialogs, header topic/archive indicators, and archived banner. */
+
+@layer features {
+  .conversation-header-meta {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1_5);
+    min-width: 0;
+  }
+  .conversation-header-topic {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+    color: var(--text-muted);
+    font-size: var(--font-sm);
+  }
+  .conversation-archived-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding: 0 var(--space-2);
+    border-radius: var(--r-pill);
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    font-size: var(--font-sm);
+    font-weight: 500;
+    flex-shrink: 0;
+  }
+  .conversation-link.is-archived {
+    color: var(--text-muted);
+    opacity: 0.78;
+  }
+  .archived-channel-banner {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-3_5) var(--space-6);
+    margin: var(--space-2) var(--space-6) var(--space-4);
+    border-radius: var(--r-md);
+    border: 1px solid var(--border);
+    background: var(--surface-subtle);
+    color: var(--text-muted);
+    font-size: var(--font-base);
+    flex-shrink: 0;
+  }
+  .archived-channel-banner > span {
+    flex: 1;
+    min-width: 0;
+    line-height: var(--lh-ui);
+  }
+  .archived-channel-banner > svg {
+    flex-shrink: 0;
+    color: var(--text-subtle);
+  }
+  .management-modal-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+  .management-modal-divider {
+    height: 1px;
+    background: var(--border);
+    margin: var(--space-4) 0;
+  }
+  .management-section-heading {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+  .management-section-heading b {
+    font-size: var(--font-base);
+    color: var(--text-strong);
+  }
+  .management-section-heading p,
+  .management-modal-copy,
+  .management-muted-hint {
+    margin: 0;
+    font-size: var(--font-sm);
+    line-height: var(--lh-relaxed);
+    color: var(--text-muted);
+  }
+  .management-confirm-check {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    font-size: var(--font-sm);
+    line-height: var(--lh-relaxed);
+    color: var(--text);
+    cursor: pointer;
+  }
+  .management-confirm-check input {
+    margin-top: var(--space-1);
+    flex-shrink: 0;
+  }
+}

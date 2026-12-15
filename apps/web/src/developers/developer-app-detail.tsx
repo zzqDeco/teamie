@@ -3,7 +3,7 @@ import type { FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
-import { api, ApiError } from "@teamie/api-client";
+import { api, ApiError, isWorkspaceOwner } from "@teamie/api-client";
 import type {
   DeveloperMarketplaceApp,
   MarketplaceEndpointVerification,
@@ -85,7 +85,7 @@ export function DeveloperAppDetail({
 
   const ownedWorkspaces = useMemo(() => {
     const list = workspaces || fallbackBootstrap.data || [];
-    return list.filter((w) => w.createdBy === user!.id);
+    return list.filter((w) => isWorkspaceOwner(w, user!.id));
   }, [fallbackBootstrap.data, user, workspaces]);
 
   const [selectedWsId, setSelectedWsId] = useState("");

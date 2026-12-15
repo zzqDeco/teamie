@@ -384,9 +384,10 @@ export function sortForwardConversations(
   const eligible = conversations.filter(
     (c) =>
       c.workspaceId === currentConversation.workspaceId &&
+      !c.archivedAt &&
       (c.type === "channel" || c.memberIds.includes(userId)),
   );
-  const base = eligible.length > 0 ? eligible : [currentConversation];
+  const base = eligible.length > 0 ? eligible : (currentConversation.archivedAt ? [] : [currentConversation]);
   const recent = recentConversationIds ?? readRecentConversationIds(userId);
   const recentIndex = new Map(recent.map((id, idx) => [id, idx]));
   const rankRecent = (c: Conversation) =>

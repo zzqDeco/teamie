@@ -296,9 +296,21 @@ func (s *Service) groupMember(ctx context.Context, actorID, conversationID, targ
 	return c, err
 }
 
-// DeleteConversation permanently dissolves a group conversation and notifies recipients.
-func (s *Service) DeleteConversation(ctx context.Context, actorID, conversationID string) error {
-	return s.Tx.WithinTx(ctx, func(txCtx context.Context) error {
+// UpdateConversation updates the name and/or topic of a channel or group conversation.
+func (s *Service) UpdateConversation(ctx context.Context, actorID, conversationID string, name, topic *string) (domain.Conversation, error) {
+	var c domain.Conversation
+	if name == nil && topic == nil {
+		return c, domain.ErrConversationNotEditable()
+	}
+	var cleanTopic *string
+	if topic != nil {
+		validated, err := domain.ValidateConversationTopic(*topic)
+		if err != nil {
+			return c, err
+		}
+		cleanTopic = &validated
+	}
+	err := s.Tx.WithinTx(ctx, func(txCtx context.Context) error {
 		ws, err := s.Conversations.GetConversationWorkspaceID(txCtx, conversationID)
 		if err != nil {
 			return err
@@ -306,32 +318,176 @@ func (s *Service) DeleteConversation(ctx context.Context, actorID, conversationI
 		if err = s.Workspaces.WorkspaceLock(txCtx, ws, actorID, false, false); err != nil {
 			return err
 		}
+		locked, role, err := s.Conversations.LockConversationWithActorRole(txCtx, conversationID, actorID)
+		if err != nil {
+			return err
+		}
+		if locked.Type != "channel" && locked.Type != "group" {
+			return domain.ErrConversationNotEditable()
+		}
+		if locked.Type == "channel" {
+			if role != "owner" {
+				return domain.ErrWorkspaceOwnerRequired()
+			}
+		} else {
+			ids, recErr := s.Conversations.ConversationRecipients(txCtx, locked)
+			if recErr != nil {
+				return recErr
+			}
+			if !slices.Contains(ids, actorID) {
+				return domain.ErrNotFound()
+			}
+			if role != "owner" && locked.CreatedBy != actorID {
+				return domain.ErrGroupManageForbidden()
+			}
+		}
+		if locked.ArchivedAt != nil {
+			return domain.ErrConversationArchived()
+		}
+		var cleanName *string
+		if name != nil {
+			trimmed := strings.TrimSpace(*name)
+			if len([]rune(trimmed)) > 80 || (locked.Type == "channel" && trimmed == "") {
+				return domain.ErrInvalidConversationName()
+			}
+			cleanName = &trimmed
+		}
+		changed, err := s.Conversations.UpdateConversationMeta(txCtx, conversationID, cleanName, cleanTopic)
+		if err != nil {
+			return err
+		}
+		c, err = s.Conversations.ConversationAccess(txCtx, conversationID, actorID)
+		if err != nil {
+			return err
+		}
+		if !changed {
+			return nil
+		}
+		updated := c
+		return s.Conversations.Fanout(txCtx, c.MemberIDs, domain.Event{
+			Type:           "conversation.updated",
+			WorkspaceID:    c.WorkspaceID,
+			ConversationID: c.ID,
+			Conversation:   &updated,
+		})
+	})
+	return c, err
+}
+
+// SetChannelArchived archives or unarchives a channel for a workspace owner while
+// preserving at least one active channel in the workspace.
+func (s *Service) SetChannelArchived(ctx context.Context, actorID, conversationID string, archived bool) (domain.Conversation, error) {
+	var c domain.Conversation
+	err := s.Tx.WithinTx(ctx, func(txCtx context.Context) error {
+		ws, err := s.Conversations.GetConversationWorkspaceID(txCtx, conversationID)
+		if err != nil {
+			return err
+		}
+		if err = s.Workspaces.WorkspaceLock(txCtx, ws, actorID, true, true); err != nil {
+			return err
+		}
+		locked, _, err := s.Conversations.LockConversationWithActorRole(txCtx, conversationID, actorID)
+		if err != nil {
+			return err
+		}
+		if locked.Type != "channel" {
+			return domain.ErrOnlyChannelArchived()
+		}
+		if archived && locked.ArchivedAt == nil {
+			activeCount, countErr := s.Conversations.CountActiveChannels(txCtx, ws)
+			if countErr != nil {
+				return countErr
+			}
+			if activeCount <= 1 {
+				return domain.ErrLastActiveChannel()
+			}
+		}
+		changed, err := s.Conversations.SetConversationArchived(txCtx, conversationID, archived, actorID)
+		if err != nil {
+			return err
+		}
+		c, err = s.Conversations.ConversationAccess(txCtx, conversationID, actorID)
+		if err != nil {
+			return err
+		}
+		if !changed {
+			return nil
+		}
+		updated := c
+		return s.Conversations.Fanout(txCtx, c.MemberIDs, domain.Event{
+			Type:           "conversation.updated",
+			WorkspaceID:    c.WorkspaceID,
+			ConversationID: c.ID,
+			Conversation:   &updated,
+		})
+	})
+	return c, err
+}
+
+// DeleteConversation permanently deletes a channel (owner only, protecting the
+// last active channel) or dissolves a group conversation and notifies recipients.
+func (s *Service) DeleteConversation(ctx context.Context, actorID, conversationID string) error {
+	return s.Tx.WithinTx(ctx, func(txCtx context.Context) error {
+		ws, err := s.Conversations.GetConversationWorkspaceID(txCtx, conversationID)
+		if err != nil {
+			return err
+		}
+		if err = s.Workspaces.WorkspaceLock(txCtx, ws, actorID, false, true); err != nil {
+			return err
+		}
 		c, role, err := s.Conversations.LockConversationWithActorRole(txCtx, conversationID, actorID)
 		if err != nil {
 			return err
 		}
-		if c.Type != "group" {
+		switch c.Type {
+		case "channel":
+			if role != "owner" {
+				return domain.ErrWorkspaceOwnerRequired()
+			}
+			if c.ArchivedAt == nil {
+				activeCount, countErr := s.Conversations.CountActiveChannels(txCtx, ws)
+				if countErr != nil {
+					return countErr
+				}
+				if activeCount <= 1 {
+					return domain.ErrLastActiveChannel()
+				}
+			}
+			ids, err := s.Workspaces.WorkspaceMemberIDs(txCtx, ws)
+			if err != nil {
+				return err
+			}
+			if err = s.Conversations.DeleteConversationCascade(txCtx, conversationID); err != nil {
+				return err
+			}
+			return s.Conversations.Fanout(txCtx, ids, domain.Event{
+				Type:           "membership.changed",
+				WorkspaceID:    ws,
+				ConversationID: conversationID,
+			})
+		case "group":
+			if role != "owner" && c.CreatedBy != actorID {
+				return domain.ErrGroupManageForbidden()
+			}
+			ids, err := s.Conversations.ConversationRecipients(txCtx, c)
+			if err != nil {
+				return err
+			}
+			if role != "owner" && !slices.Contains(ids, actorID) {
+				return domain.ErrGroupCurrentMembershipRequired()
+			}
+			if err = s.Conversations.DeleteConversationCascade(txCtx, conversationID); err != nil {
+				return err
+			}
+			fanoutIDs := domain.NormalizedIDs(append(ids, actorID))
+			return s.Conversations.Fanout(txCtx, fanoutIDs, domain.Event{
+				Type:           "membership.changed",
+				WorkspaceID:    ws,
+				ConversationID: conversationID,
+			})
+		default:
 			return domain.ErrOnlyGroupDeleted()
 		}
-		if role != "owner" && c.CreatedBy != actorID {
-			return domain.ErrGroupManageForbidden()
-		}
-		ids, err := s.Conversations.ConversationRecipients(txCtx, c)
-		if err != nil {
-			return err
-		}
-		if role != "owner" && !slices.Contains(ids, actorID) {
-			return domain.ErrGroupCurrentMembershipRequired()
-		}
-		if err = s.Conversations.DeleteConversationCascade(txCtx, conversationID); err != nil {
-			return err
-		}
-		fanoutIDs := domain.NormalizedIDs(append(ids, actorID))
-		return s.Conversations.Fanout(txCtx, fanoutIDs, domain.Event{
-			Type:           "membership.changed",
-			WorkspaceID:    ws,
-			ConversationID: conversationID,
-		})
 	})
 }
 

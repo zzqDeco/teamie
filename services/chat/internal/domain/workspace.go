@@ -38,7 +38,15 @@ type Workspace struct {
 	ID        string    `json:"id"`
 	Name      string    `json:"name"`
 	CreatedBy string    `json:"createdBy"`
+	OwnerID   string    `json:"ownerId,omitempty"`
 	CreatedAt time.Time `json:"createdAt"`
+}
+
+func (w Workspace) EffectiveOwnerID() string {
+	if w.OwnerID != "" {
+		return w.OwnerID
+	}
+	return w.CreatedBy
 }
 
 type Member struct {

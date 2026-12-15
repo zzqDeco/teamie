@@ -33,7 +33,7 @@ func (r *Repository) ConversationAccess(ctx context.Context, conversationID, use
 	var c domain.Conversation
 	var role string
 	conn := r.DB.Conn(ctx)
-	err := conn.QueryRow(ctx, `SELECT c.id,c.workspace_id,c.type,c.name,c.last_seq,COALESCE(r.seq,0),COALESCE(r.manual_unread_seq,0),c.updated_at,COALESCE(c.created_by,''),wm.role,COALESCE(nl.level,'all') FROM conversations c JOIN workspace_members wm ON wm.workspace_id=c.workspace_id AND wm.user_id=$2 LEFT JOIN read_cursors r ON r.conversation_id=c.id AND r.user_id=$2 LEFT JOIN conversation_notification_levels nl ON nl.conversation_id=c.id AND nl.user_id=$2 WHERE c.id=$1 AND (c.type='channel' OR EXISTS(SELECT 1 FROM conversation_members cm WHERE cm.conversation_id=c.id AND cm.user_id=$2))`, conversationID, userID).Scan(&c.ID, &c.WorkspaceID, &c.Type, &c.Name, &c.LastSeq, &c.ReadSeq, &c.ManualUnreadSeq, &c.UpdatedAt, &c.CreatedBy, &role, &c.NotificationLevel)
+	err := conn.QueryRow(ctx, `SELECT c.id,c.workspace_id,c.type,c.name,c.topic,c.archived_at,COALESCE(c.archived_by,''),c.last_seq,COALESCE(r.seq,0),COALESCE(r.manual_unread_seq,0),c.updated_at,COALESCE(c.created_by,''),wm.role,COALESCE(nl.level,'all') FROM conversations c JOIN workspace_members wm ON wm.workspace_id=c.workspace_id AND wm.user_id=$2 LEFT JOIN read_cursors r ON r.conversation_id=c.id AND r.user_id=$2 LEFT JOIN conversation_notification_levels nl ON nl.conversation_id=c.id AND nl.user_id=$2 WHERE c.id=$1 AND (c.type='channel' OR EXISTS(SELECT 1 FROM conversation_members cm WHERE cm.conversation_id=c.id AND cm.user_id=$2))`, conversationID, userID).Scan(&c.ID, &c.WorkspaceID, &c.Type, &c.Name, &c.Topic, &c.ArchivedAt, &c.ArchivedBy, &c.LastSeq, &c.ReadSeq, &c.ManualUnreadSeq, &c.UpdatedAt, &c.CreatedBy, &role, &c.NotificationLevel)
 	if err != nil {
 		return c, notFound(err)
 	}
@@ -46,7 +46,7 @@ func (r *Repository) GetConversationScope(ctx context.Context, conversationID, u
 	var workspaceID, workspaceOwnerID, convType string
 	err := r.DB.Conn(ctx).QueryRow(
 		ctx,
-		`SELECT c.workspace_id,w.created_by,c.type `+
+		`SELECT c.workspace_id,w.owner_id,c.type `+
 			`FROM conversations c `+
 			`JOIN workspaces w ON w.id=c.workspace_id `+
 			`JOIN workspace_members wm ON wm.workspace_id=c.workspace_id AND wm.user_id=$2 `+
@@ -125,8 +125,40 @@ func (r *Repository) FindDirectConversationByPairKey(ctx context.Context, worksp
 
 func (r *Repository) InsertConversation(ctx context.Context, c domain.Conversation, pairKey string) (time.Time, error) {
 	var updatedAt time.Time
-	err := r.DB.Conn(ctx).QueryRow(ctx, "INSERT INTO conversations(id,workspace_id,type,name,pair_key,created_by) VALUES($1,$2,$3,$4,NULLIF($5,''),$6) RETURNING updated_at", c.ID, c.WorkspaceID, c.Type, c.Name, pairKey, c.CreatedBy).Scan(&updatedAt)
+	err := r.DB.Conn(ctx).QueryRow(ctx, "INSERT INTO conversations(id,workspace_id,type,name,topic,pair_key,created_by) VALUES($1,$2,$3,$4,$5,NULLIF($6,''),$7) RETURNING updated_at", c.ID, c.WorkspaceID, c.Type, c.Name, c.Topic, pairKey, c.CreatedBy).Scan(&updatedAt)
 	return updatedAt, err
+}
+
+func (r *Repository) UpdateConversationMeta(ctx context.Context, conversationID string, name, topic *string) (bool, error) {
+	tag, err := r.DB.Conn(ctx).Exec(
+		ctx,
+		"UPDATE conversations SET name=COALESCE($2,name),topic=COALESCE($3,topic) WHERE id=$1 AND (name IS DISTINCT FROM COALESCE($2,name) OR topic IS DISTINCT FROM COALESCE($3,topic))",
+		conversationID, name, topic,
+	)
+	return tag.RowsAffected() > 0, err
+}
+
+func (r *Repository) SetConversationArchived(ctx context.Context, conversationID string, archived bool, actorID string) (bool, error) {
+	if archived {
+		tag, err := r.DB.Conn(ctx).Exec(
+			ctx,
+			"UPDATE conversations SET archived_at=now(),archived_by=$2 WHERE id=$1 AND archived_at IS NULL",
+			conversationID, actorID,
+		)
+		return tag.RowsAffected() > 0, err
+	}
+	tag, err := r.DB.Conn(ctx).Exec(
+		ctx,
+		"UPDATE conversations SET archived_at=NULL,archived_by=NULL WHERE id=$1 AND archived_at IS NOT NULL",
+		conversationID,
+	)
+	return tag.RowsAffected() > 0, err
+}
+
+func (r *Repository) CountActiveChannels(ctx context.Context, workspaceID string) (int, error) {
+	var count int
+	err := r.DB.Conn(ctx).QueryRow(ctx, "SELECT count(*) FROM conversations WHERE workspace_id=$1 AND type='channel' AND archived_at IS NULL", workspaceID).Scan(&count)
+	return count, err
 }
 
 func (r *Repository) InsertConversationMember(ctx context.Context, conversationID, userID string, onConflictDoNothing bool) (bool, error) {
@@ -176,7 +208,7 @@ func (r *Repository) DeleteConversationCascade(ctx context.Context, conversation
 func (r *Repository) LockConversationWithActorRole(ctx context.Context, conversationID, actorID string) (domain.Conversation, string, error) {
 	var c domain.Conversation
 	var role string
-	err := r.DB.Conn(ctx).QueryRow(ctx, "SELECT c.id,c.workspace_id,c.type,c.name,COALESCE(c.created_by,''),c.last_seq,c.updated_at,wm.role FROM conversations c JOIN workspace_members wm ON wm.workspace_id=c.workspace_id AND wm.user_id=$2 WHERE c.id=$1 FOR UPDATE OF c", conversationID, actorID).Scan(&c.ID, &c.WorkspaceID, &c.Type, &c.Name, &c.CreatedBy, &c.LastSeq, &c.UpdatedAt, &role)
+	err := r.DB.Conn(ctx).QueryRow(ctx, "SELECT c.id,c.workspace_id,c.type,c.name,c.topic,c.archived_at,COALESCE(c.archived_by,''),COALESCE(c.created_by,''),c.last_seq,c.updated_at,wm.role FROM conversations c JOIN workspace_members wm ON wm.workspace_id=c.workspace_id AND wm.user_id=$2 WHERE c.id=$1 FOR UPDATE OF c", conversationID, actorID).Scan(&c.ID, &c.WorkspaceID, &c.Type, &c.Name, &c.Topic, &c.ArchivedAt, &c.ArchivedBy, &c.CreatedBy, &c.LastSeq, &c.UpdatedAt, &role)
 	return c, role, notFound(err)
 }
 

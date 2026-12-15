@@ -116,7 +116,31 @@ func ErrOnlyGroupMembershipChanged() error {
 }
 
 func ErrOnlyGroupDeleted() error {
-	return Err(400, "invalid_conversation", "Only group conversations can be deleted")
+	return Err(400, "invalid_conversation", "Only channels and group conversations can be deleted")
+}
+
+func ErrConversationNotEditable() error {
+	return Err(400, "invalid_conversation", "Only channels and group conversations can be updated")
+}
+
+func ErrOnlyChannelArchived() error {
+	return Err(400, "invalid_conversation", "Only channels can be archived or unarchived")
+}
+
+func ErrInvalidConversationTopic() error {
+	return Err(400, "invalid_topic", "Topic must contain at most 250 single-line characters")
+}
+
+func ErrInvalidOwnerTransfer() error {
+	return Err(400, "invalid_owner_transfer", "Choose another current human workspace member as the new owner")
+}
+
+func ErrConversationArchived() error {
+	return Err(409, "conversation_archived", "This channel is archived and read-only")
+}
+
+func ErrLastActiveChannel() error {
+	return Err(409, "last_active_channel", "A workspace must keep at least one active channel")
 }
 
 func ErrInvalidDelegatedMembership() error {

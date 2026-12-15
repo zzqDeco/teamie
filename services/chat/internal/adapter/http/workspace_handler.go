@@ -26,6 +26,36 @@ func (a *Adapter) CreateWorkspace(ctx context.Context, req *chatgen.CreateWorksp
 	}, nil
 }
 
+func (a *Adapter) UpdateWorkspace(ctx context.Context, req *chatgen.UpdateWorkspaceReq) (*chatgen.WorkspaceResp, error) {
+	user, ok := actorFromContext(ctx)
+	if !ok {
+		return nil, domain.Err(401, "unauthenticated", "Sign in to continue")
+	}
+	if user.Kind != "human" {
+		return nil, domain.ErrHumanWorkspaceManagementRequired()
+	}
+	ws, err := a.App.UpdateWorkspace(ctx, user.ID, req.ID, req.Name)
+	if err != nil {
+		return nil, err
+	}
+	return &chatgen.WorkspaceResp{Workspace: toWorkspaceDTO(ws)}, nil
+}
+
+func (a *Adapter) TransferWorkspaceOwner(ctx context.Context, req *chatgen.TransferWorkspaceOwnerReq) (*chatgen.WorkspaceResp, error) {
+	user, ok := actorFromContext(ctx)
+	if !ok {
+		return nil, domain.Err(401, "unauthenticated", "Sign in to continue")
+	}
+	if user.Kind != "human" {
+		return nil, domain.ErrHumanWorkspaceManagementRequired()
+	}
+	ws, err := a.App.TransferWorkspaceOwner(ctx, user.ID, req.ID, req.TargetUserId)
+	if err != nil {
+		return nil, err
+	}
+	return &chatgen.WorkspaceResp{Workspace: toWorkspaceDTO(ws)}, nil
+}
+
 func (a *Adapter) ListWorkspaceMembers(ctx context.Context, req *chatgen.ListWorkspaceMembersReq) (*chatgen.ListWorkspaceMembersResp, error) {
 	user, ok := actorFromContext(ctx)
 	if !ok {
@@ -127,6 +157,42 @@ func (a *Adapter) CreateConversation(ctx context.Context, req *chatgen.CreateCon
 		return nil, domain.Err(401, "unauthenticated", "Sign in to continue")
 	}
 	c, err := a.App.CreateConversationWithKey(ctx, user.ID, req.ID, req.Type, req.GetName(), req.GetMemberIds(), req.GetIdempotencyKey())
+	if err != nil {
+		return nil, err
+	}
+	return &chatgen.ConversationResp{Conversation: toConversationDTO(c)}, nil
+}
+
+func (a *Adapter) UpdateConversation(ctx context.Context, req *chatgen.UpdateConversationReq) (*chatgen.ConversationResp, error) {
+	user, ok := actorFromContext(ctx)
+	if !ok {
+		return nil, domain.Err(401, "unauthenticated", "Sign in to continue")
+	}
+	c, err := a.App.UpdateConversation(ctx, user.ID, req.ID, req.Name, req.Topic)
+	if err != nil {
+		return nil, err
+	}
+	return &chatgen.ConversationResp{Conversation: toConversationDTO(c)}, nil
+}
+
+func (a *Adapter) ArchiveConversation(ctx context.Context, req *chatgen.ArchiveConversationReq) (*chatgen.ConversationResp, error) {
+	user, ok := actorFromContext(ctx)
+	if !ok {
+		return nil, domain.Err(401, "unauthenticated", "Sign in to continue")
+	}
+	c, err := a.App.SetChannelArchived(ctx, user.ID, req.ID, true)
+	if err != nil {
+		return nil, err
+	}
+	return &chatgen.ConversationResp{Conversation: toConversationDTO(c)}, nil
+}
+
+func (a *Adapter) UnarchiveConversation(ctx context.Context, req *chatgen.UnarchiveConversationReq) (*chatgen.ConversationResp, error) {
+	user, ok := actorFromContext(ctx)
+	if !ok {
+		return nil, domain.Err(401, "unauthenticated", "Sign in to continue")
+	}
+	c, err := a.App.SetChannelArchived(ctx, user.ID, req.ID, false)
 	if err != nil {
 		return nil, err
 	}

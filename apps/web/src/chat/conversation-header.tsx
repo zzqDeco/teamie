@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import {
+  Archive,
+  ArchiveRestore,
   AtSign,
   Bell,
   BellOff,
@@ -9,7 +11,9 @@ import {
   Images,
   MessageCircle,
   MoreHorizontal,
+  Pencil,
   Search,
+  Trash2,
   Users,
 } from "lucide-react";
 import { api } from "@teamie/api-client";
@@ -96,6 +100,10 @@ export function ConversationHeader({
   userId,
   canConfigureNotifications = false,
   presenceEnabled = false,
+  canEditMeta = false,
+  canManageChannel = false,
+  onEditConversation,
+  onChannelAction,
 }: {
   conversation: Conversation;
   name: string;
@@ -112,6 +120,10 @@ export function ConversationHeader({
   userId?: string;
   canConfigureNotifications?: boolean;
   presenceEnabled?: boolean;
+  canEditMeta?: boolean;
+  canManageChannel?: boolean;
+  onEditConversation?: () => void;
+  onChannelAction?: (action: "archive" | "unarchive" | "delete") => void;
 }) {
   const compactHeader = useCompactHeader();
   const [notifOpen, setNotifOpen] = useState(false);
@@ -248,12 +260,66 @@ export function ConversationHeader({
     }
   }
 
+  const hasManageActions =
+    (canEditMeta && !conversation.archivedAt && Boolean(onEditConversation)) ||
+    (canManageChannel && Boolean(onChannelAction));
+  const managementMenuItems = hasManageActions ? (
+    <>
+      {canEditMeta && !conversation.archivedAt && onEditConversation && (
+        <button
+          type="button"
+          role="menuitem"
+          className="menu-item"
+          onClick={() => {
+            setMoreOpen(false);
+            onEditConversation();
+          }}
+        >
+          <Pencil size={ICON.md} aria-hidden="true" />
+          <span>{conversation.type === "channel" ? "编辑频道信息" : "编辑小组信息"}</span>
+        </button>
+      )}
+      {canManageChannel && onChannelAction && (
+        <>
+          <button
+            type="button"
+            role="menuitem"
+            className="menu-item"
+            onClick={() => {
+              setMoreOpen(false);
+              onChannelAction(conversation.archivedAt ? "unarchive" : "archive");
+            }}
+          >
+            {conversation.archivedAt ? (
+              <ArchiveRestore size={ICON.md} aria-hidden="true" />
+            ) : (
+              <Archive size={ICON.md} aria-hidden="true" />
+            )}
+            <span>{conversation.archivedAt ? "取消归档" : "归档频道"}</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="menu-item danger"
+            onClick={() => {
+              setMoreOpen(false);
+              onChannelAction("delete");
+            }}
+          >
+            <Trash2 size={ICON.md} aria-hidden="true" />
+            <span>删除频道</span>
+          </button>
+        </>
+      )}
+    </>
+  ) : null;
+
   return (
     <header className="conversation-header">
       <MobileNavButton onClick={onMenu} />
       <span className="conversation-symbol">
         {conversation.type === "channel" ? (
-          <Hash size={ICON.xl} />
+          conversation.archivedAt ? <Archive size={ICON.lg} /> : <Hash size={ICON.xl} />
         ) : conversation.type === "group" ? (
           <Users size={ICON.lg} />
         ) : (
@@ -262,12 +328,23 @@ export function ConversationHeader({
       </span>
       <div>
         <h1>{name}</h1>
-        <span>
+        <span className="conversation-header-meta">
           {conversation.type === "channel"
             ? "频道"
             : conversation.type === "direct"
               ? "私信"
               : "小组对话"}
+          {conversation.archivedAt && (
+            <span className="conversation-archived-pill">已归档</span>
+          )}
+          {conversation.topic && (
+            <>
+              <span className="header-presence-sep" aria-hidden="true">·</span>
+              <span className="conversation-header-topic" title={conversation.topic}>
+                {conversation.topic}
+              </span>
+            </>
+          )}
           {presenceEnabled && otherHumanId && (
             <>
               <span className="header-presence-sep" aria-hidden="true">
@@ -382,6 +459,12 @@ export function ConversationHeader({
                         </span>
                       )}
                     </button>
+                  )}
+                  {managementMenuItems && (
+                    <>
+                      <div className="header-menu-divider" role="separator" />
+                      {managementMenuItems}
+                    </>
                   )}
                   {canConfigureNotifications ? (
                     <>
@@ -543,6 +626,31 @@ export function ConversationHeader({
             >
               <Users size={ICON.lg} />
             </IconButton>
+            {managementMenuItems && (
+              <div className="conversation-header-more" ref={moreWrapRef}>
+                <IconButton
+                  label="会话管理"
+                  aria-haspopup="menu"
+                  aria-expanded={moreOpen}
+                  onClick={() => setMoreOpen((open) => !open)}
+                >
+                  <MoreHorizontal size={ICON.lg} />
+                </IconButton>
+                {moreOpen && (
+                  <div
+                    className="menu conversation-header-more-menu"
+                    role="menu"
+                    aria-label="会话管理"
+                    tabIndex={-1}
+                    onKeyDown={(event) => {
+                      handleRovingKeys(event, '[role="menuitem"]');
+                    }}
+                  >
+                    {managementMenuItems}
+                  </div>
+                )}
+              </div>
+            )}
           </>
         )}
       </div>

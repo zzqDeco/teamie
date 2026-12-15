@@ -21,6 +21,9 @@ func (s *Service) PinMessage(ctx context.Context, user domain.User, conversation
 		if err != nil {
 			return err
 		}
+		if c.ArchivedAt != nil {
+			return domain.ErrConversationArchived()
+		}
 		m, err := s.Messages.GetMessage(txCtx, conversationID, messageID)
 		if err != nil {
 			return err
@@ -72,6 +75,9 @@ func (s *Service) UnpinMessage(ctx context.Context, userID, conversationID, mess
 		c, err := s.Conversations.LockConversation(txCtx, conversationID, userID)
 		if err != nil {
 			return err
+		}
+		if c.ArchivedAt != nil {
+			return domain.ErrConversationArchived()
 		}
 		exists, err := s.Messages.MessageExistsInConversation(txCtx, messageID, conversationID)
 		if err != nil {

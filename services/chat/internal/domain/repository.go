@@ -46,6 +46,9 @@ type WorkspaceRepository interface {
 	WorkspaceMemberExists(ctx context.Context, workspaceID, userID string) (bool, error)
 	LockWorkspaceByIDForUpdate(ctx context.Context, workspaceID string) error
 	InsertWorkspace(ctx context.Context, ws Workspace) (time.Time, error)
+	UpdateWorkspaceName(ctx context.Context, workspaceID, name string) (Workspace, error)
+	GetWorkspaceMemberWithGrantor(ctx context.Context, workspaceID, userID string) (role string, grantedBy *string, found bool, err error)
+	TransferWorkspaceOwner(ctx context.Context, workspaceID, oldOwnerID, newOwnerID string) (Workspace, error)
 	InsertWorkspaceMember(ctx context.Context, workspaceID, userID, role string, grantedBy *string, onConflictDoNothing bool) (bool, error)
 	ListWorkspaceMembers(ctx context.Context, workspaceID string) ([]Member, error)
 	WorkspaceMemberIDs(ctx context.Context, workspaceID string) ([]string, error)
@@ -71,6 +74,9 @@ type ConversationRepository interface {
 	GetConversationWorkspaceID(ctx context.Context, conversationID string) (string, error)
 	FindDirectConversationByPairKey(ctx context.Context, workspaceID, pairKey string) (string, bool, error)
 	InsertConversation(ctx context.Context, c Conversation, pairKey string) (time.Time, error)
+	UpdateConversationMeta(ctx context.Context, conversationID string, name, topic *string) (bool, error)
+	SetConversationArchived(ctx context.Context, conversationID string, archived bool, actorID string) (bool, error)
+	CountActiveChannels(ctx context.Context, workspaceID string) (int, error)
 	InsertConversationMember(ctx context.Context, conversationID, userID string, onConflictDoNothing bool) (bool, error)
 	DeleteConversationMember(ctx context.Context, conversationID, userID string) error
 	DeleteConversationCascade(ctx context.Context, conversationID string) error

@@ -3,6 +3,7 @@ import { createModelGatewayClient } from "./model-gateway";
 import { createMarketplaceClient } from "./marketplace";
 import { createProfileClient } from "./profile";
 import { createPushClient } from "./push";
+import { createWorkspaceManagementClient } from "./workspace-management";
 import {
   IDL_ROUTES, type AgentListResp, type AgentResp, type AttachmentResp,
   type ChangePasswordReq, type CreateAgentReq, type CreateWorkspaceReq,
@@ -31,6 +32,7 @@ export * from "./types";
 export * from "./transport";
 export * from "./normalizers";
 export { userAvatarUrl } from "./profile";
+export type { UpdateConversationInput } from "./workspace-management";
 
 export class TeamieClient {
   csrfToken = "";
@@ -475,6 +477,12 @@ export class TeamieClient {
   pushSubscriptions = this.#push.pushSubscriptions;
   upsertPushSubscription = this.#push.upsertPushSubscription;
   deletePushSubscription = this.#push.deletePushSubscription;
+  #management = createWorkspaceManagementClient(this);
+  updateWorkspace = this.#management.updateWorkspace;
+  transferWorkspaceOwner = this.#management.transferWorkspaceOwner;
+  updateConversation = this.#management.updateConversation;
+  archiveConversation = this.#management.archiveConversation;
+  unarchiveConversation = this.#management.unarchiveConversation;
   sync = (cursor: string) =>
     this.#request<SyncPage>(
       `${IDL_ROUTES.Sync.clientPath}?cursor=${part(cursor)}&limit=100`,

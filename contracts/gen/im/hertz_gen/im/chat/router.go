@@ -49,6 +49,8 @@ type ChatHTTPServer = ChatHTTPService
 const (
 	PatternGetBootstrap = "GET /api/v1/bootstrap"
 	PatternCreateWorkspace = "POST /api/v1/workspaces"
+	PatternUpdateWorkspace = "PATCH /api/v1/workspaces/{id}"
+	PatternTransferWorkspaceOwner = "POST /api/v1/workspaces/{id}/owner"
 	PatternListWorkspaceMembers = "GET /api/v1/workspaces/{id}/members"
 	PatternCreateWorkspaceInvite = "POST /api/v1/workspaces/{id}/invites"
 	PatternGetInvite = "GET /api/v1/invites/{code}"
@@ -56,6 +58,9 @@ const (
 	PatternRemoveWorkspaceMember = "DELETE /api/v1/workspaces/{id}/members/{userId}"
 	PatternListConversations = "GET /api/v1/workspaces/{id}/conversations"
 	PatternCreateConversation = "POST /api/v1/workspaces/{id}/conversations"
+	PatternUpdateConversation = "PATCH /api/v1/conversations/{id}"
+	PatternArchiveConversation = "POST /api/v1/conversations/{id}/archive"
+	PatternUnarchiveConversation = "DELETE /api/v1/conversations/{id}/archive"
 	PatternAddConversationMember = "POST /api/v1/conversations/{id}/members"
 	PatternRemoveConversationMember = "DELETE /api/v1/conversations/{id}/members/{userId}"
 	PatternDeleteConversation = "DELETE /api/v1/conversations/{id}"
@@ -94,10 +99,12 @@ const (
 	PatternDeleteAnnouncement = "DELETE /api/v1/admin/announcements/{id}"
 )
 
-// ChatHTTPServiceRoutes lists all 45 route specifications declared on ChatHTTPService.
+// ChatHTTPServiceRoutes lists all 50 route specifications declared on ChatHTTPService.
 var ChatHTTPServiceRoutes = []RouteSpec{
 	{Name: "GetBootstrap", Method: "GET", Path: "/api/v1/bootstrap", MuxPattern: PatternGetBootstrap, RequestType: "GetBootstrapReq", ResponseType: "BootstrapResp"},
 	{Name: "CreateWorkspace", Method: "POST", Path: "/api/v1/workspaces", MuxPattern: PatternCreateWorkspace, RequestType: "CreateWorkspaceReq", ResponseType: "CreateWorkspaceResp"},
+	{Name: "UpdateWorkspace", Method: "PATCH", Path: "/api/v1/workspaces/:id", MuxPattern: PatternUpdateWorkspace, RequestType: "UpdateWorkspaceReq", ResponseType: "WorkspaceResp"},
+	{Name: "TransferWorkspaceOwner", Method: "POST", Path: "/api/v1/workspaces/:id/owner", MuxPattern: PatternTransferWorkspaceOwner, RequestType: "TransferWorkspaceOwnerReq", ResponseType: "WorkspaceResp"},
 	{Name: "ListWorkspaceMembers", Method: "GET", Path: "/api/v1/workspaces/:id/members", MuxPattern: PatternListWorkspaceMembers, RequestType: "ListWorkspaceMembersReq", ResponseType: "ListWorkspaceMembersResp"},
 	{Name: "CreateWorkspaceInvite", Method: "POST", Path: "/api/v1/workspaces/:id/invites", MuxPattern: PatternCreateWorkspaceInvite, RequestType: "CreateWorkspaceInviteReq", ResponseType: "CreateWorkspaceInviteResp"},
 	{Name: "GetInvite", Method: "GET", Path: "/api/v1/invites/:code", MuxPattern: PatternGetInvite, RequestType: "GetInviteReq", ResponseType: "GetInviteResp"},
@@ -105,6 +112,9 @@ var ChatHTTPServiceRoutes = []RouteSpec{
 	{Name: "RemoveWorkspaceMember", Method: "DELETE", Path: "/api/v1/workspaces/:id/members/:userId", MuxPattern: PatternRemoveWorkspaceMember, RequestType: "RemoveWorkspaceMemberReq", ResponseType: "EmptyResp"},
 	{Name: "ListConversations", Method: "GET", Path: "/api/v1/workspaces/:id/conversations", MuxPattern: PatternListConversations, RequestType: "ListConversationsReq", ResponseType: "ListConversationsResp"},
 	{Name: "CreateConversation", Method: "POST", Path: "/api/v1/workspaces/:id/conversations", MuxPattern: PatternCreateConversation, RequestType: "CreateConversationReq", ResponseType: "ConversationResp"},
+	{Name: "UpdateConversation", Method: "PATCH", Path: "/api/v1/conversations/:id", MuxPattern: PatternUpdateConversation, RequestType: "UpdateConversationReq", ResponseType: "ConversationResp"},
+	{Name: "ArchiveConversation", Method: "POST", Path: "/api/v1/conversations/:id/archive", MuxPattern: PatternArchiveConversation, RequestType: "ArchiveConversationReq", ResponseType: "ConversationResp"},
+	{Name: "UnarchiveConversation", Method: "DELETE", Path: "/api/v1/conversations/:id/archive", MuxPattern: PatternUnarchiveConversation, RequestType: "UnarchiveConversationReq", ResponseType: "ConversationResp"},
 	{Name: "AddConversationMember", Method: "POST", Path: "/api/v1/conversations/:id/members", MuxPattern: PatternAddConversationMember, RequestType: "AddConversationMemberReq", ResponseType: "ConversationResp"},
 	{Name: "RemoveConversationMember", Method: "DELETE", Path: "/api/v1/conversations/:id/members/:userId", MuxPattern: PatternRemoveConversationMember, RequestType: "RemoveConversationMemberReq", ResponseType: "ConversationResp"},
 	{Name: "DeleteConversation", Method: "DELETE", Path: "/api/v1/conversations/:id", MuxPattern: PatternDeleteConversation, RequestType: "DeleteConversationReq", ResponseType: "EmptyResp"},
@@ -147,6 +157,8 @@ var ChatHTTPServiceRoutes = []RouteSpec{
 type ChatHTTPServiceRouteHandlers struct {
 	GetBootstrap http.HandlerFunc
 	CreateWorkspace http.HandlerFunc
+	UpdateWorkspace http.HandlerFunc
+	TransferWorkspaceOwner http.HandlerFunc
 	ListWorkspaceMembers http.HandlerFunc
 	CreateWorkspaceInvite http.HandlerFunc
 	GetInvite http.HandlerFunc
@@ -154,6 +166,9 @@ type ChatHTTPServiceRouteHandlers struct {
 	RemoveWorkspaceMember http.HandlerFunc
 	ListConversations http.HandlerFunc
 	CreateConversation http.HandlerFunc
+	UpdateConversation http.HandlerFunc
+	ArchiveConversation http.HandlerFunc
+	UnarchiveConversation http.HandlerFunc
 	AddConversationMember http.HandlerFunc
 	RemoveConversationMember http.HandlerFunc
 	DeleteConversation http.HandlerFunc
@@ -202,6 +217,14 @@ func RegisterChatHTTPServiceRoutes(mux *http.ServeMux, h ChatHTTPServiceRouteHan
 		panic("ChatHTTPServiceRouteHandlers.CreateWorkspace (" + PatternCreateWorkspace + ") is nil")
 	}
 	mux.HandleFunc(PatternCreateWorkspace, h.CreateWorkspace)
+	if h.UpdateWorkspace == nil {
+		panic("ChatHTTPServiceRouteHandlers.UpdateWorkspace (" + PatternUpdateWorkspace + ") is nil")
+	}
+	mux.HandleFunc(PatternUpdateWorkspace, h.UpdateWorkspace)
+	if h.TransferWorkspaceOwner == nil {
+		panic("ChatHTTPServiceRouteHandlers.TransferWorkspaceOwner (" + PatternTransferWorkspaceOwner + ") is nil")
+	}
+	mux.HandleFunc(PatternTransferWorkspaceOwner, h.TransferWorkspaceOwner)
 	if h.ListWorkspaceMembers == nil {
 		panic("ChatHTTPServiceRouteHandlers.ListWorkspaceMembers (" + PatternListWorkspaceMembers + ") is nil")
 	}
@@ -230,6 +253,18 @@ func RegisterChatHTTPServiceRoutes(mux *http.ServeMux, h ChatHTTPServiceRouteHan
 		panic("ChatHTTPServiceRouteHandlers.CreateConversation (" + PatternCreateConversation + ") is nil")
 	}
 	mux.HandleFunc(PatternCreateConversation, h.CreateConversation)
+	if h.UpdateConversation == nil {
+		panic("ChatHTTPServiceRouteHandlers.UpdateConversation (" + PatternUpdateConversation + ") is nil")
+	}
+	mux.HandleFunc(PatternUpdateConversation, h.UpdateConversation)
+	if h.ArchiveConversation == nil {
+		panic("ChatHTTPServiceRouteHandlers.ArchiveConversation (" + PatternArchiveConversation + ") is nil")
+	}
+	mux.HandleFunc(PatternArchiveConversation, h.ArchiveConversation)
+	if h.UnarchiveConversation == nil {
+		panic("ChatHTTPServiceRouteHandlers.UnarchiveConversation (" + PatternUnarchiveConversation + ") is nil")
+	}
+	mux.HandleFunc(PatternUnarchiveConversation, h.UnarchiveConversation)
 	if h.AddConversationMember == nil {
 		panic("ChatHTTPServiceRouteHandlers.AddConversationMember (" + PatternAddConversationMember + ") is nil")
 	}
@@ -438,6 +473,84 @@ func RegisterChatHTTPServiceHertzServer(r *route.RouterGroup, srv ChatHTTPServer
 				return
 			}
 			resp, err := srv.CreateWorkspace(ctx, &req)
+			if err != nil {
+				m.WriteDomainError(ctx, c, err)
+				return
+			}
+			m.WriteOK(ctx, c, resp)
+		})
+	}
+	if hasHMW {
+		if hfn := hmw.HertzHandler(RouteSpec{Name: "UpdateWorkspace", Method: "PATCH", Path: "/api/v1/workspaces/:id", MuxPattern: PatternUpdateWorkspace, RequestType: "UpdateWorkspaceReq", ResponseType: "WorkspaceResp"}); hfn != nil {
+			r.PATCH("/api/v1/workspaces/:id", hfn)
+		} else {
+			r.PATCH("/api/v1/workspaces/:id", func(ctx context.Context, c *app.RequestContext) {
+				var req UpdateWorkspaceReq
+				if err := c.BindAndValidate(&req); err != nil {
+					m.WriteBindError(ctx, c, err)
+					return
+				}
+				if req.ID == "" {
+					req.ID = c.Param("id")
+				}
+				resp, err := srv.UpdateWorkspace(ctx, &req)
+				if err != nil {
+					m.WriteDomainError(ctx, c, err)
+					return
+				}
+				m.WriteOK(ctx, c, resp)
+			})
+		}
+	} else {
+		r.PATCH("/api/v1/workspaces/:id", func(ctx context.Context, c *app.RequestContext) {
+			var req UpdateWorkspaceReq
+			if err := c.BindAndValidate(&req); err != nil {
+				m.WriteBindError(ctx, c, err)
+				return
+			}
+			if req.ID == "" {
+				req.ID = c.Param("id")
+			}
+			resp, err := srv.UpdateWorkspace(ctx, &req)
+			if err != nil {
+				m.WriteDomainError(ctx, c, err)
+				return
+			}
+			m.WriteOK(ctx, c, resp)
+		})
+	}
+	if hasHMW {
+		if hfn := hmw.HertzHandler(RouteSpec{Name: "TransferWorkspaceOwner", Method: "POST", Path: "/api/v1/workspaces/:id/owner", MuxPattern: PatternTransferWorkspaceOwner, RequestType: "TransferWorkspaceOwnerReq", ResponseType: "WorkspaceResp"}); hfn != nil {
+			r.POST("/api/v1/workspaces/:id/owner", hfn)
+		} else {
+			r.POST("/api/v1/workspaces/:id/owner", func(ctx context.Context, c *app.RequestContext) {
+				var req TransferWorkspaceOwnerReq
+				if err := c.BindAndValidate(&req); err != nil {
+					m.WriteBindError(ctx, c, err)
+					return
+				}
+				if req.ID == "" {
+					req.ID = c.Param("id")
+				}
+				resp, err := srv.TransferWorkspaceOwner(ctx, &req)
+				if err != nil {
+					m.WriteDomainError(ctx, c, err)
+					return
+				}
+				m.WriteOK(ctx, c, resp)
+			})
+		}
+	} else {
+		r.POST("/api/v1/workspaces/:id/owner", func(ctx context.Context, c *app.RequestContext) {
+			var req TransferWorkspaceOwnerReq
+			if err := c.BindAndValidate(&req); err != nil {
+				m.WriteBindError(ctx, c, err)
+				return
+			}
+			if req.ID == "" {
+				req.ID = c.Param("id")
+			}
+			resp, err := srv.TransferWorkspaceOwner(ctx, &req)
 			if err != nil {
 				m.WriteDomainError(ctx, c, err)
 				return
@@ -723,6 +836,123 @@ func RegisterChatHTTPServiceHertzServer(r *route.RouterGroup, srv ChatHTTPServer
 				req.IdempotencyKey = &v
 			}
 			resp, err := srv.CreateConversation(ctx, &req)
+			if err != nil {
+				m.WriteDomainError(ctx, c, err)
+				return
+			}
+			m.WriteOK(ctx, c, resp)
+		})
+	}
+	if hasHMW {
+		if hfn := hmw.HertzHandler(RouteSpec{Name: "UpdateConversation", Method: "PATCH", Path: "/api/v1/conversations/:id", MuxPattern: PatternUpdateConversation, RequestType: "UpdateConversationReq", ResponseType: "ConversationResp"}); hfn != nil {
+			r.PATCH("/api/v1/conversations/:id", hfn)
+		} else {
+			r.PATCH("/api/v1/conversations/:id", func(ctx context.Context, c *app.RequestContext) {
+				var req UpdateConversationReq
+				if err := c.BindAndValidate(&req); err != nil {
+					m.WriteBindError(ctx, c, err)
+					return
+				}
+				if req.ID == "" {
+					req.ID = c.Param("id")
+				}
+				resp, err := srv.UpdateConversation(ctx, &req)
+				if err != nil {
+					m.WriteDomainError(ctx, c, err)
+					return
+				}
+				m.WriteOK(ctx, c, resp)
+			})
+		}
+	} else {
+		r.PATCH("/api/v1/conversations/:id", func(ctx context.Context, c *app.RequestContext) {
+			var req UpdateConversationReq
+			if err := c.BindAndValidate(&req); err != nil {
+				m.WriteBindError(ctx, c, err)
+				return
+			}
+			if req.ID == "" {
+				req.ID = c.Param("id")
+			}
+			resp, err := srv.UpdateConversation(ctx, &req)
+			if err != nil {
+				m.WriteDomainError(ctx, c, err)
+				return
+			}
+			m.WriteOK(ctx, c, resp)
+		})
+	}
+	if hasHMW {
+		if hfn := hmw.HertzHandler(RouteSpec{Name: "ArchiveConversation", Method: "POST", Path: "/api/v1/conversations/:id/archive", MuxPattern: PatternArchiveConversation, RequestType: "ArchiveConversationReq", ResponseType: "ConversationResp"}); hfn != nil {
+			r.POST("/api/v1/conversations/:id/archive", hfn)
+		} else {
+			r.POST("/api/v1/conversations/:id/archive", func(ctx context.Context, c *app.RequestContext) {
+				var req ArchiveConversationReq
+				if err := c.BindAndValidate(&req); err != nil {
+					m.WriteBindError(ctx, c, err)
+					return
+				}
+				if req.ID == "" {
+					req.ID = c.Param("id")
+				}
+				resp, err := srv.ArchiveConversation(ctx, &req)
+				if err != nil {
+					m.WriteDomainError(ctx, c, err)
+					return
+				}
+				m.WriteOK(ctx, c, resp)
+			})
+		}
+	} else {
+		r.POST("/api/v1/conversations/:id/archive", func(ctx context.Context, c *app.RequestContext) {
+			var req ArchiveConversationReq
+			if err := c.BindAndValidate(&req); err != nil {
+				m.WriteBindError(ctx, c, err)
+				return
+			}
+			if req.ID == "" {
+				req.ID = c.Param("id")
+			}
+			resp, err := srv.ArchiveConversation(ctx, &req)
+			if err != nil {
+				m.WriteDomainError(ctx, c, err)
+				return
+			}
+			m.WriteOK(ctx, c, resp)
+		})
+	}
+	if hasHMW {
+		if hfn := hmw.HertzHandler(RouteSpec{Name: "UnarchiveConversation", Method: "DELETE", Path: "/api/v1/conversations/:id/archive", MuxPattern: PatternUnarchiveConversation, RequestType: "UnarchiveConversationReq", ResponseType: "ConversationResp"}); hfn != nil {
+			r.DELETE("/api/v1/conversations/:id/archive", hfn)
+		} else {
+			r.DELETE("/api/v1/conversations/:id/archive", func(ctx context.Context, c *app.RequestContext) {
+				var req UnarchiveConversationReq
+				if err := c.BindAndValidate(&req); err != nil {
+					m.WriteBindError(ctx, c, err)
+					return
+				}
+				if req.ID == "" {
+					req.ID = c.Param("id")
+				}
+				resp, err := srv.UnarchiveConversation(ctx, &req)
+				if err != nil {
+					m.WriteDomainError(ctx, c, err)
+					return
+				}
+				m.WriteOK(ctx, c, resp)
+			})
+		}
+	} else {
+		r.DELETE("/api/v1/conversations/:id/archive", func(ctx context.Context, c *app.RequestContext) {
+			var req UnarchiveConversationReq
+			if err := c.BindAndValidate(&req); err != nil {
+				m.WriteBindError(ctx, c, err)
+				return
+			}
+			if req.ID == "" {
+				req.ID = c.Param("id")
+			}
+			resp, err := srv.UnarchiveConversation(ctx, &req)
 			if err != nil {
 				m.WriteDomainError(ctx, c, err)
 				return
@@ -2435,6 +2665,46 @@ func RegisterChatHTTPServer(mux *http.ServeMux, srv ChatHTTPServer, m HTTPRespon
 		}
 		h.CreateWorkspace = fn
 	}
+	if h.UpdateWorkspace == nil {
+		fn := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var req UpdateWorkspaceReq
+			if err := m.DecodeRequest(w, r, &req); err != nil {
+				m.WriteBindErrorHTTP(w, r, err)
+				return
+			}
+			req.ID = r.PathValue("id")
+			resp, err := srv.UpdateWorkspace(r.Context(), &req)
+			if err != nil {
+				m.WriteDomainErrorHTTP(w, r, err)
+				return
+			}
+			m.WriteOKHTTP(w, r, http.StatusOK, resp)
+		})
+		if hasMW {
+			fn = mw.WrapRoute(RouteSpec{Name: "UpdateWorkspace", Method: "PATCH", Path: "/api/v1/workspaces/:id", MuxPattern: PatternUpdateWorkspace, RequestType: "UpdateWorkspaceReq", ResponseType: "WorkspaceResp"}, fn)
+		}
+		h.UpdateWorkspace = fn
+	}
+	if h.TransferWorkspaceOwner == nil {
+		fn := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var req TransferWorkspaceOwnerReq
+			if err := m.DecodeRequest(w, r, &req); err != nil {
+				m.WriteBindErrorHTTP(w, r, err)
+				return
+			}
+			req.ID = r.PathValue("id")
+			resp, err := srv.TransferWorkspaceOwner(r.Context(), &req)
+			if err != nil {
+				m.WriteDomainErrorHTTP(w, r, err)
+				return
+			}
+			m.WriteOKHTTP(w, r, http.StatusOK, resp)
+		})
+		if hasMW {
+			fn = mw.WrapRoute(RouteSpec{Name: "TransferWorkspaceOwner", Method: "POST", Path: "/api/v1/workspaces/:id/owner", MuxPattern: PatternTransferWorkspaceOwner, RequestType: "TransferWorkspaceOwnerReq", ResponseType: "WorkspaceResp"}, fn)
+		}
+		h.TransferWorkspaceOwner = fn
+	}
 	if h.ListWorkspaceMembers == nil {
 		fn := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			var req ListWorkspaceMembersReq
@@ -2554,6 +2824,58 @@ func RegisterChatHTTPServer(mux *http.ServeMux, srv ChatHTTPServer, m HTTPRespon
 			fn = mw.WrapRoute(RouteSpec{Name: "CreateConversation", Method: "POST", Path: "/api/v1/workspaces/:id/conversations", MuxPattern: PatternCreateConversation, RequestType: "CreateConversationReq", ResponseType: "ConversationResp"}, fn)
 		}
 		h.CreateConversation = fn
+	}
+	if h.UpdateConversation == nil {
+		fn := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var req UpdateConversationReq
+			if err := m.DecodeRequest(w, r, &req); err != nil {
+				m.WriteBindErrorHTTP(w, r, err)
+				return
+			}
+			req.ID = r.PathValue("id")
+			resp, err := srv.UpdateConversation(r.Context(), &req)
+			if err != nil {
+				m.WriteDomainErrorHTTP(w, r, err)
+				return
+			}
+			m.WriteOKHTTP(w, r, http.StatusOK, resp)
+		})
+		if hasMW {
+			fn = mw.WrapRoute(RouteSpec{Name: "UpdateConversation", Method: "PATCH", Path: "/api/v1/conversations/:id", MuxPattern: PatternUpdateConversation, RequestType: "UpdateConversationReq", ResponseType: "ConversationResp"}, fn)
+		}
+		h.UpdateConversation = fn
+	}
+	if h.ArchiveConversation == nil {
+		fn := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var req ArchiveConversationReq
+			req.ID = r.PathValue("id")
+			resp, err := srv.ArchiveConversation(r.Context(), &req)
+			if err != nil {
+				m.WriteDomainErrorHTTP(w, r, err)
+				return
+			}
+			m.WriteOKHTTP(w, r, http.StatusOK, resp)
+		})
+		if hasMW {
+			fn = mw.WrapRoute(RouteSpec{Name: "ArchiveConversation", Method: "POST", Path: "/api/v1/conversations/:id/archive", MuxPattern: PatternArchiveConversation, RequestType: "ArchiveConversationReq", ResponseType: "ConversationResp"}, fn)
+		}
+		h.ArchiveConversation = fn
+	}
+	if h.UnarchiveConversation == nil {
+		fn := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var req UnarchiveConversationReq
+			req.ID = r.PathValue("id")
+			resp, err := srv.UnarchiveConversation(r.Context(), &req)
+			if err != nil {
+				m.WriteDomainErrorHTTP(w, r, err)
+				return
+			}
+			m.WriteOKHTTP(w, r, http.StatusOK, resp)
+		})
+		if hasMW {
+			fn = mw.WrapRoute(RouteSpec{Name: "UnarchiveConversation", Method: "DELETE", Path: "/api/v1/conversations/:id/archive", MuxPattern: PatternUnarchiveConversation, RequestType: "UnarchiveConversationReq", ResponseType: "ConversationResp"}, fn)
+		}
+		h.UnarchiveConversation = fn
 	}
 	if h.AddConversationMember == nil {
 		fn := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

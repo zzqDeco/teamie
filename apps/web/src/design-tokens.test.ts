@@ -24,6 +24,7 @@ const modularStyleFiles = [
   "styles/gateway.css",
   "styles/gateway-ops.css",
   "styles/marketplace.css",
+  "styles/im-management.css",
   "styles/utilities.css",
 ];
 const modularLayoutFiles = [

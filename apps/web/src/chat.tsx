@@ -18,6 +18,7 @@ import { refreshConversationPins } from "./chat/conversation-context-loader";
 import { typingStore } from "./typing-store";
 import { presenceStore, receiptStore } from "./engagement-store";
 import { applyProfileUpdatedHint } from "./profile/status-format";
+import { applyWorkspaceUpdatedEvents } from "./shell/workspace-sync";
 import { errorText, isNetworkError } from "./errors";
 export { errorText, isNetworkError };
 export type Connection =
@@ -56,10 +57,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   updateUserRef.current = updateUser;
   const appliedBootstrap = useRef<ObservedBootstrap | null>(null);
   const userId = user!.id;
-  const cachedBootstrap = useMemo(
-    () => readOfflineBootstrap(userId),
-    [userId],
-  );
+  const cachedBootstrap = useMemo(() => readOfflineBootstrap(userId), [userId]);
   const query = useQuery({
     queryKey: ["bootstrap", userId],
     queryFn: observedBootstrap,
@@ -245,6 +243,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
               void client.invalidateQueries({ queryKey: ["workspaceAgents"] });
             }
             chatStore.apply(page);
+            applyWorkspaceUpdatedEvents(client, userId, page.events);
             for (const event of page.events) {
               const pinConvId =
                 event.type === "pin.updated"

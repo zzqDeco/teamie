@@ -196,6 +196,7 @@ export interface WorkspaceDTO {
   name: string;
   createdBy: string;
   createdAt: string;
+  ownerId?: string;
 }
 
 export interface InviteWorkspaceDTO {
@@ -225,6 +226,9 @@ export interface ConversationDTO {
   canManageMembers: boolean;
   notificationLevel?: string;
   manualUnreadSeq?: number;
+  topic?: string;
+  archivedAt?: string;
+  archivedBy?: string;
 }
 
 export interface AttachmentImageDTO {
@@ -318,6 +322,7 @@ export interface EventDTO {
   pinsVersion?: string;
   saved?: boolean;
   savedAt?: string;
+  workspace?: WorkspaceDTO;
 }
 
 export interface AttentionConversationDTO {
@@ -376,6 +381,20 @@ export interface CreateWorkspaceReq {
 export interface CreateWorkspaceResp {
   workspace: WorkspaceDTO;
   conversation: ConversationDTO;
+}
+
+export interface WorkspaceResp {
+  workspace: WorkspaceDTO;
+}
+
+export interface UpdateWorkspaceReq {
+  id: string;
+  name: string;
+}
+
+export interface TransferWorkspaceOwnerReq {
+  id: string;
+  targetUserId: string;
 }
 
 export interface ListWorkspaceMembersReq {
@@ -451,6 +470,20 @@ export interface RemoveConversationMemberReq {
 }
 
 export interface DeleteConversationReq {
+  id: string;
+}
+
+export interface UpdateConversationReq {
+  id: string;
+  name?: string;
+  topic?: string;
+}
+
+export interface ArchiveConversationReq {
+  id: string;
+}
+
+export interface UnarchiveConversationReq {
   id: string;
 }
 
@@ -1680,6 +1713,24 @@ export const IDL_ROUTES = {
     requestType: "CreateWorkspaceReq",
     responseType: "CreateWorkspaceResp",
   },
+  UpdateWorkspace: {
+    service: "ChatHTTPService",
+    namespace: "im.chat",
+    method: "PATCH",
+    path: "/api/v1/workspaces/:id",
+    clientPath: "/workspaces/:id",
+    requestType: "UpdateWorkspaceReq",
+    responseType: "WorkspaceResp",
+  },
+  TransferWorkspaceOwner: {
+    service: "ChatHTTPService",
+    namespace: "im.chat",
+    method: "POST",
+    path: "/api/v1/workspaces/:id/owner",
+    clientPath: "/workspaces/:id/owner",
+    requestType: "TransferWorkspaceOwnerReq",
+    responseType: "WorkspaceResp",
+  },
   ListWorkspaceMembers: {
     service: "ChatHTTPService",
     namespace: "im.chat",
@@ -1741,6 +1792,33 @@ export const IDL_ROUTES = {
     path: "/api/v1/workspaces/:id/conversations",
     clientPath: "/workspaces/:id/conversations",
     requestType: "CreateConversationReq",
+    responseType: "ConversationResp",
+  },
+  UpdateConversation: {
+    service: "ChatHTTPService",
+    namespace: "im.chat",
+    method: "PATCH",
+    path: "/api/v1/conversations/:id",
+    clientPath: "/conversations/:id",
+    requestType: "UpdateConversationReq",
+    responseType: "ConversationResp",
+  },
+  ArchiveConversation: {
+    service: "ChatHTTPService",
+    namespace: "im.chat",
+    method: "POST",
+    path: "/api/v1/conversations/:id/archive",
+    clientPath: "/conversations/:id/archive",
+    requestType: "ArchiveConversationReq",
+    responseType: "ConversationResp",
+  },
+  UnarchiveConversation: {
+    service: "ChatHTTPService",
+    namespace: "im.chat",
+    method: "DELETE",
+    path: "/api/v1/conversations/:id/archive",
+    clientPath: "/conversations/:id/archive",
+    requestType: "UnarchiveConversationReq",
     responseType: "ConversationResp",
   },
   AddConversationMember: {

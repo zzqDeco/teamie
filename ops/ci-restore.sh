@@ -67,11 +67,14 @@ SQL
     "${pg[@]}" psql -U postgres -d teamie_chat -v ON_ERROR_STOP=1 < services/chat/internal/infra/pg/migrations/012_collaboration.sql >/dev/null
     "${pg[@]}" psql -U postgres -d teamie_chat -v ON_ERROR_STOP=1 < services/chat/internal/infra/pg/migrations/013_group_deletion.sql >/dev/null
     "${pg[@]}" psql -U postgres -d teamie_chat -v ON_ERROR_STOP=1 < services/chat/internal/infra/pg/migrations/014_search_and_gallery_indexes.sql >/dev/null
+    "${pg[@]}" psql -U postgres -d teamie_chat -v ON_ERROR_STOP=1 < services/chat/internal/infra/pg/migrations/015_im_management_pins_batch_forward.sql >/dev/null
     "${pg[@]}" psql -U postgres -d teamie_chat -v ON_ERROR_STOP=1 <<'SQL'
-INSERT INTO chat_schema_migrations(version) VALUES(10),(11),(12),(13),(14) ON CONFLICT DO NOTHING;
+INSERT INTO chat_schema_migrations(version) VALUES(10),(11),(12),(13),(14),(15) ON CONFLICT DO NOTHING;
 INSERT INTO platform_announcements(id,title,body,author_id,author_name) VALUES('restore-announcement','Teamie v0.4.6','### 更新说明\n- 新增平台公告','owner','Owner');
 INSERT INTO platform_announcement_reads(user_id,read_seq) VALUES('owner',1);
-INSERT INTO conversations(id,workspace_id,type,name) VALUES('restore-conversation','restore-workspace','channel','general');
+INSERT INTO conversations(id,workspace_id,type,name,topic) VALUES('restore-conversation','restore-workspace','channel','general','General release updates');
+INSERT INTO conversations(id,workspace_id,type,name,topic,archived_at,archived_by) VALUES('restore-archived-channel','restore-workspace','channel','legacy','Retired channel',now(),'owner');
+INSERT INTO user_pinned_conversations(user_id,conversation_id) VALUES('owner','restore-conversation');
 INSERT INTO conversation_mutations(actor_id,request_key,request_hash,conversation_id) VALUES('owner','restore-group','fixture-hash','restore-conversation');
 INSERT INTO messages(id,conversation_id,sender_id,sender_name,sender_kind,client_message_id,seq,body,original_body_hash,attachments,original_attachment_ids)
 VALUES('restore-message','restore-conversation','owner','Owner','human','restore-send',1,'','fixture',
@@ -89,6 +92,10 @@ VALUES('restore-conversation','restore-message','🟢','owner'),
       ('restore-conversation','restore-message','🟢','reader');
 INSERT INTO messages(id,conversation_id,sender_id,sender_name,sender_kind,client_message_id,seq,body,original_body_hash,reactions_version)
 VALUES('restore-empty-reactions','restore-conversation','owner','Owner','human','restore-empty-send',2,'Persist the empty reaction watermark','fixture',4);
+INSERT INTO messages(id,conversation_id,sender_id,sender_name,sender_kind,client_message_id,seq,body,original_body_hash,forwarded_bundle,forward_bundle_source_conversation_id,forward_bundle_source_message_ids)
+VALUES('restore-bundle-message','restore-conversation','owner','Owner','human','restore-bundle-send',3,'','fixture','{"title":"#general 的聊天记录","sourceConversationId":"restore-conversation","sourceConversationType":"channel","itemCount":1,"preview":[{"senderName":"Owner","senderKind":"human","preview":"Bundle line"}]}'::jsonb,'restore-conversation','{restore-message}');
+INSERT INTO forwarded_bundle_items(message_id,item_index,source_message_id,sender_id,sender_name,sender_kind,original_created_at,body)
+VALUES('restore-bundle-message',0,'restore-message','owner','Owner','human',now(),'Bundle line');
 INSERT INTO conversation_notification_levels(conversation_id,user_id,level)
 VALUES('restore-conversation','owner','mentions'),('restore-conversation','reader','none');
 INSERT INTO conversation_pins(conversation_id,message_id,pinned_by,pinned_by_name)
@@ -251,7 +258,10 @@ SQL
     [[ $actual == '00fffe80890a0d:binary.restore.bin:restore-attachment:restore-attachment' ]] || { echo 'Chat attachment binary restore verification failed.' >&2; exit 1; }
     actual=$("${pg[@]}" psql -U postgres -d restore_chat -At -v ON_ERROR_STOP=1 -c \
       "SELECT (SELECT string_agg(version::text,',' ORDER BY version) FROM chat_schema_migrations)||':'||(SELECT attachment_id FROM attachment_uploads WHERE uploader_id='owner' AND upload_key='restore-upload')||':'||(SELECT count(*) FROM attachment_uploads WHERE upload_key='restore-removed' AND attachment_id IS NULL)||':'||(SELECT count(*) FROM attachment_uploads WHERE upload_key='restore-deleted-group-upload' AND conversation_id='restore-deleted-group' AND attachment_id IS NULL)||':'||(to_regclass('public.marketplace_apps') IS NULL)::text;")
-    [[ $actual == '1,2,3,4,5,6,7,8,9,10,11,12,13,14:restore-attachment:1:1:true' ]] || { echo 'Chat upload receipts, tombstones and retired marketplace cleanup verification failed.' >&2; exit 1; }
+    [[ $actual == '1,2,3,4,5,6,7,8,9,10,11,12,13,14,15:restore-attachment:1:1:true' ]] || { echo 'Chat upload receipts, tombstones and retired marketplace cleanup verification failed.' >&2; exit 1; }
+    actual=$("${pg[@]}" psql -U postgres -d restore_chat -At -v ON_ERROR_STOP=1 -c \
+      "SELECT (SELECT owner_id FROM workspaces WHERE id='restore-workspace')||':'||(SELECT topic FROM conversations WHERE id='restore-conversation')||':'||(SELECT (archived_at IS NOT NULL)::text||','||archived_by FROM conversations WHERE id='restore-archived-channel')||':'||(SELECT count(*) FROM user_pinned_conversations WHERE user_id='owner' AND conversation_id='restore-conversation')||':'||(SELECT (forwarded_bundle->>'itemCount')||','||cardinality(forward_bundle_source_message_ids) FROM messages WHERE id='restore-bundle-message')||':'||(SELECT body FROM forwarded_bundle_items WHERE message_id='restore-bundle-message' AND item_index=0);")
+    [[ $actual == 'owner:General release updates:true,owner:1:1,1:Bundle line' ]] || { echo 'Chat schema 15 management, pinned conversations and forwarded bundle restore failed.' >&2; exit 1; }
     actual=$("${pg[@]}" psql -U postgres -d restore_chat -At -v ON_ERROR_STOP=1 -c \
       "SELECT (SELECT count(*) FROM pg_extension WHERE extname='pg_trgm')||':'||(SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND indexname IN ('conversation_members_user_idx','messages_active_conv_created_idx','messages_search_trgm_idx','attachments_conv_msg_idx'));")
     [[ $actual == '1:4' ]] || { echo 'Chat schema 14 pg_trgm extension and search/gallery indexes restore failed.' >&2; exit 1; }

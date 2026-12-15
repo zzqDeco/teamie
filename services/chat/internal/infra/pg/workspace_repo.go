@@ -9,7 +9,7 @@ import (
 )
 
 func (r *Repository) ListWorkspaces(ctx context.Context, userID string) ([]domain.Workspace, error) {
-	rows, err := r.DB.Conn(ctx).Query(ctx, `SELECT w.id,w.name,w.created_by,w.created_at FROM workspaces w JOIN workspace_members m ON m.workspace_id=w.id WHERE m.user_id=$1 ORDER BY w.created_at,w.id`, userID)
+	rows, err := r.DB.Conn(ctx).Query(ctx, `SELECT w.id,w.name,w.created_by,w.owner_id,w.created_at FROM workspaces w JOIN workspace_members m ON m.workspace_id=w.id WHERE m.user_id=$1 ORDER BY w.created_at,w.id`, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -17,7 +17,7 @@ func (r *Repository) ListWorkspaces(ctx context.Context, userID string) ([]domai
 	out := []domain.Workspace{}
 	for rows.Next() {
 		var w domain.Workspace
-		if err = rows.Scan(&w.ID, &w.Name, &w.CreatedBy, &w.CreatedAt); err != nil {
+		if err = rows.Scan(&w.ID, &w.Name, &w.CreatedBy, &w.OwnerID, &w.CreatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, w)
@@ -54,8 +54,48 @@ func (r *Repository) LockWorkspaceByIDForUpdate(ctx context.Context, workspaceID
 
 func (r *Repository) InsertWorkspace(ctx context.Context, ws domain.Workspace) (time.Time, error) {
 	var createdAt time.Time
-	err := r.DB.Conn(ctx).QueryRow(ctx, "INSERT INTO workspaces(id,name,created_by) VALUES($1,$2,$3) RETURNING created_at", ws.ID, ws.Name, ws.CreatedBy).Scan(&createdAt)
+	err := r.DB.Conn(ctx).QueryRow(ctx, "INSERT INTO workspaces(id,name,created_by,owner_id) VALUES($1,$2,$3,$4) RETURNING created_at", ws.ID, ws.Name, ws.CreatedBy, ws.EffectiveOwnerID()).Scan(&createdAt)
 	return createdAt, err
+}
+
+func (r *Repository) UpdateWorkspaceName(ctx context.Context, workspaceID, name string) (domain.Workspace, error) {
+	var ws domain.Workspace
+	err := r.DB.Conn(ctx).QueryRow(ctx, "UPDATE workspaces SET name=$2 WHERE id=$1 RETURNING id,name,created_by,owner_id,created_at", workspaceID, name).Scan(&ws.ID, &ws.Name, &ws.CreatedBy, &ws.OwnerID, &ws.CreatedAt)
+	return ws, notFound(err)
+}
+
+func (r *Repository) GetWorkspaceMemberWithGrantor(ctx context.Context, workspaceID, userID string) (string, *string, bool, error) {
+	var role string
+	var grantedBy *string
+	err := r.DB.Conn(ctx).QueryRow(ctx, "SELECT role,granted_by FROM workspace_members WHERE workspace_id=$1 AND user_id=$2", workspaceID, userID).Scan(&role, &grantedBy)
+	if postgres.IsNoRows(err) {
+		return "", nil, false, nil
+	}
+	if err != nil {
+		return "", nil, false, err
+	}
+	return role, grantedBy, true, nil
+}
+
+func (r *Repository) TransferWorkspaceOwner(ctx context.Context, workspaceID, oldOwnerID, newOwnerID string) (domain.Workspace, error) {
+	conn := r.DB.Conn(ctx)
+	demoteTag, err := conn.Exec(ctx, "UPDATE workspace_members SET role='member' WHERE workspace_id=$1 AND user_id=$2 AND role='owner'", workspaceID, oldOwnerID)
+	if err != nil {
+		return domain.Workspace{}, err
+	}
+	if demoteTag.RowsAffected() != 1 {
+		return domain.Workspace{}, domain.ErrWorkspaceOwnerRequired()
+	}
+	promoteTag, err := conn.Exec(ctx, "UPDATE workspace_members SET role='owner' WHERE workspace_id=$1 AND user_id=$2 AND granted_by IS NULL", workspaceID, newOwnerID)
+	if err != nil {
+		return domain.Workspace{}, err
+	}
+	if promoteTag.RowsAffected() != 1 {
+		return domain.Workspace{}, domain.ErrInvalidOwnerTransfer()
+	}
+	var ws domain.Workspace
+	err = conn.QueryRow(ctx, "UPDATE workspaces SET owner_id=$2 WHERE id=$1 RETURNING id,name,created_by,owner_id,created_at", workspaceID, newOwnerID).Scan(&ws.ID, &ws.Name, &ws.CreatedBy, &ws.OwnerID, &ws.CreatedAt)
+	return ws, notFound(err)
 }
 
 func (r *Repository) InsertWorkspaceMember(ctx context.Context, workspaceID, userID, role string, grantedBy *string, onConflictDoNothing bool) (bool, error) {
@@ -109,7 +149,7 @@ func (r *Repository) FindValidInvite(ctx context.Context, codeHash string) (doma
 
 func (r *Repository) LockValidInviteWorkspace(ctx context.Context, codeHash string) (domain.Workspace, error) {
 	var ws domain.Workspace
-	err := r.DB.Conn(ctx).QueryRow(ctx, `SELECT w.id,w.name,w.created_by,w.created_at FROM workspace_invites i JOIN workspaces w ON w.id=i.workspace_id WHERE i.code_hash=$1 AND i.expires_at>now() FOR UPDATE OF w`, codeHash).Scan(&ws.ID, &ws.Name, &ws.CreatedBy, &ws.CreatedAt)
+	err := r.DB.Conn(ctx).QueryRow(ctx, `SELECT w.id,w.name,w.created_by,w.owner_id,w.created_at FROM workspace_invites i JOIN workspaces w ON w.id=i.workspace_id WHERE i.code_hash=$1 AND i.expires_at>now() FOR UPDATE OF w`, codeHash).Scan(&ws.ID, &ws.Name, &ws.CreatedBy, &ws.OwnerID, &ws.CreatedAt)
 	return ws, notFound(err)
 }
 
@@ -129,7 +169,7 @@ func (r *Repository) GetWorkspaceRoleAndOwner(ctx context.Context, workspaceID, 
 	var ownerID, role string
 	err := r.DB.Conn(ctx).QueryRow(
 		ctx,
-		"SELECT w.created_by,m.role FROM workspaces w JOIN workspace_members m ON m.workspace_id=w.id WHERE w.id=$1 AND m.user_id=$2",
+		"SELECT w.owner_id,m.role FROM workspaces w JOIN workspace_members m ON m.workspace_id=w.id WHERE w.id=$1 AND m.user_id=$2",
 		workspaceID, userID,
 	).Scan(&ownerID, &role)
 	if postgres.IsNoRows(err) {

@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react"
 import type { ReactNode, RefObject } from "react";
 import { Link } from "react-router-dom";
 import {
+  Archive,
   Bell,
   Blocks,
   Bot,
@@ -108,11 +109,11 @@ function ConversationItem({
     <Link
       to={route(conversation)}
       onClick={onClick}
-      className={`conversation-link ${selected ? "active" : ""} ${summary.hasUnread ? "has-unread" : ""} ${summary.muted ? "is-muted" : ""}`}
+      className={`conversation-link ${selected ? "active" : ""} ${summary.hasUnread ? "has-unread" : ""} ${summary.muted ? "is-muted" : ""} ${conversation.archivedAt ? "is-archived" : ""}`}
       aria-current={selected ? "page" : undefined}
     >
       {conversation.type === "channel" ? (
-        <Hash size={ICON.md} />
+        conversation.archivedAt ? <Archive size={ICON.md} /> : <Hash size={ICON.md} />
       ) : conversation.type === "group" ? (
         <span className="group-avatar">
           <Users size={ICON.sm} />
@@ -313,6 +314,7 @@ export function ShellSidebar({
   onCloseSidebar,
   onSelectWorkspace,
   onOpenDialog,
+  onOpenWorkspaceSettings,
   onSignOut,
   onShortcuts,
   onOpenQuickSwitcher,
@@ -348,6 +350,7 @@ export function ShellSidebar({
   onCloseSidebar: () => void;
   onSelectWorkspace: (space: Workspace) => void;
   onOpenDialog: (kind: DialogKind) => void;
+  onOpenWorkspaceSettings?: () => void;
   onSignOut: () => void;
   onShortcuts: () => void;
   onOpenQuickSwitcher: () => void;
@@ -502,6 +505,7 @@ export function ShellSidebar({
             canCreateChannel={!!caps["im.channel.create"]}
             active={(!mobile || sidebar) && !hasOverlayModal}
             onOpenDialog={onOpenDialog}
+            onOpenWorkspaceSettings={onOpenWorkspaceSettings}
             onNavigate={onCloseSidebar}
           />
           {workspace && (caps["im.dm.create"] || caps["im.group.create"]) && (

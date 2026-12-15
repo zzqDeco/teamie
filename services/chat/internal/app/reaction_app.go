@@ -29,6 +29,9 @@ func (s *Service) changeReaction(ctx context.Context, userID, conversationID, me
 		if err != nil {
 			return err
 		}
+		if conversation.ArchivedAt != nil {
+			return domain.ErrConversationArchived()
+		}
 		var changed bool
 		if add {
 			state, changed, err = s.Messages.AddReaction(txCtx, conversationID, messageID, userID, emoji)

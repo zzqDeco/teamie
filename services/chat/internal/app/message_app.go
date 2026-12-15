@@ -118,6 +118,9 @@ func (s *Service) SendMessage(ctx context.Context, user domain.User, req domain.
 			if accessErr != nil {
 				return m, false, accessErr
 			}
+			if preConv.ArchivedAt != nil {
+				return m, false, domain.ErrConversationArchived()
+			}
 			contentCount := len(ids)
 			if req.ForwardOf != nil {
 				contentCount = 1
@@ -186,6 +189,9 @@ func (s *Service) SendMessage(ctx context.Context, user domain.User, req domain.
 				return domain.ErrIdempotencyConflict()
 			}
 			return nil
+		}
+		if c.ArchivedAt != nil {
+			return domain.ErrConversationArchived()
 		}
 		contentCount := len(ids)
 		if req.ForwardOf != nil {
@@ -424,6 +430,9 @@ func (s *Service) ChangeAnnotatedMessage(ctx context.Context, userID, conversati
 			if err != nil {
 				return m, err
 			}
+			if preConv.ArchivedAt != nil {
+				return m, domain.ErrConversationArchived()
+			}
 			preMsg, err := s.Messages.GetMessage(ctx, conversationID, messageID)
 			if err != nil {
 				return m, err
@@ -466,6 +475,9 @@ func (s *Service) ChangeAnnotatedMessage(ctx context.Context, userID, conversati
 		c, err := s.Conversations.LockConversation(txCtx, conversationID, userID)
 		if err != nil {
 			return err
+		}
+		if c.ArchivedAt != nil {
+			return domain.ErrConversationArchived()
 		}
 		m, err = s.Messages.GetMessage(txCtx, conversationID, messageID)
 		if err != nil {

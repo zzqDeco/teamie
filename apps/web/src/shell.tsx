@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "@teamie/api-client";
+import { api, isWorkspaceOwner } from "@teamie/api-client";
 import type { Member, Workspace } from "@teamie/api-client";
 import { useAuth } from "./auth";
 import { useChat, useChatState } from "./chat";
@@ -61,6 +61,9 @@ import {
 } from "./shell/shell-hooks";
 import { PwaInstallBanner } from "./pwa/install-prompt";
 import { MAX_WIDTH_QUERY } from "./breakpoints";
+import { sortWorkspaceChannels } from "./shell/workspace-sync";
+import { WorkspaceManagementModals } from "./workspace-management-modals";
+import type { ChannelLifecycleAction } from "./workspace-management-modals";
 export { parseInviteCode, clearPersistedShellNav };
 
 export function Shell() {
@@ -88,7 +91,10 @@ export function Shell() {
     [managingWorkspaceApps, setManagingWorkspaceApps] = useState(false),
     [managingGroup, setManagingGroup] = useState(false),
     [groupExit, setGroupExit] = useState<"leave" | "dissolve" | null>(null),
-    [removingFromGroup, setRemovingFromGroup] = useState(false);
+    [removingFromGroup, setRemovingFromGroup] = useState(false),
+    [workspaceSettingsOpen, setWorkspaceSettingsOpen] = useState(false),
+    [editingConversation, setEditingConversation] = useState(false),
+    [channelAction, setChannelAction] = useState<ChannelLifecycleAction | null>(null);
   const [removing, setRemoving] = useState<Member | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -108,7 +114,7 @@ export function Shell() {
     lastConversationByWorkspace: rememberedByWorkspace,
     conversations: snapshot.conversations,
   });
-  const owner = workspace?.createdBy === user!.id;
+  const owner = isWorkspaceOwner(workspace, user!.id);
   const conversation = match?.params.conversationId
     ? snapshot.conversations[match.params.conversationId]
     : undefined;
@@ -134,49 +140,22 @@ export function Shell() {
   const conversations = Object.values(snapshot.conversations).filter(
     (c) => c.workspaceId === workspace?.id,
   );
-  const channels = conversations
-    .filter((c) => c.type === "channel")
-    .sort((a, b) => a.name.localeCompare(b.name));
+  const channels = sortWorkspaceChannels(conversations.filter((c) => c.type === "channel"));
   const direct = conversations
     .filter((c) => c.type !== "channel")
     .sort((a, b) => compareTimestampsDesc(a.updatedAt, b.updatedAt));
-  const membersQuery = useQuery({
-    queryKey: ["members", user!.id, workspace?.id],
-    queryFn: () => api.members(workspace!.id),
-    enabled: !!workspace && !chat.offlineMode,
-    refetchInterval: 60_000,
-  });
+  const membersQuery = useQuery({ queryKey: ["members", user!.id, workspace?.id], queryFn: () => api.members(workspace!.id), enabled: !!workspace && !chat.offlineMode, refetchInterval: 60_000 });
   const discoveryAllowed = !!chat.data?.capabilities["agents.discover"];
-  const workspaceAgentsQuery = useQuery({
-    queryKey: ["workspaceAgents", user!.id, workspace?.id],
-    queryFn: () => api.workspaceAgents(workspace!.id),
-    enabled: !!workspace && discoveryAllowed && !chat.offlineMode,
-    refetchInterval: 30_000,
-  });
+  const workspaceAgentsQuery = useQuery({ queryKey: ["workspaceAgents", user!.id, workspace?.id], queryFn: () => api.workspaceAgents(workspace!.id), enabled: !!workspace && discoveryAllowed && !chat.offlineMode, refetchInterval: 30_000 });
   const workspaceAgents = discoveryAllowed ? workspaceAgentsQuery.data?.agents || [] : [];
   const presenceAllowed = !!chat.data?.capabilities["im.presence.publish"];
-  const workspacePresenceQuery = useQuery({
-    queryKey: ["workspacePresence", user!.id, workspace?.id],
-    queryFn: () => api.workspacePresence(workspace!.id),
-    enabled: !!workspace && presenceAllowed && !chat.offlineMode,
-    refetchInterval: 60_000,
-  });
+  const workspacePresenceQuery = useQuery({ queryKey: ["workspacePresence", user!.id, workspace?.id], queryFn: () => api.workspacePresence(workspace!.id), enabled: !!workspace && presenceAllowed && !chat.offlineMode, refetchInterval: 60_000 });
   useEffect(() => {
     if (workspace && presenceAllowed && workspacePresenceQuery.data) {
-      const humanIds = (membersQuery.data?.members || [])
-        .filter((m) => m.kind === "human")
-        .map((m) => m.userId);
-      presenceStore.applyWorkspaceSnapshot(
-        humanIds,
-        workspacePresenceQuery.data.items || [],
-      );
+      const humanIds = (membersQuery.data?.members || []).filter((m) => m.kind === "human").map((m) => m.userId);
+      presenceStore.applyWorkspaceSnapshot(humanIds, workspacePresenceQuery.data.items || []);
     }
-  }, [
-    workspace,
-    presenceAllowed,
-    workspacePresenceQuery.data,
-    membersQuery.data,
-  ]);
+  }, [workspace, presenceAllowed, workspacePresenceQuery.data, membersQuery.data]);
   const cachedOrLiveMembers = useOfflineWorkspaceMembers(
     user!.id,
     workspace?.id,
@@ -216,6 +195,8 @@ export function Shell() {
     setSidebar(false);
     setManagingGroup(false);
     setGroupExit(null);
+    setEditingConversation(false);
+    setChannelAction(null);
     if (overlayMembers) closeAllOpenAppPanes();
     setError("");
     setDirectError("");
@@ -234,7 +215,7 @@ export function Shell() {
     setDirectError("");
   }, [closeAllOpenAppPanes, conversation, setAppPaneOpen]);
   const baseOverlayModal =
-    !!dialog || quickSwitcherOpen || shortcutsOpen || managingGroup || !!groupExit || managingWorkspaceApps || !!removing;
+    !!dialog || quickSwitcherOpen || shortcutsOpen || managingGroup || !!groupExit || managingWorkspaceApps || !!removing || workspaceSettingsOpen || editingConversation || !!channelAction;
   const { isAnnouncementsAdminPage, isAttentionPage, isSearchPage, isAgentsPage, isManagement } = routes;
   const announcementPopupVisible =
     !announcementsHistoryOpen &&
@@ -350,23 +331,19 @@ export function Shell() {
       setBusy(false);
     }
   }
-  async function completeGroupExit(kind: "leave" | "dissolve", removedId: string) {
+  async function completeConversationRemoved(toastMsg: string, removedId: string) {
     const fallbackConv = channels.find((c) => c.id !== removedId) || conversations.find((c) => c.id !== removedId);
     const fallbackTarget = workspace ? (fallbackConv ? route(fallbackConv) : `/app/w/${workspace.id}/members`) : "/app";
     nav.pruneConversation(removedId, fallbackConv ? route(fallbackConv) : "");
-    setGroupExit(null);
-    setManagingGroup(false);
-    setRightPane(null);
+    setGroupExit(null); setManagingGroup(false); setChannelAction(null); setEditingConversation(false); setRightPane(null);
     appTabs.purgeConversation(removedId);
     chatStore.removeConversation(removedId);
     navigate(fallbackTarget, { replace: true });
-    toast.success(kind === "dissolve" ? "已解散小组" : "已退出小组");
-    await Promise.all([
-      chat.refresh(),
-      client.invalidateQueries({ queryKey: ["attention"] }),
-      client.invalidateQueries({ queryKey: ["members"] }),
-    ]);
+    toast.success(toastMsg);
+    await Promise.all([chat.refresh(), client.invalidateQueries({ queryKey: ["attention"] }), client.invalidateQueries({ queryKey: ["members"] })]);
   }
+  const completeGroupExit = (kind: "leave" | "dissolve", removedId: string) =>
+    completeConversationRemoved(kind === "dissolve" ? "已解散小组" : "已退出小组", removedId);
   async function signOut() {
     const sessionToken = api.csrfToken;
     const currentUserId = user?.id;
@@ -458,6 +435,7 @@ export function Shell() {
         channels={channels} direct={direct} conversationId={conversation?.id}
         members={members} onCloseSidebar={closeSidebar}
         onSelectWorkspace={selectWorkspace} onOpenDialog={openDialog}
+        onOpenWorkspaceSettings={() => { setSidebar(false); setWorkspaceSettingsOpen(true); }}
         onSignOut={() => void signOut()} onShortcuts={() => setShortcutsOpen(true)}
         onOpenQuickSwitcher={() => setQuickSwitcherOpen(true)}
         onOpenAnnouncements={() => setAnnouncementsHistoryOpen(true)}
@@ -549,6 +527,8 @@ export function Shell() {
             }
             onMenu={() => setSidebar(true)}
             isWorkspaceOwner={owner} onInvite={() => openDialog("invite")}
+            onEditConversation={() => setEditingConversation(true)}
+            onChannelAction={(action) => setChannelAction(action)}
           />
         ) : chat.data?.workspaces.length === 0 ? (
           <Welcome
@@ -677,19 +657,20 @@ export function Shell() {
           onConfirm={() => void remove()}
         />
       )}
+      <WorkspaceManagementModals
+        workspace={workspace} conversation={conversation} userId={user!.id} owner={owner} members={members}
+        workspaceSettingsOpen={workspaceSettingsOpen} editingConversation={editingConversation} channelAction={channelAction}
+        onCloseWorkspaceSettings={() => setWorkspaceSettingsOpen(false)}
+        onCloseEditConversation={() => setEditingConversation(false)}
+        onCloseChannelAction={() => setChannelAction(null)}
+        onChannelDeleted={(id) => completeConversationRemoved("已删除频道", id)}
+      />
       <AnnouncementModals
-        user={user!}
-        latest={announcements.latest}
-        latestSeq={announcements.latestSeq}
-        readSeq={announcements.readSeq}
-        hasUnread={announcements.hasUnread}
-        unreadCount={announcements.unreadCount}
-        suppressPopup={baseOverlayModal || isAnnouncementsAdminPage}
-        historyOpen={announcementsHistoryOpen}
-        onOpenHistory={() => setAnnouncementsHistoryOpen(true)}
-        onCloseHistory={() => setAnnouncementsHistoryOpen(false)}
-        onMarkRead={announcements.markRead}
-        onDismissOptimistic={announcements.applyLocalReadSeq}
+        user={user!} latest={announcements.latest} latestSeq={announcements.latestSeq}
+        readSeq={announcements.readSeq} hasUnread={announcements.hasUnread} unreadCount={announcements.unreadCount}
+        suppressPopup={baseOverlayModal || isAnnouncementsAdminPage} historyOpen={announcementsHistoryOpen}
+        onOpenHistory={() => setAnnouncementsHistoryOpen(true)} onCloseHistory={() => setAnnouncementsHistoryOpen(false)}
+        onMarkRead={announcements.markRead} onDismissOptimistic={announcements.applyLocalReadSeq}
       />
     </div>
     </ConversationAppTabsProvider>
