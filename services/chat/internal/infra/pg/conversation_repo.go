@@ -33,7 +33,7 @@ func (r *Repository) ConversationAccess(ctx context.Context, conversationID, use
 	var c domain.Conversation
 	var role string
 	conn := r.DB.Conn(ctx)
-	err := conn.QueryRow(ctx, `SELECT c.id,c.workspace_id,c.type,c.name,c.topic,c.archived_at,COALESCE(c.archived_by,''),c.last_seq,COALESCE(r.seq,0),COALESCE(r.manual_unread_seq,0),c.updated_at,COALESCE(c.created_by,''),wm.role,COALESCE(nl.level,'all') FROM conversations c JOIN workspace_members wm ON wm.workspace_id=c.workspace_id AND wm.user_id=$2 LEFT JOIN read_cursors r ON r.conversation_id=c.id AND r.user_id=$2 LEFT JOIN conversation_notification_levels nl ON nl.conversation_id=c.id AND nl.user_id=$2 WHERE c.id=$1 AND (c.type='channel' OR EXISTS(SELECT 1 FROM conversation_members cm WHERE cm.conversation_id=c.id AND cm.user_id=$2))`, conversationID, userID).Scan(&c.ID, &c.WorkspaceID, &c.Type, &c.Name, &c.Topic, &c.ArchivedAt, &c.ArchivedBy, &c.LastSeq, &c.ReadSeq, &c.ManualUnreadSeq, &c.UpdatedAt, &c.CreatedBy, &role, &c.NotificationLevel)
+	err := conn.QueryRow(ctx, `SELECT c.id,c.workspace_id,c.type,c.name,c.topic,c.archived_at,COALESCE(c.archived_by,''),c.last_seq,COALESCE(r.seq,0),COALESCE(r.manual_unread_seq,0),c.updated_at,COALESCE(c.created_by,''),wm.role,COALESCE(nl.level,'all'),upc.pinned_at FROM conversations c JOIN workspace_members wm ON wm.workspace_id=c.workspace_id AND wm.user_id=$2 LEFT JOIN read_cursors r ON r.conversation_id=c.id AND r.user_id=$2 LEFT JOIN conversation_notification_levels nl ON nl.conversation_id=c.id AND nl.user_id=$2 LEFT JOIN user_pinned_conversations upc ON upc.conversation_id=c.id AND upc.user_id=$2 WHERE c.id=$1 AND (c.type='channel' OR EXISTS(SELECT 1 FROM conversation_members cm WHERE cm.conversation_id=c.id AND cm.user_id=$2))`, conversationID, userID).Scan(&c.ID, &c.WorkspaceID, &c.Type, &c.Name, &c.Topic, &c.ArchivedAt, &c.ArchivedBy, &c.LastSeq, &c.ReadSeq, &c.ManualUnreadSeq, &c.UpdatedAt, &c.CreatedBy, &role, &c.NotificationLevel, &c.PinnedAt)
 	if err != nil {
 		return c, notFound(err)
 	}
@@ -175,9 +175,12 @@ func (r *Repository) DeleteConversationMember(ctx context.Context, conversationI
 	if _, err := conn.Exec(ctx, "DELETE FROM conversation_notification_levels WHERE conversation_id=$1 AND user_id=$2", conversationID, userID); err != nil {
 		return err
 	}
-	// Access loss deletes private saved items and the manual unread marker;
-	// regaining access never restores them.
+	// Access loss deletes private saved items, personal pinned conversations,
+	// and the manual unread marker; regaining access never restores them.
 	if _, err := conn.Exec(ctx, "DELETE FROM saved_messages WHERE conversation_id=$1 AND user_id=$2", conversationID, userID); err != nil {
+		return err
+	}
+	if _, err := conn.Exec(ctx, "DELETE FROM user_pinned_conversations WHERE conversation_id=$1 AND user_id=$2", conversationID, userID); err != nil {
 		return err
 	}
 	if _, err := conn.Exec(ctx, "UPDATE read_cursors SET manual_unread_seq=NULL WHERE conversation_id=$1 AND user_id=$2 AND manual_unread_seq IS NOT NULL", conversationID, userID); err != nil {
@@ -257,6 +260,32 @@ func (r *Repository) SetNotificationLevel(ctx context.Context, conversationID, u
 		_, err = conn.Exec(ctx, "INSERT INTO conversation_notification_levels(conversation_id,user_id,level,updated_at) VALUES($1,$2,$3,now()) ON CONFLICT(conversation_id,user_id) DO UPDATE SET level=excluded.level,updated_at=now()", conversationID, userID, level)
 	}
 	return err == nil, err
+}
+
+func (r *Repository) FindPinnedConversation(ctx context.Context, userID, conversationID string) (time.Time, bool, error) {
+	var pinnedAt time.Time
+	err := r.DB.Conn(ctx).QueryRow(ctx, "SELECT pinned_at FROM user_pinned_conversations WHERE user_id=$1 AND conversation_id=$2", userID, conversationID).Scan(&pinnedAt)
+	if postgres.IsNoRows(err) {
+		return time.Time{}, false, nil
+	}
+	return pinnedAt, err == nil, err
+}
+
+func (r *Repository) CountPinnedConversations(ctx context.Context, userID string) (int, error) {
+	var n int
+	err := r.DB.Conn(ctx).QueryRow(ctx, "SELECT count(*) FROM user_pinned_conversations WHERE user_id=$1", userID).Scan(&n)
+	return n, err
+}
+
+func (r *Repository) InsertPinnedConversation(ctx context.Context, userID, conversationID string) (time.Time, error) {
+	var pinnedAt time.Time
+	err := r.DB.Conn(ctx).QueryRow(ctx, "INSERT INTO user_pinned_conversations(user_id,conversation_id) VALUES($1,$2) RETURNING pinned_at", userID, conversationID).Scan(&pinnedAt)
+	return pinnedAt, err
+}
+
+func (r *Repository) DeletePinnedConversation(ctx context.Context, userID, conversationID string) (bool, error) {
+	tag, err := r.DB.Conn(ctx).Exec(ctx, "DELETE FROM user_pinned_conversations WHERE user_id=$1 AND conversation_id=$2", userID, conversationID)
+	return tag.RowsAffected() > 0, err
 }
 
 func (r *Repository) QueryReadReceipts(ctx context.Context, c domain.Conversation, callerUserID string) (domain.ReadReceipts, error) {

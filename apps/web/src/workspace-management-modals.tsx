@@ -14,6 +14,29 @@ import { Button, Modal, Notice } from "./ui";
 
 export type ChannelLifecycleAction = "archive" | "unarchive" | "delete";
 
+export async function toggleConversationPin(conversation: Conversation) {
+  const scope = chatStore.reactionScope(conversation.id);
+  if (!scope) return;
+  const wasPinned = Boolean(conversation.pinnedAt);
+  try {
+    if (wasPinned) {
+      await api.unpinConversation(conversation.id);
+      if (!chatStore.reactionScopeCurrent(scope)) return;
+      chatStore.setConversationPinned(conversation.id, undefined);
+      toast.success("已取消置顶对话");
+    } else {
+      const res = await api.pinConversation(conversation.id);
+      if (!chatStore.reactionScopeCurrent(scope)) return;
+      chatStore.setConversationPinned(conversation.id, res.pinnedAt);
+      toast.success("已置顶对话");
+    }
+  } catch (e) {
+    if (chatStore.reactionScopeCurrent(scope)) {
+      toast.error(`${wasPinned ? "取消置顶" : "置顶"}对话失败：${errorText(e)}`);
+    }
+  }
+}
+
 export function WorkspaceSettingsModal({
   workspace,
   userId,

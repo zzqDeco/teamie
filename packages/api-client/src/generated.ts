@@ -229,6 +229,7 @@ export interface ConversationDTO {
   topic?: string;
   archivedAt?: string;
   archivedBy?: string;
+  pinnedAt?: string;
 }
 
 export interface AttachmentImageDTO {
@@ -484,6 +485,19 @@ export interface ArchiveConversationReq {
 }
 
 export interface UnarchiveConversationReq {
+  id: string;
+}
+
+export interface PinConversationReq {
+  id: string;
+}
+
+export interface PinConversationResp {
+  conversationId: string;
+  pinnedAt: string;
+}
+
+export interface UnpinConversationReq {
   id: string;
 }
 
@@ -1820,6 +1834,24 @@ export const IDL_ROUTES = {
     clientPath: "/conversations/:id/archive",
     requestType: "UnarchiveConversationReq",
     responseType: "ConversationResp",
+  },
+  PinConversation: {
+    service: "ChatHTTPService",
+    namespace: "im.chat",
+    method: "PUT",
+    path: "/api/v1/conversations/:id/pinned",
+    clientPath: "/conversations/:id/pinned",
+    requestType: "PinConversationReq",
+    responseType: "PinConversationResp",
+  },
+  UnpinConversation: {
+    service: "ChatHTTPService",
+    namespace: "im.chat",
+    method: "DELETE",
+    path: "/api/v1/conversations/:id/pinned",
+    clientPath: "/conversations/:id/pinned",
+    requestType: "UnpinConversationReq",
+    responseType: "EmptyResp",
   },
   AddConversationMember: {
     service: "ChatHTTPService",

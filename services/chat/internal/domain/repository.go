@@ -13,6 +13,7 @@ type TxManager interface {
 	LockAttachmentSender(ctx context.Context, userID string) error
 	LockPrincipalMembership(ctx context.Context, principalID string) error
 	LockSavedItems(ctx context.Context, userID string) error
+	LockPinnedConversations(ctx context.Context, userID string) error
 	Ping(ctx context.Context) error
 }
 
@@ -88,6 +89,10 @@ type ConversationRepository interface {
 	SetManualUnread(ctx context.Context, conversationID, userID string, seq int64) error
 	ClearManualUnread(ctx context.Context, conversationID, userID string) (bool, error)
 	SetNotificationLevel(ctx context.Context, conversationID, userID, level string) (bool, error)
+	FindPinnedConversation(ctx context.Context, userID, conversationID string) (time.Time, bool, error)
+	CountPinnedConversations(ctx context.Context, userID string) (int, error)
+	InsertPinnedConversation(ctx context.Context, userID, conversationID string) (time.Time, error)
+	DeletePinnedConversation(ctx context.Context, userID, conversationID string) (bool, error)
 	QueryReadReceipts(ctx context.Context, c Conversation, callerUserID string) (ReadReceipts, error)
 	EnqueueOutboxHint(ctx context.Context, payload any) error
 	SyncHead(ctx context.Context, userID string) (int64, error)

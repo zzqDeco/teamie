@@ -385,7 +385,7 @@
   .conversation-link > svg {
     color: var(--text-muted);
   }
-  .conversation-link > span:not(.avatar):not(.group-avatar):not(.unread-badge):not(.agent-badge):not(.conversation-draft-marker):not(.user-status-badge) {
+  .conversation-link > span:not(.avatar):not(.group-avatar):not(.unread-badge):not(.agent-badge):not(.conversation-draft-marker):not(.user-status-badge):not(.conversation-pin-badge) {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"teamie/services/chat/internal/domain"
 )
@@ -519,4 +520,78 @@ func (s *Service) SetNotificationLevel(ctx context.Context, userID, conversation
 		return "", err
 	}
 	return level, nil
+}
+
+// PinConversation privately pins a conversation in the caller's sidebar.
+// Re-pinning is idempotent and preserves the original pinnedAt timestamp.
+func (s *Service) PinConversation(ctx context.Context, userID, conversationID string) (time.Time, error) {
+	var pinnedAt time.Time
+	err := s.Tx.WithinTx(ctx, func(txCtx context.Context) error {
+		if err := s.lockConversationRead(txCtx, userID, conversationID); err != nil {
+			return err
+		}
+		if err := s.Tx.LockPinnedConversations(txCtx, userID); err != nil {
+			return err
+		}
+		existing, found, err := s.Conversations.FindPinnedConversation(txCtx, userID, conversationID)
+		if err != nil {
+			return err
+		}
+		if found {
+			pinnedAt = existing
+			return nil
+		}
+		count, err := s.Conversations.CountPinnedConversations(txCtx, userID)
+		if err != nil {
+			return err
+		}
+		if count >= domain.PinnedConversationsPerUser {
+			return domain.ErrPinnedConversationLimit()
+		}
+		pinnedAt, err = s.Conversations.InsertPinnedConversation(txCtx, userID, conversationID)
+		if err != nil {
+			return err
+		}
+		ws, err := s.Conversations.GetConversationWorkspaceID(txCtx, conversationID)
+		if err != nil {
+			return err
+		}
+		pinned := true
+		at := pinnedAt
+		return s.Conversations.Fanout(txCtx, []string{userID}, domain.Event{
+			Type:           "conversation.pinned",
+			WorkspaceID:    ws,
+			ConversationID: conversationID,
+			Pinned:         &pinned,
+			PinnedAt:       &at,
+		})
+	})
+	return pinnedAt, err
+}
+
+// UnpinConversation privately removes a conversation pin idempotently.
+func (s *Service) UnpinConversation(ctx context.Context, userID, conversationID string) error {
+	return s.Tx.WithinTx(ctx, func(txCtx context.Context) error {
+		if err := s.lockConversationRead(txCtx, userID, conversationID); err != nil {
+			return err
+		}
+		if err := s.Tx.LockPinnedConversations(txCtx, userID); err != nil {
+			return err
+		}
+		deleted, err := s.Conversations.DeletePinnedConversation(txCtx, userID, conversationID)
+		if err != nil || !deleted {
+			return err
+		}
+		ws, err := s.Conversations.GetConversationWorkspaceID(txCtx, conversationID)
+		if err != nil {
+			return err
+		}
+		pinned := false
+		return s.Conversations.Fanout(txCtx, []string{userID}, domain.Event{
+			Type:           "conversation.pinned",
+			WorkspaceID:    ws,
+			ConversationID: conversationID,
+			Pinned:         &pinned,
+		})
+	})
 }

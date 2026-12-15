@@ -61,7 +61,7 @@ import {
 } from "./shell/shell-hooks";
 import { PwaInstallBanner } from "./pwa/install-prompt";
 import { MAX_WIDTH_QUERY } from "./breakpoints";
-import { sortWorkspaceChannels } from "./shell/workspace-sync";
+import { sortDirectConversations, sortWorkspaceChannels } from "./shell/workspace-sync";
 import { WorkspaceManagementModals } from "./workspace-management-modals";
 import type { ChannelLifecycleAction } from "./workspace-management-modals";
 export { parseInviteCode, clearPersistedShellNav };
@@ -141,9 +141,10 @@ export function Shell() {
     (c) => c.workspaceId === workspace?.id,
   );
   const channels = sortWorkspaceChannels(conversations.filter((c) => c.type === "channel"));
-  const direct = conversations
-    .filter((c) => c.type !== "channel")
-    .sort((a, b) => compareTimestampsDesc(a.updatedAt, b.updatedAt));
+  const direct = sortDirectConversations(
+    conversations.filter((c) => c.type !== "channel"),
+    compareTimestampsDesc,
+  );
   const membersQuery = useQuery({ queryKey: ["members", user!.id, workspace?.id], queryFn: () => api.members(workspace!.id), enabled: !!workspace && !chat.offlineMode, refetchInterval: 60_000 });
   const discoveryAllowed = !!chat.data?.capabilities["agents.discover"];
   const workspaceAgentsQuery = useQuery({ queryKey: ["workspaceAgents", user!.id, workspace?.id], queryFn: () => api.workspaceAgents(workspace!.id), enabled: !!workspace && discoveryAllowed && !chat.offlineMode, refetchInterval: 30_000 });

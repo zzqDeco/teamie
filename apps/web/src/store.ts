@@ -563,9 +563,15 @@ export class ChatStore {
   }
   setNotificationLevel(conversationId: string, notificationLevel: NotificationLevel) {
     const conversation = this.snapshot.conversations[conversationId];
-    if (!conversation || conversation.notificationLevel === notificationLevel)
-      return;
+    if (!conversation || conversation.notificationLevel === notificationLevel) return;
     this.addConversation({ ...conversation, notificationLevel });
+  }
+  setConversationPinned(conversationId: string, pinnedAt: string | undefined) {
+    const conversation = this.snapshot.conversations[conversationId];
+    if (!conversation || conversation.pinnedAt === pinnedAt) return;
+    const nextConv = { ...conversation };
+    if (pinnedAt) nextConv.pinnedAt = pinnedAt; else delete nextConv.pinnedAt;
+    this.addConversation(nextConv);
   }
   apply(page: SyncPage) {
     if (
@@ -574,7 +580,7 @@ export class ChatStore {
     )
       return;
     if (page.events.some((event) => !olderOrEqual(event.id, this.snapshot.cursor) &&
-      (event.conversation || event.type === "membership.changed" || event.type === "read.updated" || event.type === "preference.updated")))
+      (event.conversation || event.type === "membership.changed" || event.type === "read.updated" || event.type === "preference.updated" || event.type === "conversation.pinned")))
       this.conversationVersion += 1;
     // Entity changes and cursor are persisted together, after every event is reconciled.
     let next: ChatSnapshot = {
@@ -653,17 +659,14 @@ export class ChatStore {
             next.messages[event.conversationId] = projectReactionList(next.messages[event.conversationId], next.reactionStates);
         }
       }
-      if (
-        event.type === "preference.updated" &&
-        event.conversationId &&
-        event.notificationLevel &&
-        next.conversations[event.conversationId]
-      ) {
-        const c = next.conversations[event.conversationId];
-        next.conversations[event.conversationId] = {
-          ...c,
-          notificationLevel: event.notificationLevel,
-        };
+      if (event.type === "preference.updated" && event.conversationId && event.notificationLevel && next.conversations[event.conversationId]) {
+        next.conversations[event.conversationId] = { ...next.conversations[event.conversationId], notificationLevel: event.notificationLevel };
+      }
+      if (event.type === "conversation.pinned" && event.conversationId && next.conversations[event.conversationId]) {
+        const updated = { ...next.conversations[event.conversationId] };
+        if (event.pinned && event.pinnedAt) updated.pinnedAt = event.pinnedAt;
+        else if (event.pinned === false) delete updated.pinnedAt;
+        next.conversations[event.conversationId] = updated;
       }
     }
     next.cursor = page.cursor;

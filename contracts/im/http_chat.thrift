@@ -59,6 +59,7 @@ struct ConversationDTO {
   13: optional string topic (api.body="topic")
   14: optional string archivedAt (api.body="archivedAt")
   15: optional string archivedBy (api.body="archivedBy")
+  16: optional string pinnedAt (api.body="pinnedAt")
 }
 
 struct AttachmentImageDTO {
@@ -316,6 +317,19 @@ struct ArchiveConversationReq {
 }
 
 struct UnarchiveConversationReq {
+  1: required string id (api.path="id")
+}
+
+struct PinConversationReq {
+  1: required string id (api.path="id")
+}
+
+struct PinConversationResp {
+  1: required string conversationId (api.body="conversationId")
+  2: required string pinnedAt (api.body="pinnedAt")
+}
+
+struct UnpinConversationReq {
   1: required string id (api.path="id")
 }
 
@@ -684,6 +698,8 @@ service ChatHTTPService {
   ConversationResp UpdateConversation(1: UpdateConversationReq req) (api.patch="/api/v1/conversations/:id")
   ConversationResp ArchiveConversation(1: ArchiveConversationReq req) (api.post="/api/v1/conversations/:id/archive")
   ConversationResp UnarchiveConversation(1: UnarchiveConversationReq req) (api.delete="/api/v1/conversations/:id/archive")
+  PinConversationResp PinConversation(1: PinConversationReq req) (api.put="/api/v1/conversations/:id/pinned")
+  EmptyResp UnpinConversation(1: UnpinConversationReq req) (api.delete="/api/v1/conversations/:id/pinned")
   ConversationResp AddConversationMember(1: AddConversationMemberReq req) (api.post="/api/v1/conversations/:id/members")
   ConversationResp RemoveConversationMember(1: RemoveConversationMemberReq req) (api.delete="/api/v1/conversations/:id/members/:userId")
   EmptyResp DeleteConversation(1: DeleteConversationReq req) (api.delete="/api/v1/conversations/:id")

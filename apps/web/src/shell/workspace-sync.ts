@@ -26,11 +26,32 @@ export function applyWorkspaceUpdatedEvents(
   if (next) saveOfflineBootstrap(next);
 }
 
+function comparePinnedDesc(a?: string, b?: string): number {
+  const aPinned = Boolean(a);
+  const bPinned = Boolean(b);
+  if (aPinned !== bPinned) return aPinned ? -1 : 1;
+  if (a && b && a !== b) return b.localeCompare(a);
+  return 0;
+}
+
 export function sortWorkspaceChannels(channels: ReadonlyArray<Conversation>): Conversation[] {
   return [...channels].sort((a, b) => {
     const aArchived = a.archivedAt ? 1 : 0;
     const bArchived = b.archivedAt ? 1 : 0;
     if (aArchived !== bArchived) return aArchived - bArchived;
+    const pinDiff = comparePinnedDesc(a.pinnedAt, b.pinnedAt);
+    if (pinDiff !== 0) return pinDiff;
     return a.name.localeCompare(b.name);
+  });
+}
+
+export function sortDirectConversations(
+  conversations: ReadonlyArray<Conversation>,
+  compareUpdatedDesc: (a: string, b: string) => number,
+): Conversation[] {
+  return [...conversations].sort((a, b) => {
+    const pinDiff = comparePinnedDesc(a.pinnedAt, b.pinnedAt);
+    if (pinDiff !== 0) return pinDiff;
+    return compareUpdatedDesc(a.updatedAt, b.updatedAt);
   });
 }

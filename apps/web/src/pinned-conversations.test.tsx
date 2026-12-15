@@ -1,0 +1,138 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { api } from "@teamie/api-client";
+import type { Conversation } from "@teamie/api-client";
+import { ChatStore, chatStore, compareTimestampsDesc } from "./store";
+import { sortDirectConversations, sortWorkspaceChannels } from "./shell/workspace-sync";
+import { toggleConversationPin } from "./workspace-management-modals";
+
+const baseConv = (overrides: Partial<Conversation>): Conversation => ({
+  id: "c-1",
+  workspaceId: "ws-1",
+  type: "channel",
+  name: "general",
+  memberIds: ["u-1", "u-2"],
+  lastSeq: 1,
+  readSeq: 1,
+  updatedAt: "2026-12-10T00:00:00Z",
+  canManageMembers: false,
+  notificationLevel: "all",
+  ...overrides,
+});
+
+describe("PR 2 personal pinned conversations", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    chatStore.clear();
+  });
+
+  it("pins channels inside the channels list ordered by pinnedAt DESC while keeping archived channels last", () => {
+    const general = baseConv({ id: "ch-general", name: "general" });
+    const design = baseConv({ id: "ch-design", name: "design", pinnedAt: "2026-12-12T08:00:00Z" });
+    const ops = baseConv({ id: "ch-ops", name: "ops", pinnedAt: "2026-12-12T09:00:00Z" });
+    const archivedPinned = baseConv({
+      id: "ch-arch-pin",
+      name: "zeta",
+      archivedAt: "2026-12-11T00:00:00Z",
+      pinnedAt: "2026-12-12T10:00:00Z",
+    });
+    const archivedPlain = baseConv({
+      id: "ch-arch-plain",
+      name: "alpha",
+      archivedAt: "2026-12-11T00:00:00Z",
+    });
+
+    const sorted = sortWorkspaceChannels([
+      archivedPlain,
+      general,
+      design,
+      archivedPinned,
+      ops,
+    ]);
+    expect(sorted.map((c) => c.id)).toEqual([
+      "ch-ops",
+      "ch-design",
+      "ch-general",
+      "ch-arch-pin",
+      "ch-arch-plain",
+    ]);
+  });
+
+  it("pins direct/group conversations at the top of the direct list by pinnedAt DESC", () => {
+    const recent = baseConv({ id: "dm-recent", type: "direct", updatedAt: "2026-12-12T12:00:00Z" });
+    const oldPinned = baseConv({
+      id: "dm-old-pin",
+      type: "direct",
+      updatedAt: "2026-12-01T00:00:00Z",
+      pinnedAt: "2026-12-12T11:00:00Z",
+    });
+    const groupPinned = baseConv({
+      id: "grp-pin",
+      type: "group",
+      name: "Core",
+      updatedAt: "2026-12-02T00:00:00Z",
+      pinnedAt: "2026-12-12T11:30:00Z",
+    });
+    const sorted = sortDirectConversations([recent, oldPinned, groupPinned], compareTimestampsDesc);
+    expect(sorted.map((c) => c.id)).toEqual(["grp-pin", "dm-old-pin", "dm-recent"]);
+  });
+
+  it("applies conversation.pinned sync events for pin and unpin", () => {
+    const store = new ChatStore();
+    store.begin("u-1");
+    store.replaceConversations([baseConv({ id: "c-1" })]);
+
+    store.apply({
+      cursor: "10",
+      hasMore: false,
+      events: [
+        {
+          id: "10",
+          type: "conversation.pinned",
+          workspaceId: "ws-1",
+          conversationId: "c-1",
+          pinned: true,
+          pinnedAt: "2026-12-12T10:00:00Z",
+          createdAt: "2026-12-12T10:00:00Z",
+        },
+      ],
+    });
+    expect(store.getSnapshot().conversations["c-1"]?.pinnedAt).toBe("2026-12-12T10:00:00Z");
+
+    store.apply({
+      cursor: "11",
+      hasMore: false,
+      events: [
+        {
+          id: "11",
+          type: "conversation.pinned",
+          workspaceId: "ws-1",
+          conversationId: "c-1",
+          pinned: false,
+          createdAt: "2026-12-12T10:05:00Z",
+        },
+      ],
+    });
+    expect(store.getSnapshot().conversations["c-1"]?.pinnedAt).toBeUndefined();
+  });
+
+  it("toggles pin and unpin via API and updates chatStore", async () => {
+    const conv = baseConv({ id: "c-pin" });
+    chatStore.begin("u-1");
+    chatStore.replaceConversations([conv]);
+
+    const pinSpy = vi.spyOn(api, "pinConversation").mockResolvedValue({
+      conversationId: "c-pin",
+      pinnedAt: "2026-12-12T15:00:00Z",
+    });
+    const unpinSpy = vi.spyOn(api, "unpinConversation").mockResolvedValue(undefined);
+
+    await toggleConversationPin(conv);
+    expect(pinSpy).toHaveBeenCalledWith("c-pin");
+    expect(chatStore.getSnapshot().conversations["c-pin"]?.pinnedAt).toBe("2026-12-12T15:00:00Z");
+
+    await toggleConversationPin(chatStore.getSnapshot().conversations["c-pin"]);
+    expect(unpinSpy).toHaveBeenCalledWith("c-pin");
+    expect(chatStore.getSnapshot().conversations["c-pin"]?.pinnedAt).toBeUndefined();
+  });
+});

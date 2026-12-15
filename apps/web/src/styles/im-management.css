@@ -94,4 +94,44 @@
     margin-top: var(--space-1);
     flex-shrink: 0;
   }
+  .conversation-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+  .conversation-row > .conversation-link {
+    flex: 1;
+    min-width: 0;
+  }
+  .conversation-pin-badge {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    color: var(--brand-text);
+  }
+  .conversation-row-pin {
+    position: absolute;
+    right: var(--space-1_5);
+    width: 26px;
+    height: 26px;
+    border-radius: var(--r-sm);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--dur-fast), color var(--dur-fast), background var(--dur-fast);
+  }
+  .conversation-row:hover .conversation-row-pin,
+  .conversation-row:focus-within .conversation-row-pin {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .conversation-row-pin.is-pinned {
+    color: var(--brand-text);
+  }
+  .conversation-row-pin:hover {
+    background: var(--hover-bg);
+    color: var(--text-strong);
+  }
 }

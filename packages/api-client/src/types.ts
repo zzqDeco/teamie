@@ -233,6 +233,7 @@ export type SyncEvent = Omit<
     | "message.retracted"
     | "conversation.created"
     | "conversation.updated"
+    | "conversation.pinned"
     | "workspace.updated"
     | "membership.changed"
     | "read.updated"

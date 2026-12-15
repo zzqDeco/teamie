@@ -483,6 +483,8 @@ export class TeamieClient {
   updateConversation = this.#management.updateConversation;
   archiveConversation = this.#management.archiveConversation;
   unarchiveConversation = this.#management.unarchiveConversation;
+  pinConversation = this.#management.pinConversation;
+  unpinConversation = this.#management.unpinConversation;
   sync = (cursor: string) =>
     this.#request<SyncPage>(
       `${IDL_ROUTES.Sync.clientPath}?cursor=${part(cursor)}&limit=100`,

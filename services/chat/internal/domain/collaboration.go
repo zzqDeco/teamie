@@ -9,6 +9,8 @@ import (
 const (
 	// PinsPerConversation bounds the conversation-scoped pin list.
 	PinsPerConversation = 50
+	// PinnedConversationsPerUser bounds each caller's sidebar pinned conversations.
+	PinnedConversationsPerUser = 50
 	// SavedItemsPerUser bounds each caller's private saved list.
 	SavedItemsPerUser = 1000
 )

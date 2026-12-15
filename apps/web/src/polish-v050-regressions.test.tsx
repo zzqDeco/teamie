@@ -148,6 +148,7 @@ describe("v0.5.0 visual & interaction polish (#170 & #163)", () => {
       "查看会话成员",
       "媒体与文件",
       "小组应用2",
+      "置顶对话",
     ]);
     const radioItems = menu!.querySelectorAll('[role="menuitemradio"]');
     expect(radioItems).toHaveLength(3);

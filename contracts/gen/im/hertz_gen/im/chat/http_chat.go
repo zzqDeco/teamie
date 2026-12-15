@@ -314,6 +314,7 @@ type ConversationDTO struct {
 	Topic             *string  `thrift:"topic,13,optional" json:"topic,omitempty"`
 	ArchivedAt        *string  `thrift:"archivedAt,14,optional" json:"archivedAt,omitempty"`
 	ArchivedBy        *string  `thrift:"archivedBy,15,optional" json:"archivedBy,omitempty"`
+	PinnedAt          *string  `thrift:"pinnedAt,16,optional" json:"pinnedAt,omitempty"`
 }
 
 func NewConversationDTO() *ConversationDTO {
@@ -413,6 +414,15 @@ func (p *ConversationDTO) GetArchivedBy() (v string) {
 	return *p.ArchivedBy
 }
 
+var ConversationDTO_PinnedAt_DEFAULT string
+
+func (p *ConversationDTO) GetPinnedAt() (v string) {
+	if !p.IsSetPinnedAt() {
+		return ConversationDTO_PinnedAt_DEFAULT
+	}
+	return *p.PinnedAt
+}
+
 func (p *ConversationDTO) IsSetCreatedBy() bool {
 	return p.CreatedBy != nil
 }
@@ -435,6 +445,10 @@ func (p *ConversationDTO) IsSetArchivedAt() bool {
 
 func (p *ConversationDTO) IsSetArchivedBy() bool {
 	return p.ArchivedBy != nil
+}
+
+func (p *ConversationDTO) IsSetPinnedAt() bool {
+	return p.PinnedAt != nil
 }
 
 func (p *ConversationDTO) String() string {
@@ -2301,6 +2315,77 @@ func (p *UnarchiveConversationReq) String() string {
 		return "<nil>"
 	}
 	return fmt.Sprintf("UnarchiveConversationReq(%+v)", *p)
+}
+
+type PinConversationReq struct {
+	ID string `thrift:"id,1,required" json:"id"`
+}
+
+func NewPinConversationReq() *PinConversationReq {
+	return &PinConversationReq{}
+}
+
+func (p *PinConversationReq) InitDefault() {
+}
+
+func (p *PinConversationReq) GetID() (v string) {
+	return p.ID
+}
+
+func (p *PinConversationReq) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("PinConversationReq(%+v)", *p)
+}
+
+type PinConversationResp struct {
+	ConversationId string `thrift:"conversationId,1,required" json:"conversationId"`
+	PinnedAt       string `thrift:"pinnedAt,2,required" json:"pinnedAt"`
+}
+
+func NewPinConversationResp() *PinConversationResp {
+	return &PinConversationResp{}
+}
+
+func (p *PinConversationResp) InitDefault() {
+}
+
+func (p *PinConversationResp) GetConversationId() (v string) {
+	return p.ConversationId
+}
+
+func (p *PinConversationResp) GetPinnedAt() (v string) {
+	return p.PinnedAt
+}
+
+func (p *PinConversationResp) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("PinConversationResp(%+v)", *p)
+}
+
+type UnpinConversationReq struct {
+	ID string `thrift:"id,1,required" json:"id"`
+}
+
+func NewUnpinConversationReq() *UnpinConversationReq {
+	return &UnpinConversationReq{}
+}
+
+func (p *UnpinConversationReq) InitDefault() {
+}
+
+func (p *UnpinConversationReq) GetID() (v string) {
+	return p.ID
+}
+
+func (p *UnpinConversationReq) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("UnpinConversationReq(%+v)", *p)
 }
 
 type ListMessagesReq struct {
@@ -4702,6 +4787,10 @@ type ChatHTTPService interface {
 	ArchiveConversation(ctx context.Context, req *ArchiveConversationReq) (r *ConversationResp, err error)
 
 	UnarchiveConversation(ctx context.Context, req *UnarchiveConversationReq) (r *ConversationResp, err error)
+
+	PinConversation(ctx context.Context, req *PinConversationReq) (r *PinConversationResp, err error)
+
+	UnpinConversation(ctx context.Context, req *UnpinConversationReq) (r *EmptyResp, err error)
 
 	AddConversationMember(ctx context.Context, req *AddConversationMemberReq) (r *ConversationResp, err error)
 

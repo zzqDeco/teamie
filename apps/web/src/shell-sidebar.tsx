@@ -10,6 +10,8 @@ import {
   Hash,
   Megaphone,
   PencilLine,
+  Pin,
+  PinOff,
   Plus,
   Search,
   TextSearch,
@@ -45,6 +47,7 @@ import {
 import { Avatar, IconButton, Logo } from "./ui";
 import { UserStatusBadge } from "./profile/user-profile-popover";
 import { ICON } from "./icons";
+import { toggleConversationPin } from "./workspace-management-modals";
 import { WorkspaceHeaderMenu } from "./shell/workspace-header-menu";
 import {
   computePageTitle,
@@ -105,63 +108,79 @@ function ConversationItem({
   const hasDraft = useSyncExternalStore(subscribeDraftPresence, readDraftPresence).has(
     conversation.id,
   );
+  const isPinned = Boolean(conversation.pinnedAt);
+  const label = conversationName(conversation, user!.id, members);
   return (
-    <Link
-      to={route(conversation)}
-      onClick={onClick}
-      className={`conversation-link ${selected ? "active" : ""} ${summary.hasUnread ? "has-unread" : ""} ${summary.muted ? "is-muted" : ""} ${conversation.archivedAt ? "is-archived" : ""}`}
-      aria-current={selected ? "page" : undefined}
-    >
-      {conversation.type === "channel" ? (
-        conversation.archivedAt ? <Archive size={ICON.md} /> : <Hash size={ICON.md} />
-      ) : conversation.type === "group" ? (
-        <span className="group-avatar">
-          <Users size={ICON.sm} />
-        </span>
-      ) : otherMember?.kind === "agent" ? (
-        <AgentAvatar
-          size="small"
-          seed={otherMember.userId}
-          disabled={agentDisabledState(otherMember)}
-        />
-      ) : presenceEnabled && otherHumanId ? (
-        <div className="avatar-with-presence">
+    <div className={`conversation-row${isPinned ? " is-pinned" : ""}`}>
+      <Link
+        to={route(conversation)}
+        onClick={onClick}
+        className={`conversation-link ${selected ? "active" : ""} ${summary.hasUnread ? "has-unread" : ""} ${summary.muted ? "is-muted" : ""} ${conversation.archivedAt ? "is-archived" : ""}`}
+        aria-current={selected ? "page" : undefined}
+      >
+        {conversation.type === "channel" ? (
+          conversation.archivedAt ? <Archive size={ICON.md} /> : <Hash size={ICON.md} />
+        ) : conversation.type === "group" ? (
+          <span className="group-avatar">
+            <Users size={ICON.sm} />
+          </span>
+        ) : otherMember?.kind === "agent" ? (
+          <AgentAvatar
+            size="small"
+            seed={otherMember.userId}
+            disabled={agentDisabledState(otherMember)}
+          />
+        ) : presenceEnabled && otherHumanId ? (
+          <div className="avatar-with-presence">
+            <Avatar
+              size="small"
+              name={label}
+              seed={conversation.memberIds.find((id) => id !== user!.id)}
+              avatarUrl={userAvatarUrl(otherMember?.userId, otherMember?.avatarVersion)}
+            />
+            <i
+              className={`presence-dot ${presenceClassName(presenceState)}`}
+              title={formatPresenceLabel(presenceState)}
+              aria-hidden="true"
+            />
+            <span className="sr-only">{`（${formatPresenceLabel(presenceState)}）`}</span>
+          </div>
+        ) : (
           <Avatar
             size="small"
-            name={conversationName(conversation, user!.id, members)}
+            name={label}
             seed={conversation.memberIds.find((id) => id !== user!.id)}
             avatarUrl={userAvatarUrl(otherMember?.userId, otherMember?.avatarVersion)}
           />
-          <i
-            className={`presence-dot ${presenceClassName(presenceState)}`}
-            title={formatPresenceLabel(presenceState)}
-            aria-hidden="true"
-          />
-          <span className="sr-only">{`（${formatPresenceLabel(presenceState)}）`}</span>
-        </div>
-      ) : (
-        <Avatar
-          size="small"
-          name={conversationName(conversation, user!.id, members)}
-          seed={conversation.memberIds.find((id) => id !== user!.id)}
-          avatarUrl={userAvatarUrl(otherMember?.userId, otherMember?.avatarVersion)}
-        />
-      )}
-      <span>{conversationName(conversation, user!.id, members)}</span>
-      {conversation.type === "direct" && otherMember?.kind === "human" && (
-        <UserStatusBadge status={otherMember.status} compact />
-      )}
-      {conversation.type === "direct" && otherMember?.kind === "agent" && (
-        <AgentBadge compact ownerName={otherMember.ownerName} />
-      )}
-      {hasDraft && !selected && (
-        <span className="conversation-draft-marker" title="有未发送的草稿">
-          <PencilLine size={ICON.xs} aria-hidden="true" />
-          草稿
-        </span>
-      )}
-      <UnreadBadge summary={summary} conversationType={conversation.type} />
-    </Link>
+        )}
+        <span>{label}</span>
+        {isPinned && (
+          <span className="conversation-pin-badge" title="已置顶对话" aria-hidden="true">
+            <Pin size={ICON.xs} />
+          </span>
+        )}
+        {conversation.type === "direct" && otherMember?.kind === "human" && (
+          <UserStatusBadge status={otherMember.status} compact />
+        )}
+        {conversation.type === "direct" && otherMember?.kind === "agent" && (
+          <AgentBadge compact ownerName={otherMember.ownerName} />
+        )}
+        {hasDraft && !selected && (
+          <span className="conversation-draft-marker" title="有未发送的草稿">
+            <PencilLine size={ICON.xs} aria-hidden="true" />
+            草稿
+          </span>
+        )}
+        <UnreadBadge summary={summary} conversationType={conversation.type} />
+      </Link>
+      <IconButton
+        label={isPinned ? `取消置顶 ${label}` : `置顶 ${label}`}
+        className={`conversation-row-pin${isPinned ? " is-pinned" : ""}`}
+        onClick={() => void toggleConversationPin(conversation)}
+      >
+        {isPinned ? <PinOff size={ICON.xs} /> : <Pin size={ICON.xs} />}
+      </IconButton>
+    </div>
   );
 }
 
