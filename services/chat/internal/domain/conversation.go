@@ -21,7 +21,28 @@ type Conversation struct {
 	CanManageMembers  bool      `json:"canManageMembers"`
 	NotificationLevel string    `json:"notificationLevel,omitempty"`
 	// ManualUnreadSeq is the caller's personal mark-as-unread marker (0 = none).
-	ManualUnreadSeq int64 `json:"manualUnreadSeq,omitempty"`
+	ManualUnreadSeq int64      `json:"manualUnreadSeq,omitempty"`
+	Topic           string     `json:"topic,omitempty"`
+	ArchivedAt      *time.Time `json:"archivedAt,omitempty"`
+	ArchivedBy      string     `json:"archivedBy,omitempty"`
+}
+
+const MaxConversationTopicRunes = 250
+
+func ValidateConversationTopic(raw string) (string, error) {
+	if !utf8.ValidString(raw) {
+		return "", ErrInvalidConversationTopic()
+	}
+	trimmed := strings.TrimSpace(raw)
+	if len([]rune(trimmed)) > MaxConversationTopicRunes {
+		return "", ErrInvalidConversationTopic()
+	}
+	for _, r := range trimmed {
+		if r < 0x20 || r == 0x7f {
+			return "", ErrInvalidConversationTopic()
+		}
+	}
+	return trimmed, nil
 }
 
 type ReadSeqCount struct {

@@ -3,7 +3,7 @@ import {
 } from "react";
 import type { DragEvent, FormEvent } from "react";
 import { ArrowDown, ArrowUp, LoaderCircle } from "lucide-react";
-import { defaultAttachmentLimits } from "@teamie/api-client";
+import { defaultAttachmentLimits, isWorkspaceOwner as isWsOwner } from "@teamie/api-client";
 import type { Conversation, Member, Mention, Message } from "@teamie/api-client";
 import { useAttachmentDraft } from "./attachments";
 import { useAuth } from "./auth";
@@ -31,6 +31,8 @@ import {
   ForwardMessageModal, ManualUnreadBanner, PinnedMessagesBar,
 } from "./chat/collaboration-ui";
 import { MessageComposer } from "./message-composer";
+import { ArchivedChannelBanner } from "./workspace-management-modals";
+import type { ChannelLifecycleAction } from "./workspace-management-modals";
 import { useConversationReceiptsSync } from "./engagement-store";
 import { useConversationReadTracking } from "./chat/conversation-read-tracking";
 import { useConversationContextLoader } from "./chat/conversation-context-loader";
@@ -50,11 +52,12 @@ const noMentions: Mention[] = [];
 
 export function ConversationView({
   conversation, members, onMembers, membersOpen, galleryOpen = false, onGallery, appsOpen = false, onApps, onMenu,
-  initialMessageId = "", onClearMessageTarget, isWorkspaceOwner, onInvite,
+  initialMessageId = "", onClearMessageTarget, isWorkspaceOwner, onInvite, onEditConversation, onChannelAction,
 }: {
   conversation: Conversation; members: Member[]; onMembers: () => void;
   membersOpen: boolean; galleryOpen?: boolean; onGallery?: () => void; appsOpen?: boolean; onApps?: () => void; onMenu: () => void; initialMessageId?: string;
   onClearMessageTarget?: () => void; isWorkspaceOwner?: boolean; onInvite?: () => void;
+  onEditConversation?: () => void; onChannelAction?: (action: ChannelLifecycleAction) => void;
 }) {
   const { user } = useAuth();
   const { data, syncError, sync, sendTyping, connection, offlineMode } = useChat();
@@ -306,19 +309,20 @@ export function ConversationView({
           (m) => !m.status && m.seq > locatedBaseline && m.senderId !== userId && !m.retractedAt,
         ).length
       : 0;
-  const canEdit = Boolean(data?.capabilities["im.message.edit"]);
-  const canRetract = Boolean(data?.capabilities["im.message.retract"]);
-  const canReact = Boolean(data?.capabilities["im.reactions.create"]);
+  const isArchived = Boolean(conversation.archivedAt);
+  const canEdit = Boolean(data?.capabilities["im.message.edit"]) && !isArchived;
+  const canRetract = Boolean(data?.capabilities["im.message.retract"]) && !isArchived;
+  const canReact = Boolean(data?.capabilities["im.reactions.create"]) && !isArchived;
   const canViewReceipts = Boolean(data?.capabilities["im.read_receipts.view"]);
   const canConfigureNotifications = Boolean(data?.capabilities["im.notifications.configure"]);
   const presenceEnabled = Boolean(data?.capabilities["im.presence.publish"]);
   const canForward = data?.capabilities["im.messages.forward"] !== false;
-  const canPin = data?.capabilities["im.messages.pin"] !== false;
+  const canPin = data?.capabilities["im.messages.pin"] !== false && !isArchived;
   const canSave = data?.capabilities["im.messages.save"] !== false;
   const canMarkUnread = data?.capabilities["im.unread.mark"] !== false;
   const canUseChannelBroadcast =
     isWorkspaceOwner ??
-    (data?.workspaces.find((w) => w.id === conversation.workspaceId)?.createdBy === userId ||
+    (isWsOwner(data?.workspaces.find((w) => w.id === conversation.workspaceId), userId) ||
       members.some((m) => m.userId === userId && m.role === "owner"));
   const allowBroadcastMentions =
     data?.capabilities["im.mentions.broadcast"] !== false &&
@@ -435,19 +439,19 @@ export function ConversationView({
     conversationId: conversation.id, messages, userId, loading, locating, located: !!located,
   });
 
-  const dropBlocked = !uploadsEnabled || attachments.files.length >= attachmentLimits.maxFilesPerMessage;
-  const dropLabel = !uploadsEnabled ? "文件上传已关闭" : attachments.files.length >= attachmentLimits.maxFilesPerMessage ? `已达每条消息 ${attachmentLimits.maxFilesPerMessage} 个文件上限` : "释放文件以上传到当前对话";
+  const dropBlocked = isArchived || !uploadsEnabled || attachments.files.length >= attachmentLimits.maxFilesPerMessage;
+  const dropLabel = isArchived ? "此频道已归档，无法上传文件" : !uploadsEnabled ? "文件上传已关闭" : attachments.files.length >= attachmentLimits.maxFilesPerMessage ? `已达每条消息 ${attachmentLimits.maxFilesPerMessage} 个文件上限` : "释放文件以上传到当前对话";
   return (
     <section
       className="conversation-view"
       aria-label={name}
       onDragEnter={(event) => {
-        if (!hasFileTransfer(event)) return;
+        if (isArchived || !hasFileTransfer(event)) return;
         event.preventDefault();
         setDraggingFiles(true);
       }}
       onDragOver={(event) => {
-        if (!hasFileTransfer(event)) return;
+        if (isArchived || !hasFileTransfer(event)) return;
         event.preventDefault();
         if (event.dataTransfer) event.dataTransfer.dropEffect = dropBlocked ? "none" : "copy";
         if (!draggingFiles) setDraggingFiles(true);
@@ -459,7 +463,7 @@ export function ConversationView({
       }}
       onDrop={(event) => {
         setDraggingFiles(false);
-        if (!hasFileTransfer(event)) return;
+        if (isArchived || !hasFileTransfer(event)) return;
         event.preventDefault();
         if (!uploadsEnabled) { toast.error("文件上传已关闭"); return; }
         const { files, rejectedDirectories } = extractDroppedFiles(event.dataTransfer);
@@ -478,12 +482,13 @@ export function ConversationView({
       )}
       <ConversationHeader
         conversation={conversation} name={name} membersOpen={membersOpen}
-        galleryOpen={galleryOpen} onGallery={onGallery}
-        appsOpen={appsOpen} onApps={onApps}
+        galleryOpen={galleryOpen} onGallery={onGallery} appsOpen={appsOpen} onApps={onApps}
         onMenu={onMenu} onSearchOpen={() => setSearchOpen(true)} onMembers={onMembers}
         members={mentionMembers} userId={userId}
-        canConfigureNotifications={canConfigureNotifications}
-        presenceEnabled={presenceEnabled}
+        canConfigureNotifications={canConfigureNotifications} presenceEnabled={presenceEnabled}
+        canEditMeta={(conversation.type === "channel" && Boolean(canUseChannelBroadcast)) || (conversation.type === "group" && Boolean(conversation.canManageMembers))}
+        canManageChannel={conversation.type === "channel" && Boolean(canUseChannelBroadcast)}
+        onEditConversation={onEditConversation} onChannelAction={onChannelAction}
       />
       <PinnedMessagesBar
         conversationId={conversation.id}
@@ -647,25 +652,29 @@ export function ConversationView({
       {located && !locating && locatedNewCount > 0 && (
         <LocatedNewMessagesPill count={locatedNewCount} onReturn={returnToLatest} />
       )}
-      <MessageComposer
-        key={`${conversation.id}\u0000${draftEpoch}`} draftEpoch={draftEpoch}
-        conversation={conversation} user={user!} name={name}
-        replyToId={replyToId} reply={reply} replyError={replyError}
-        attachments={attachments} attachmentLimits={attachmentLimits}
-        uploadsEnabled={uploadsEnabled} attachmentBlocked={attachmentBlocked}
-        mentionMembers={mentionMembers} mentionsEnabled={mentionsEnabled}
-        allowBroadcastMentions={allowBroadcastMentions}
-        showBroadcastOnEmptyQuery={Boolean(data?.capabilities["im.mentions.broadcast"])}
-        allowHereMention={presenceEnabled}
-        inputRef={inputRef} editing={editing}
-        located={!!located} latestLoaded={latestLoaded} latest={latest}
-        canEdit={canEdit} offline={isOffline} messages={messages} sendTyping={sendTyping}
-        onClearReply={clearReply} onStartEdit={startEdit}
-        onSent={() => {
-          if (located) returnToLatest();
-          setAtBottom(true);
-        }}
-      />
+      {isArchived ? (
+        <ArchivedChannelBanner
+          canUnarchive={Boolean(canUseChannelBroadcast)}
+          onUnarchive={onChannelAction ? () => onChannelAction("unarchive") : undefined}
+        />
+      ) : (
+        <MessageComposer
+          key={`${conversation.id}\u0000${draftEpoch}`} draftEpoch={draftEpoch}
+          conversation={conversation} user={user!} name={name}
+          replyToId={replyToId} reply={reply} replyError={replyError}
+          attachments={attachments} attachmentLimits={attachmentLimits}
+          uploadsEnabled={uploadsEnabled} attachmentBlocked={attachmentBlocked}
+          mentionMembers={mentionMembers} mentionsEnabled={mentionsEnabled}
+          allowBroadcastMentions={allowBroadcastMentions}
+          showBroadcastOnEmptyQuery={Boolean(data?.capabilities["im.mentions.broadcast"])}
+          allowHereMention={presenceEnabled}
+          inputRef={inputRef} editing={editing}
+          located={!!located} latestLoaded={latestLoaded} latest={latest}
+          canEdit={canEdit} offline={isOffline} messages={messages} sendTyping={sendTyping}
+          onClearReply={clearReply} onStartEdit={startEdit}
+          onSent={() => { if (located) returnToLatest(); setAtBottom(true); }}
+        />
+      )}
       {retracting && (
         <RetractMessageModal
           retracting={retracting} actionError={actionError} actionBusy={actionBusy}
@@ -676,17 +685,10 @@ export function ConversationView({
         <ForwardMessageModal
           message={forwardingMessage}
           currentConversation={conversation}
-          conversations={
-            Object.values(snapshot.conversations).length > 0
-              ? Object.values(snapshot.conversations)
-              : data?.conversations || [conversation]
-          }
-          members={members}
-          userId={userId}
-          mentionsEnabled={mentionsEnabled}
+          conversations={Object.values(snapshot.conversations).length > 0 ? Object.values(snapshot.conversations) : data?.conversations || [conversation]}
+          members={members} userId={userId} mentionsEnabled={mentionsEnabled}
           allowBroadcastMentions={data?.capabilities["im.mentions.broadcast"] !== false}
-          isWorkspaceOwner={Boolean(canUseChannelBroadcast)}
-          allowHereMention={presenceEnabled}
+          isWorkspaceOwner={Boolean(canUseChannelBroadcast)} allowHereMention={presenceEnabled}
           onClose={() => setForwardingMessage(null)}
         />
       )}

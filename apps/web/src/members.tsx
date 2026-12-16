@@ -10,7 +10,7 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
-import { api } from "@teamie/api-client";
+import { api, isWorkspaceOwner } from "@teamie/api-client";
 import type { Agent, Workspace } from "@teamie/api-client";
 import { useAuth } from "./auth";
 import { canManageAgent } from "./agent-management";
@@ -56,7 +56,7 @@ export function WorkspaceMembers({
   const presenceEnabled = !!data?.capabilities["im.presence.publish"];
   const presenceMap = usePresenceMap(presenceEnabled);
   const navigate = useNavigate();
-  const owner = workspace.createdBy === user!.id;
+  const owner = isWorkspaceOwner(workspace, user!.id);
   const [search, setSearch] = useState("");
   const [busyId, setBusyId] = useState("");
   const [error, setError] = useState("");

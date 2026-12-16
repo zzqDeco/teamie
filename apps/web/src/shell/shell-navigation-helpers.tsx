@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { RefObject } from "react";
+import { isWorkspaceOwner } from "@teamie/api-client";
 import type {
   Agent,
   AttentionUnreadDTO,
@@ -139,7 +140,7 @@ export function ShellManagementView({
         <WorkspaceAppsPage
           key={`${user.id}:${workspace.id}`}
           workspace={workspace}
-          isOwner={workspace.createdBy === user.id}
+          isOwner={isWorkspaceOwner(workspace, user.id)}
           marketplaceEnabled={marketplaceEnabled}
         />
       ) : workspace && routes.isDirectoryPage ? (

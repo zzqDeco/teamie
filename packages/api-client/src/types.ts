@@ -122,6 +122,12 @@ export type PasswordResetLink = PasswordResetDTO;
 export type CreatedPasswordResetLink = CreatePasswordResetLinkResp;
 export type PasswordResetInspection = PasswordResetInspectionResp;
 export type Workspace = WorkspaceDTO;
+export function isWorkspaceOwner(
+  workspace: Pick<Workspace, "createdBy" | "ownerId"> | undefined,
+  userId: string,
+): boolean {
+  return Boolean(workspace && (workspace.ownerId || workspace.createdBy) === userId);
+}
 export type NotificationLevel = "all" | "mentions" | "none";
 export type Conversation = Omit<
   ConversationDTO,
@@ -219,13 +225,15 @@ export type Bootstrap = Omit<
 };
 export type SyncEvent = Omit<
   EventDTO,
-  "type" | "message" | "conversation" | "notificationLevel"
+  "type" | "message" | "conversation" | "workspace" | "notificationLevel"
 > & {
   type:
     | "message.created"
     | "message.updated"
     | "message.retracted"
     | "conversation.created"
+    | "conversation.updated"
+    | "workspace.updated"
     | "membership.changed"
     | "read.updated"
     | "reaction.updated"
@@ -234,6 +242,7 @@ export type SyncEvent = Omit<
     | "saved.updated";
   message?: Message;
   conversation?: Conversation;
+  workspace?: Workspace;
   notificationLevel?: NotificationLevel;
 };
 export type SyncPage = Omit<SyncResp, "events"> & {

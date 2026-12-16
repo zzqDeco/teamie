@@ -31,7 +31,7 @@ func (s *Service) UploadAttachmentWithKey(ctx context.Context, userID, conversat
 			}
 		}
 		if !skipThumb {
-			if _, accessErr := s.Conversations.ConversationAccess(ctx, conversationID, userID); accessErr == nil {
+			if preConv, accessErr := s.Conversations.ConversationAccess(ctx, conversationID, userID); accessErr == nil && preConv.ArchivedAt == nil {
 				thumb = s.GenerateThumbnail(ctx, mediaType, content)
 			}
 		}
@@ -41,7 +41,8 @@ func (s *Service) UploadAttachmentWithKey(ctx context.Context, userID, conversat
 		if err := s.Tx.LockAttachmentSender(txCtx, userID); err != nil {
 			return err
 		}
-		if _, err := s.Conversations.LockConversation(txCtx, conversationID, userID); err != nil {
+		c, err := s.Conversations.LockConversation(txCtx, conversationID, userID)
+		if err != nil {
 			return err
 		}
 		contentHash := domain.SHA256Hex(content)
@@ -61,6 +62,9 @@ func (s *Service) UploadAttachmentWithKey(ctx context.Context, userID, conversat
 				a = old.Attachment
 				return nil
 			}
+		}
+		if c.ArchivedAt != nil {
+			return domain.ErrConversationArchived()
 		}
 		if err := s.requireFlag("im.attachments.upload"); err != nil {
 			return err

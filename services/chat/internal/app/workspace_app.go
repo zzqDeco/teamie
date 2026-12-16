@@ -23,7 +23,7 @@ func (s *Service) CreateWorkspace(ctx context.Context, userID, name string) (dom
 		return ws, c, domain.ErrInvalidWorkspaceName()
 	}
 	err := s.Tx.WithinTx(ctx, func(txCtx context.Context) error {
-		ws = domain.Workspace{ID: domain.NewID(), Name: name, CreatedBy: userID}
+		ws = domain.Workspace{ID: domain.NewID(), Name: name, CreatedBy: userID, OwnerID: userID}
 		createdAt, err := s.Workspaces.InsertWorkspace(txCtx, ws)
 		if err != nil {
 			return err
@@ -46,6 +46,87 @@ func (s *Service) CreateWorkspace(ctx context.Context, userID, name string) (dom
 		})
 	})
 	return ws, c, err
+}
+
+// UpdateWorkspace renames a workspace for its current owner and fans out workspace.updated.
+func (s *Service) UpdateWorkspace(ctx context.Context, userID, workspaceID, name string) (domain.Workspace, error) {
+	var ws domain.Workspace
+	name = strings.TrimSpace(name)
+	if !domain.BoundedString(name, 1, 80) {
+		return ws, domain.ErrInvalidWorkspaceName()
+	}
+	err := s.Tx.WithinTx(ctx, func(txCtx context.Context) error {
+		if err := s.Workspaces.WorkspaceLock(txCtx, workspaceID, userID, true, true); err != nil {
+			return err
+		}
+		var err error
+		ws, err = s.Workspaces.UpdateWorkspaceName(txCtx, workspaceID, name)
+		if err != nil {
+			return err
+		}
+		ids, err := s.Workspaces.WorkspaceMemberIDs(txCtx, workspaceID)
+		if err != nil {
+			return err
+		}
+		updated := ws
+		return s.Conversations.Fanout(txCtx, ids, domain.Event{
+			Type:        "workspace.updated",
+			WorkspaceID: workspaceID,
+			Workspace:   &updated,
+		})
+	})
+	return ws, err
+}
+
+// TransferWorkspaceOwner transfers workspace ownership from the current owner to
+// another active human member of the workspace.
+func (s *Service) TransferWorkspaceOwner(ctx context.Context, userID, workspaceID, targetUserID string) (domain.Workspace, error) {
+	var ws domain.Workspace
+	targetUserID = strings.TrimSpace(targetUserID)
+	if targetUserID == "" || targetUserID == userID {
+		return ws, domain.ErrInvalidOwnerTransfer()
+	}
+	if s.Identity != nil {
+		users, activeByID, err := s.Identity.UsersWithActive(ctx, []string{targetUserID})
+		if err != nil {
+			return ws, err
+		}
+		foundHuman := false
+		for _, u := range users {
+			if u.ID == targetUserID && u.Kind == "human" && activeByID[u.ID] {
+				foundHuman = true
+				break
+			}
+		}
+		if !foundHuman {
+			return ws, domain.ErrInvalidOwnerTransfer()
+		}
+	}
+	err := s.Tx.WithinTx(ctx, func(txCtx context.Context) error {
+		if err := s.Workspaces.WorkspaceLock(txCtx, workspaceID, userID, true, true); err != nil {
+			return err
+		}
+		role, grantedBy, found, err := s.Workspaces.GetWorkspaceMemberWithGrantor(txCtx, workspaceID, targetUserID)
+		if err != nil {
+			return err
+		}
+		if !found || role == "owner" || grantedBy != nil {
+			return domain.ErrInvalidOwnerTransfer()
+		}
+		ws, err = s.Workspaces.TransferWorkspaceOwner(txCtx, workspaceID, userID, targetUserID)
+		if err != nil {
+			return err
+		}
+		ids, err := s.Workspaces.WorkspaceMemberIDs(txCtx, workspaceID)
+		if err != nil {
+			return err
+		}
+		return s.Conversations.Fanout(txCtx, ids, domain.Event{
+			Type:        "membership.changed",
+			WorkspaceID: workspaceID,
+		})
+	})
+	return ws, err
 }
 
 // Members lists stored members of a workspace for an authorized member.

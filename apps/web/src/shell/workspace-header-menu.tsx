@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { Blocks, ChevronDown, Hash, UserPlus, Users } from "lucide-react";
+import { Blocks, ChevronDown, Hash, Settings, UserPlus, Users } from "lucide-react";
 import type { Workspace } from "@teamie/api-client";
 import type { DialogKind } from "../dialogs";
 import { ICON } from "../icons";
@@ -12,6 +12,7 @@ export function WorkspaceHeaderMenu({
   canCreateChannel,
   active,
   onOpenDialog,
+  onOpenWorkspaceSettings,
   onNavigate,
 }: {
   workspace?: Workspace;
@@ -19,6 +20,7 @@ export function WorkspaceHeaderMenu({
   canCreateChannel: boolean;
   active: boolean;
   onOpenDialog: (kind: DialogKind) => void;
+  onOpenWorkspaceSettings?: () => void;
   onNavigate: () => void;
 }) {
   const navigate = useNavigate();
@@ -147,6 +149,21 @@ export function WorkspaceHeaderMenu({
             >
               <UserPlus size={ICON.sm} aria-hidden="true" />
               邀请成员
+            </button>
+          )}
+          {owner && onOpenWorkspaceSettings && (
+            <button
+              type="button"
+              role="menuitem"
+              className="menu-item"
+              onClick={() => {
+                setOpen(false);
+                onNavigate();
+                onOpenWorkspaceSettings();
+              }}
+            >
+              <Settings size={ICON.sm} aria-hidden="true" />
+              工作空间设置
             </button>
           )}
           <button

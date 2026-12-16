@@ -12,6 +12,7 @@ type Event struct {
 	WorkspaceID       string        `json:"workspaceId,omitempty"`
 	Message           *Message      `json:"message,omitempty"`
 	Conversation      *Conversation `json:"conversation,omitempty"`
+	Workspace         *Workspace    `json:"workspace,omitempty"`
 	ReadSeq           *int64        `json:"readSeq,omitempty"`
 	MessageID         string        `json:"messageId,omitempty"`
 	Reactions         []Reaction    `json:"reactions,omitempty"`

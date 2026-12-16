@@ -156,10 +156,11 @@ func (p *UserDTO) String() string {
 }
 
 type WorkspaceDTO struct {
-	ID        string `thrift:"id,1,required" json:"id"`
-	Name      string `thrift:"name,2,required" json:"name"`
-	CreatedBy string `thrift:"createdBy,3,required" json:"createdBy"`
-	CreatedAt string `thrift:"createdAt,4,required" json:"createdAt"`
+	ID        string  `thrift:"id,1,required" json:"id"`
+	Name      string  `thrift:"name,2,required" json:"name"`
+	CreatedBy string  `thrift:"createdBy,3,required" json:"createdBy"`
+	CreatedAt string  `thrift:"createdAt,4,required" json:"createdAt"`
+	OwnerId   *string `thrift:"ownerId,5,optional" json:"ownerId,omitempty"`
 }
 
 func NewWorkspaceDTO() *WorkspaceDTO {
@@ -183,6 +184,19 @@ func (p *WorkspaceDTO) GetCreatedBy() (v string) {
 
 func (p *WorkspaceDTO) GetCreatedAt() (v string) {
 	return p.CreatedAt
+}
+
+var WorkspaceDTO_OwnerId_DEFAULT string
+
+func (p *WorkspaceDTO) GetOwnerId() (v string) {
+	if !p.IsSetOwnerId() {
+		return WorkspaceDTO_OwnerId_DEFAULT
+	}
+	return *p.OwnerId
+}
+
+func (p *WorkspaceDTO) IsSetOwnerId() bool {
+	return p.OwnerId != nil
 }
 
 func (p *WorkspaceDTO) String() string {
@@ -297,6 +311,9 @@ type ConversationDTO struct {
 	CanManageMembers  bool     `thrift:"canManageMembers,10,required" json:"canManageMembers"`
 	NotificationLevel *string  `thrift:"notificationLevel,11,optional" json:"notificationLevel,omitempty"`
 	ManualUnreadSeq   *int64   `thrift:"manualUnreadSeq,12,optional" json:"manualUnreadSeq,omitempty"`
+	Topic             *string  `thrift:"topic,13,optional" json:"topic,omitempty"`
+	ArchivedAt        *string  `thrift:"archivedAt,14,optional" json:"archivedAt,omitempty"`
+	ArchivedBy        *string  `thrift:"archivedBy,15,optional" json:"archivedBy,omitempty"`
 }
 
 func NewConversationDTO() *ConversationDTO {
@@ -369,6 +386,33 @@ func (p *ConversationDTO) GetManualUnreadSeq() (v int64) {
 	return *p.ManualUnreadSeq
 }
 
+var ConversationDTO_Topic_DEFAULT string
+
+func (p *ConversationDTO) GetTopic() (v string) {
+	if !p.IsSetTopic() {
+		return ConversationDTO_Topic_DEFAULT
+	}
+	return *p.Topic
+}
+
+var ConversationDTO_ArchivedAt_DEFAULT string
+
+func (p *ConversationDTO) GetArchivedAt() (v string) {
+	if !p.IsSetArchivedAt() {
+		return ConversationDTO_ArchivedAt_DEFAULT
+	}
+	return *p.ArchivedAt
+}
+
+var ConversationDTO_ArchivedBy_DEFAULT string
+
+func (p *ConversationDTO) GetArchivedBy() (v string) {
+	if !p.IsSetArchivedBy() {
+		return ConversationDTO_ArchivedBy_DEFAULT
+	}
+	return *p.ArchivedBy
+}
+
 func (p *ConversationDTO) IsSetCreatedBy() bool {
 	return p.CreatedBy != nil
 }
@@ -379,6 +423,18 @@ func (p *ConversationDTO) IsSetNotificationLevel() bool {
 
 func (p *ConversationDTO) IsSetManualUnreadSeq() bool {
 	return p.ManualUnreadSeq != nil
+}
+
+func (p *ConversationDTO) IsSetTopic() bool {
+	return p.Topic != nil
+}
+
+func (p *ConversationDTO) IsSetArchivedAt() bool {
+	return p.ArchivedAt != nil
+}
+
+func (p *ConversationDTO) IsSetArchivedBy() bool {
+	return p.ArchivedBy != nil
 }
 
 func (p *ConversationDTO) String() string {
@@ -914,6 +970,7 @@ type EventDTO struct {
 	PinsVersion       *string          `thrift:"pinsVersion,17,optional" json:"pinsVersion,omitempty"`
 	Saved             *bool            `thrift:"saved,18,optional" json:"saved,omitempty"`
 	SavedAt           *string          `thrift:"savedAt,19,optional" json:"savedAt,omitempty"`
+	Workspace         *WorkspaceDTO    `thrift:"workspace,20,optional" json:"workspace,omitempty"`
 }
 
 func NewEventDTO() *EventDTO {
@@ -1079,6 +1136,15 @@ func (p *EventDTO) GetSavedAt() (v string) {
 	return *p.SavedAt
 }
 
+var EventDTO_Workspace_DEFAULT *WorkspaceDTO
+
+func (p *EventDTO) GetWorkspace() (v *WorkspaceDTO) {
+	if !p.IsSetWorkspace() {
+		return EventDTO_Workspace_DEFAULT
+	}
+	return p.Workspace
+}
+
 func (p *EventDTO) IsSetConversationId() bool {
 	return p.ConversationId != nil
 }
@@ -1141,6 +1207,10 @@ func (p *EventDTO) IsSetSaved() bool {
 
 func (p *EventDTO) IsSetSavedAt() bool {
 	return p.SavedAt != nil
+}
+
+func (p *EventDTO) IsSetWorkspace() bool {
+	return p.Workspace != nil
 }
 
 func (p *EventDTO) String() string {
@@ -1577,6 +1647,91 @@ func (p *CreateWorkspaceResp) String() string {
 		return "<nil>"
 	}
 	return fmt.Sprintf("CreateWorkspaceResp(%+v)", *p)
+}
+
+type WorkspaceResp struct {
+	Workspace *WorkspaceDTO `thrift:"workspace,1,required" json:"workspace"`
+}
+
+func NewWorkspaceResp() *WorkspaceResp {
+	return &WorkspaceResp{}
+}
+
+func (p *WorkspaceResp) InitDefault() {
+}
+
+var WorkspaceResp_Workspace_DEFAULT *WorkspaceDTO
+
+func (p *WorkspaceResp) GetWorkspace() (v *WorkspaceDTO) {
+	if !p.IsSetWorkspace() {
+		return WorkspaceResp_Workspace_DEFAULT
+	}
+	return p.Workspace
+}
+
+func (p *WorkspaceResp) IsSetWorkspace() bool {
+	return p.Workspace != nil
+}
+
+func (p *WorkspaceResp) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("WorkspaceResp(%+v)", *p)
+}
+
+type UpdateWorkspaceReq struct {
+	ID   string `thrift:"id,1,required" json:"-"`
+	Name string `thrift:"name,2,required" json:"name"`
+}
+
+func NewUpdateWorkspaceReq() *UpdateWorkspaceReq {
+	return &UpdateWorkspaceReq{}
+}
+
+func (p *UpdateWorkspaceReq) InitDefault() {
+}
+
+func (p *UpdateWorkspaceReq) GetID() (v string) {
+	return p.ID
+}
+
+func (p *UpdateWorkspaceReq) GetName() (v string) {
+	return p.Name
+}
+
+func (p *UpdateWorkspaceReq) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("UpdateWorkspaceReq(%+v)", *p)
+}
+
+type TransferWorkspaceOwnerReq struct {
+	ID           string `thrift:"id,1,required" json:"-"`
+	TargetUserId string `thrift:"targetUserId,2,required" json:"targetUserId"`
+}
+
+func NewTransferWorkspaceOwnerReq() *TransferWorkspaceOwnerReq {
+	return &TransferWorkspaceOwnerReq{}
+}
+
+func (p *TransferWorkspaceOwnerReq) InitDefault() {
+}
+
+func (p *TransferWorkspaceOwnerReq) GetID() (v string) {
+	return p.ID
+}
+
+func (p *TransferWorkspaceOwnerReq) GetTargetUserId() (v string) {
+	return p.TargetUserId
+}
+
+func (p *TransferWorkspaceOwnerReq) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("TransferWorkspaceOwnerReq(%+v)", *p)
 }
 
 type ListWorkspaceMembersReq struct {
@@ -2052,6 +2207,100 @@ func (p *DeleteConversationReq) String() string {
 		return "<nil>"
 	}
 	return fmt.Sprintf("DeleteConversationReq(%+v)", *p)
+}
+
+type UpdateConversationReq struct {
+	ID    string  `thrift:"id,1,required" json:"-"`
+	Name  *string `thrift:"name,2,optional" json:"name,omitempty"`
+	Topic *string `thrift:"topic,3,optional" json:"topic,omitempty"`
+}
+
+func NewUpdateConversationReq() *UpdateConversationReq {
+	return &UpdateConversationReq{}
+}
+
+func (p *UpdateConversationReq) InitDefault() {
+}
+
+func (p *UpdateConversationReq) GetID() (v string) {
+	return p.ID
+}
+
+var UpdateConversationReq_Name_DEFAULT string
+
+func (p *UpdateConversationReq) GetName() (v string) {
+	if !p.IsSetName() {
+		return UpdateConversationReq_Name_DEFAULT
+	}
+	return *p.Name
+}
+
+var UpdateConversationReq_Topic_DEFAULT string
+
+func (p *UpdateConversationReq) GetTopic() (v string) {
+	if !p.IsSetTopic() {
+		return UpdateConversationReq_Topic_DEFAULT
+	}
+	return *p.Topic
+}
+
+func (p *UpdateConversationReq) IsSetName() bool {
+	return p.Name != nil
+}
+
+func (p *UpdateConversationReq) IsSetTopic() bool {
+	return p.Topic != nil
+}
+
+func (p *UpdateConversationReq) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("UpdateConversationReq(%+v)", *p)
+}
+
+type ArchiveConversationReq struct {
+	ID string `thrift:"id,1,required" json:"id"`
+}
+
+func NewArchiveConversationReq() *ArchiveConversationReq {
+	return &ArchiveConversationReq{}
+}
+
+func (p *ArchiveConversationReq) InitDefault() {
+}
+
+func (p *ArchiveConversationReq) GetID() (v string) {
+	return p.ID
+}
+
+func (p *ArchiveConversationReq) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("ArchiveConversationReq(%+v)", *p)
+}
+
+type UnarchiveConversationReq struct {
+	ID string `thrift:"id,1,required" json:"id"`
+}
+
+func NewUnarchiveConversationReq() *UnarchiveConversationReq {
+	return &UnarchiveConversationReq{}
+}
+
+func (p *UnarchiveConversationReq) InitDefault() {
+}
+
+func (p *UnarchiveConversationReq) GetID() (v string) {
+	return p.ID
+}
+
+func (p *UnarchiveConversationReq) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("UnarchiveConversationReq(%+v)", *p)
 }
 
 type ListMessagesReq struct {
@@ -4430,6 +4679,10 @@ type ChatHTTPService interface {
 
 	CreateWorkspace(ctx context.Context, req *CreateWorkspaceReq) (r *CreateWorkspaceResp, err error)
 
+	UpdateWorkspace(ctx context.Context, req *UpdateWorkspaceReq) (r *WorkspaceResp, err error)
+
+	TransferWorkspaceOwner(ctx context.Context, req *TransferWorkspaceOwnerReq) (r *WorkspaceResp, err error)
+
 	ListWorkspaceMembers(ctx context.Context, req *ListWorkspaceMembersReq) (r *ListWorkspaceMembersResp, err error)
 
 	CreateWorkspaceInvite(ctx context.Context, req *CreateWorkspaceInviteReq) (r *CreateWorkspaceInviteResp, err error)
@@ -4443,6 +4696,12 @@ type ChatHTTPService interface {
 	ListConversations(ctx context.Context, req *ListConversationsReq) (r *ListConversationsResp, err error)
 
 	CreateConversation(ctx context.Context, req *CreateConversationReq) (r *ConversationResp, err error)
+
+	UpdateConversation(ctx context.Context, req *UpdateConversationReq) (r *ConversationResp, err error)
+
+	ArchiveConversation(ctx context.Context, req *ArchiveConversationReq) (r *ConversationResp, err error)
+
+	UnarchiveConversation(ctx context.Context, req *UnarchiveConversationReq) (r *ConversationResp, err error)
 
 	AddConversationMember(ctx context.Context, req *AddConversationMemberReq) (r *ConversationResp, err error)
 

@@ -171,6 +171,7 @@ func toWorkspaceDTO(ws domain.Workspace) *chatgen.WorkspaceDTO {
 		ID:        ws.ID,
 		Name:      ws.Name,
 		CreatedBy: ws.CreatedBy,
+		OwnerId:   optString(ws.EffectiveOwnerID()),
 		CreatedAt: ws.CreatedAt.UTC().Format(time.RFC3339Nano),
 	}
 }
@@ -208,6 +209,9 @@ func toConversationDTO(c domain.Conversation) *chatgen.ConversationDTO {
 		CanManageMembers:  c.CanManageMembers,
 		NotificationLevel: &level,
 		ManualUnreadSeq:   optPositiveInt64(c.ManualUnreadSeq),
+		Topic:             optString(c.Topic),
+		ArchivedAt:        formatOptTime(c.ArchivedAt),
+		ArchivedBy:        optString(c.ArchivedBy),
 	}
 }
 
@@ -405,6 +409,10 @@ func toEventDTO(ev domain.Event) *chatgen.EventDTO {
 	if ev.Conversation != nil {
 		conv = toConversationDTO(*ev.Conversation)
 	}
+	var ws *chatgen.WorkspaceDTO
+	if ev.Workspace != nil {
+		ws = toWorkspaceDTO(*ev.Workspace)
+	}
 	reactions := toReactionDTOs(ev.Reactions)
 	if ev.Type == "reaction.updated" && reactions == nil {
 		reactions = []*chatgen.ReactionDTO{}
@@ -416,6 +424,7 @@ func toEventDTO(ev domain.Event) *chatgen.EventDTO {
 		WorkspaceId:       optString(ev.WorkspaceID),
 		Message:           msg,
 		Conversation:      conv,
+		Workspace:         ws,
 		ReadSeq:           ev.ReadSeq,
 		ManualUnreadSeq:   eventManualUnreadSeqDTO(ev),
 		MessageId:         optString(ev.MessageID),
@@ -477,7 +486,7 @@ func (a *Adapter) GetBootstrap(ctx context.Context, _ *chatgen.GetBootstrapReq) 
 	owner := false
 	wsDTOs := make([]*chatgen.WorkspaceDTO, 0, len(ws))
 	for _, item := range ws {
-		if item.CreatedBy == user.ID {
+		if item.EffectiveOwnerID() == user.ID {
 			owner = true
 		}
 		wsDTOs = append(wsDTOs, toWorkspaceDTO(item))

@@ -26,6 +26,7 @@ struct WorkspaceDTO {
   2: required string name (api.body="name")
   3: required string createdBy (api.body="createdBy")
   4: required string createdAt (api.body="createdAt")
+  5: optional string ownerId (api.body="ownerId")
 }
 
 struct InviteWorkspaceDTO {
@@ -55,6 +56,9 @@ struct ConversationDTO {
   10: required bool canManageMembers (api.body="canManageMembers")
   11: optional string notificationLevel (api.body="notificationLevel")
   12: optional i64 manualUnreadSeq (api.body="manualUnreadSeq")
+  13: optional string topic (api.body="topic")
+  14: optional string archivedAt (api.body="archivedAt")
+  15: optional string archivedBy (api.body="archivedBy")
 }
 
 struct AttachmentImageDTO {
@@ -148,6 +152,7 @@ struct EventDTO {
   17: optional string pinsVersion (api.body="pinsVersion")
   18: optional bool saved (api.body="saved")
   19: optional string savedAt (api.body="savedAt")
+  20: optional WorkspaceDTO workspace (api.body="workspace")
 }
 
 struct AttentionConversationDTO {
@@ -208,6 +213,20 @@ struct CreateWorkspaceReq {
 struct CreateWorkspaceResp {
   1: required WorkspaceDTO workspace (api.body="workspace")
   2: required ConversationDTO conversation (api.body="conversation")
+}
+
+struct WorkspaceResp {
+  1: required WorkspaceDTO workspace (api.body="workspace")
+}
+
+struct UpdateWorkspaceReq {
+  1: required string id (api.path="id", go.tag="json:\"-\"")
+  2: required string name (api.body="name")
+}
+
+struct TransferWorkspaceOwnerReq {
+  1: required string id (api.path="id", go.tag="json:\"-\"")
+  2: required string targetUserId (api.body="targetUserId")
 }
 
 struct ListWorkspaceMembersReq {
@@ -283,6 +302,20 @@ struct RemoveConversationMemberReq {
 }
 
 struct DeleteConversationReq {
+  1: required string id (api.path="id")
+}
+
+struct UpdateConversationReq {
+  1: required string id (api.path="id", go.tag="json:\"-\"")
+  2: optional string name (api.body="name")
+  3: optional string topic (api.body="topic")
+}
+
+struct ArchiveConversationReq {
+  1: required string id (api.path="id")
+}
+
+struct UnarchiveConversationReq {
   1: required string id (api.path="id")
 }
 
@@ -639,6 +672,8 @@ struct DownloadAttachmentThumbnailReq {
 service ChatHTTPService {
   BootstrapResp GetBootstrap(1: GetBootstrapReq req) (api.get="/api/v1/bootstrap")
   CreateWorkspaceResp CreateWorkspace(1: CreateWorkspaceReq req) (api.post="/api/v1/workspaces", api.status="201")
+  WorkspaceResp UpdateWorkspace(1: UpdateWorkspaceReq req) (api.patch="/api/v1/workspaces/:id")
+  WorkspaceResp TransferWorkspaceOwner(1: TransferWorkspaceOwnerReq req) (api.post="/api/v1/workspaces/:id/owner")
   ListWorkspaceMembersResp ListWorkspaceMembers(1: ListWorkspaceMembersReq req) (api.get="/api/v1/workspaces/:id/members")
   CreateWorkspaceInviteResp CreateWorkspaceInvite(1: CreateWorkspaceInviteReq req) (api.post="/api/v1/workspaces/:id/invites", api.status="201")
   GetInviteResp GetInvite(1: GetInviteReq req) (api.get="/api/v1/invites/:code")
@@ -646,6 +681,9 @@ service ChatHTTPService {
   EmptyResp RemoveWorkspaceMember(1: RemoveWorkspaceMemberReq req) (api.delete="/api/v1/workspaces/:id/members/:userId")
   ListConversationsResp ListConversations(1: ListConversationsReq req) (api.get="/api/v1/workspaces/:id/conversations")
   ConversationResp CreateConversation(1: CreateConversationReq req) (api.post="/api/v1/workspaces/:id/conversations", api.status="201")
+  ConversationResp UpdateConversation(1: UpdateConversationReq req) (api.patch="/api/v1/conversations/:id")
+  ConversationResp ArchiveConversation(1: ArchiveConversationReq req) (api.post="/api/v1/conversations/:id/archive")
+  ConversationResp UnarchiveConversation(1: UnarchiveConversationReq req) (api.delete="/api/v1/conversations/:id/archive")
   ConversationResp AddConversationMember(1: AddConversationMemberReq req) (api.post="/api/v1/conversations/:id/members")
   ConversationResp RemoveConversationMember(1: RemoveConversationMemberReq req) (api.delete="/api/v1/conversations/:id/members/:userId")
   EmptyResp DeleteConversation(1: DeleteConversationReq req) (api.delete="/api/v1/conversations/:id")
