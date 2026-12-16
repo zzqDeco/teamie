@@ -496,4 +496,58 @@ describe("PR 3 multi-select, merged/batch forward, and batch save", () => {
       vi.useRealTimers();
     }
   });
+
+  it("preserves merged-forward bundle attachment hits in ConversationSearch files mode", async () => {
+    vi.useFakeTimers();
+    try {
+      const bundleFileHit = makeMessage(14, {
+        id: "m-bundle-file-hit",
+        conversationId: "c-dst",
+        body: "",
+        forwardedBundle: {
+          title: "研发组 的聊天记录",
+          sourceConversationId: "c-src",
+          sourceConversationType: "group",
+          itemCount: 4,
+          attachmentCount: 2,
+          preview: [{ senderName: "Alice", senderKind: "human", preview: "[附件] spec.pdf" }],
+        },
+      });
+      vi.spyOn(api, "members").mockResolvedValue({ members });
+      vi.spyOn(api, "searchMessages").mockResolvedValue({
+        messages: [bundleFileHit],
+        hasMore: false,
+      });
+
+      await act(async () => {
+        root.render(
+          <ConversationSearch
+            conversationId="c-dst"
+            onClose={vi.fn()}
+            onLocate={vi.fn()}
+          />,
+        );
+      });
+
+      const filesTab = Array.from(host.querySelectorAll<HTMLButtonElement>("button")).find(
+        (b) => b.textContent?.trim() === "文件",
+      )!;
+      await act(async () => {
+        filesTab.click();
+      });
+      const input = host.querySelector<HTMLInputElement>('input[type="search"]')!;
+      await act(async () => {
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+        setter.call(input, "spec.pdf");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(350);
+      });
+
+      expect(host.textContent).toContain("[聊天记录] 研发组 的聊天记录（含 2 个附件）");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

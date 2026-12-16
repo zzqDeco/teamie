@@ -160,6 +160,15 @@ export function GlobalSearchResults({
                             />
                           </p>
                         )}
+                        {attachments.length === 0 &&
+                          (message.forwardedBundle?.attachmentCount || 0) > 0 && (
+                            <div className="global-search-attachments">
+                              <Paperclip size={ICON.xs} aria-hidden="true" />
+                              <span>
+                                {message.forwardedBundle!.attachmentCount} 个附件（聊天记录内）
+                              </span>
+                            </div>
+                          )}
                         {attachments.length > 0 && (
                           <div className="global-search-attachments">
                             <Paperclip size={ICON.xs} aria-hidden="true" />

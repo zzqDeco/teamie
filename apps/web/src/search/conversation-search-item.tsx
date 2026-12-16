@@ -152,7 +152,8 @@ export function ConversationSearchResultItem({
           {bundle && (
             <span className="search-forwarded-snippet">
               <span className="search-forwarded-label">
-                [聊天记录] {bundle.title}（共 {bundle.itemCount} 条）
+                [聊天记录] {bundle.title}（共 {bundle.itemCount} 条
+                {bundle.attachmentCount ? ` · ${bundle.attachmentCount} 个附件` : ""}）
               </span>
             </span>
           )}
@@ -166,17 +167,30 @@ export function ConversationSearchResultItem({
           )}
         </button>
       ) : (
-        <MessageAttachments
-          conversationId={conversationId}
-          attachments={matchingAttachments(message, termLower, fileType)}
-        />
+        <>
+          {matchingAttachments(message, termLower, fileType).length > 0 && (
+            <MessageAttachments
+              conversationId={conversationId}
+              attachments={matchingAttachments(message, termLower, fileType)}
+            />
+          )}
+          {bundle && (bundle.attachmentCount || 0) > 0 && (
+            <div className="search-forwarded-snippet">
+              <span className="search-forwarded-label">
+                [聊天记录] {bundle.title}（含 {bundle.attachmentCount} 个附件）
+              </span>
+            </div>
+          )}
+        </>
       )}
-      {mode === "messages" && fileType && (
-        <MessageAttachments
-          conversationId={conversationId}
-          attachments={matchingAttachments(message, termLower, fileType)}
-        />
-      )}
+      {mode === "messages" &&
+        fileType &&
+        matchingAttachments(message, termLower, fileType).length > 0 && (
+          <MessageAttachments
+            conversationId={conversationId}
+            attachments={matchingAttachments(message, termLower, fileType)}
+          />
+        )}
       {mode === "files" && (
         <button
           type="button"

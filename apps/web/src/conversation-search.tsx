@@ -496,10 +496,17 @@ export function ConversationSearch({
         .filter((message) => {
           if (message.retractedAt) return false;
           if (senderId && message.senderId !== senderId) return false;
-          if (mode === "files") {
-            return matchingAttachments(message, termLower, fileType).length > 0;
-          }
           const fromPage = pageById.get(message.id);
+          const hasServerBundleFiles =
+            Boolean(message.forwardedBundle) &&
+            (message.forwardedBundle?.attachmentCount || 0) > 0 &&
+            Boolean(fromPage?.forwardedBundle);
+          if (mode === "files") {
+            return (
+              matchingAttachments(message, termLower, fileType).length > 0 ||
+              hasServerBundleFiles
+            );
+          }
           // Merged-forward items live outside the lightweight DTO and are immutable
           // until retracted, so preserve server-confirmed bundle hits unless the
           // match came solely from a comment that was subsequently edited away.
@@ -510,12 +517,14 @@ export function ConversationSearch({
               !fromPage?.body.toLowerCase().includes(termLower));
           if (fileType) {
             const hasMatchingFile =
-              matchingAttachments(message, "", fileType).length > 0;
+              matchingAttachments(message, "", fileType).length > 0 ||
+              hasServerBundleFiles;
             if (!hasMatchingFile) return false;
             return (
               !termLower ||
               matchesMessageBody(message, termLower) ||
               serverBundleMatch ||
+              hasServerBundleFiles ||
               matchingAttachments(message, termLower, fileType).length > 0
             );
           }
