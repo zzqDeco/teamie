@@ -82,6 +82,7 @@ const (
 	attachmentSenderSeed    int64 = 704104
 	principalMembershipSeed int64 = 704106
 	savedItemsSeed          int64 = 704108
+	pinnedConversationsSeed int64 = 704109
 	messageColumns                = "id,conversation_id,sender_id,sender_name,sender_kind,client_message_id,seq,body,reply_to_id,created_at,edited_at,retracted_at,attachments,mentions,forwarded"
 )
 
@@ -131,6 +132,10 @@ func (r *Repository) LockPrincipalMembership(ctx context.Context, principalID st
 
 func (r *Repository) LockSavedItems(ctx context.Context, userID string) error {
 	return r.DB.AdvisoryXactLockKey(ctx, userID, savedItemsSeed)
+}
+
+func (r *Repository) LockPinnedConversations(ctx context.Context, userID string) error {
+	return r.DB.AdvisoryXactLockKey(ctx, userID, pinnedConversationsSeed)
 }
 
 func (r *Repository) Ping(ctx context.Context) error {

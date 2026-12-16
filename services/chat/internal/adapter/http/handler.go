@@ -212,6 +212,7 @@ func toConversationDTO(c domain.Conversation) *chatgen.ConversationDTO {
 		Topic:             optString(c.Topic),
 		ArchivedAt:        formatOptTime(c.ArchivedAt),
 		ArchivedBy:        optString(c.ArchivedBy),
+		PinnedAt:          formatOptTime(c.PinnedAt),
 	}
 }
 

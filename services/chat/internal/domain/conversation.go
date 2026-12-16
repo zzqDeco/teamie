@@ -25,6 +25,7 @@ type Conversation struct {
 	Topic           string     `json:"topic,omitempty"`
 	ArchivedAt      *time.Time `json:"archivedAt,omitempty"`
 	ArchivedBy      string     `json:"archivedBy,omitempty"`
+	PinnedAt        *time.Time `json:"pinnedAt,omitempty"`
 }
 
 const MaxConversationTopicRunes = 250

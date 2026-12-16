@@ -198,21 +198,38 @@ func (r *Repository) FindMemberAndDelegatedIDs(ctx context.Context, workspaceID,
 	return removed, rows.Err()
 }
 
-func (r *Repository) DeleteConversationMembersInWorkspace(ctx context.Context, workspaceID string, userIDs []string) error {
+func (r *Repository) DeleteConversationMembersInWorkspace(ctx context.Context, workspaceID string, userIDs []string) ([]domain.PinnedConversationRef, error) {
 	conn := r.DB.Conn(ctx)
 	if _, err := conn.Exec(ctx, "DELETE FROM conversation_notification_levels nl USING conversations c WHERE nl.conversation_id=c.id AND c.workspace_id=$1 AND nl.user_id=ANY($2)", workspaceID, userIDs); err != nil {
-		return err
+		return nil, err
 	}
-	// Workspace removal revokes every conversation in it: private saved items and
-	// manual unread markers are deleted with the access.
+	// Workspace removal revokes every conversation in it: private saved items,
+	// personal conversation pins, and manual unread markers are deleted with access.
 	if _, err := conn.Exec(ctx, "DELETE FROM saved_messages s USING conversations c WHERE s.conversation_id=c.id AND c.workspace_id=$1 AND s.user_id=ANY($2)", workspaceID, userIDs); err != nil {
-		return err
+		return nil, err
+	}
+	rows, err := conn.Query(ctx, "DELETE FROM user_pinned_conversations p USING conversations c WHERE p.conversation_id=c.id AND c.workspace_id=$1 AND p.user_id=ANY($2) RETURNING p.user_id,p.conversation_id", workspaceID, userIDs)
+	if err != nil {
+		return nil, err
+	}
+	var unpinned []domain.PinnedConversationRef
+	for rows.Next() {
+		var ref domain.PinnedConversationRef
+		if scanErr := rows.Scan(&ref.UserID, &ref.ConversationID); scanErr != nil {
+			rows.Close()
+			return nil, scanErr
+		}
+		unpinned = append(unpinned, ref)
+	}
+	rows.Close()
+	if err = rows.Err(); err != nil {
+		return nil, err
 	}
 	if _, err := conn.Exec(ctx, "UPDATE read_cursors r SET manual_unread_seq=NULL FROM conversations c WHERE r.conversation_id=c.id AND c.workspace_id=$1 AND r.user_id=ANY($2) AND r.manual_unread_seq IS NOT NULL", workspaceID, userIDs); err != nil {
-		return err
+		return nil, err
 	}
-	_, err := conn.Exec(ctx, "DELETE FROM conversation_members cm USING conversations c WHERE cm.conversation_id=c.id AND c.workspace_id=$1 AND cm.user_id=ANY($2)", workspaceID, userIDs)
-	return err
+	_, err = conn.Exec(ctx, "DELETE FROM conversation_members cm USING conversations c WHERE cm.conversation_id=c.id AND c.workspace_id=$1 AND cm.user_id=ANY($2)", workspaceID, userIDs)
+	return unpinned, err
 }
 
 func (r *Repository) DeleteWorkspaceMembers(ctx context.Context, workspaceID string, userIDs []string) error {

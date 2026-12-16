@@ -143,6 +143,10 @@ func ErrLastActiveChannel() error {
 	return Err(409, "last_active_channel", "A workspace must keep at least one active channel")
 }
 
+func ErrPinnedConversationLimit() error {
+	return Err(409, "pinned_conversation_limit", "You can pin at most 50 conversations")
+}
+
 func ErrInvalidDelegatedMembership() error {
 	return Err(400, "invalid_membership", "Invalid delegated membership request")
 }

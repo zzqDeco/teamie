@@ -61,6 +61,8 @@ const (
 	PatternUpdateConversation = "PATCH /api/v1/conversations/{id}"
 	PatternArchiveConversation = "POST /api/v1/conversations/{id}/archive"
 	PatternUnarchiveConversation = "DELETE /api/v1/conversations/{id}/archive"
+	PatternPinConversation = "PUT /api/v1/conversations/{id}/pinned"
+	PatternUnpinConversation = "DELETE /api/v1/conversations/{id}/pinned"
 	PatternAddConversationMember = "POST /api/v1/conversations/{id}/members"
 	PatternRemoveConversationMember = "DELETE /api/v1/conversations/{id}/members/{userId}"
 	PatternDeleteConversation = "DELETE /api/v1/conversations/{id}"
@@ -99,7 +101,7 @@ const (
 	PatternDeleteAnnouncement = "DELETE /api/v1/admin/announcements/{id}"
 )
 
-// ChatHTTPServiceRoutes lists all 50 route specifications declared on ChatHTTPService.
+// ChatHTTPServiceRoutes lists all 52 route specifications declared on ChatHTTPService.
 var ChatHTTPServiceRoutes = []RouteSpec{
 	{Name: "GetBootstrap", Method: "GET", Path: "/api/v1/bootstrap", MuxPattern: PatternGetBootstrap, RequestType: "GetBootstrapReq", ResponseType: "BootstrapResp"},
 	{Name: "CreateWorkspace", Method: "POST", Path: "/api/v1/workspaces", MuxPattern: PatternCreateWorkspace, RequestType: "CreateWorkspaceReq", ResponseType: "CreateWorkspaceResp"},
@@ -115,6 +117,8 @@ var ChatHTTPServiceRoutes = []RouteSpec{
 	{Name: "UpdateConversation", Method: "PATCH", Path: "/api/v1/conversations/:id", MuxPattern: PatternUpdateConversation, RequestType: "UpdateConversationReq", ResponseType: "ConversationResp"},
 	{Name: "ArchiveConversation", Method: "POST", Path: "/api/v1/conversations/:id/archive", MuxPattern: PatternArchiveConversation, RequestType: "ArchiveConversationReq", ResponseType: "ConversationResp"},
 	{Name: "UnarchiveConversation", Method: "DELETE", Path: "/api/v1/conversations/:id/archive", MuxPattern: PatternUnarchiveConversation, RequestType: "UnarchiveConversationReq", ResponseType: "ConversationResp"},
+	{Name: "PinConversation", Method: "PUT", Path: "/api/v1/conversations/:id/pinned", MuxPattern: PatternPinConversation, RequestType: "PinConversationReq", ResponseType: "PinConversationResp"},
+	{Name: "UnpinConversation", Method: "DELETE", Path: "/api/v1/conversations/:id/pinned", MuxPattern: PatternUnpinConversation, RequestType: "UnpinConversationReq", ResponseType: "EmptyResp"},
 	{Name: "AddConversationMember", Method: "POST", Path: "/api/v1/conversations/:id/members", MuxPattern: PatternAddConversationMember, RequestType: "AddConversationMemberReq", ResponseType: "ConversationResp"},
 	{Name: "RemoveConversationMember", Method: "DELETE", Path: "/api/v1/conversations/:id/members/:userId", MuxPattern: PatternRemoveConversationMember, RequestType: "RemoveConversationMemberReq", ResponseType: "ConversationResp"},
 	{Name: "DeleteConversation", Method: "DELETE", Path: "/api/v1/conversations/:id", MuxPattern: PatternDeleteConversation, RequestType: "DeleteConversationReq", ResponseType: "EmptyResp"},
@@ -169,6 +173,8 @@ type ChatHTTPServiceRouteHandlers struct {
 	UpdateConversation http.HandlerFunc
 	ArchiveConversation http.HandlerFunc
 	UnarchiveConversation http.HandlerFunc
+	PinConversation http.HandlerFunc
+	UnpinConversation http.HandlerFunc
 	AddConversationMember http.HandlerFunc
 	RemoveConversationMember http.HandlerFunc
 	DeleteConversation http.HandlerFunc
@@ -265,6 +271,14 @@ func RegisterChatHTTPServiceRoutes(mux *http.ServeMux, h ChatHTTPServiceRouteHan
 		panic("ChatHTTPServiceRouteHandlers.UnarchiveConversation (" + PatternUnarchiveConversation + ") is nil")
 	}
 	mux.HandleFunc(PatternUnarchiveConversation, h.UnarchiveConversation)
+	if h.PinConversation == nil {
+		panic("ChatHTTPServiceRouteHandlers.PinConversation (" + PatternPinConversation + ") is nil")
+	}
+	mux.HandleFunc(PatternPinConversation, h.PinConversation)
+	if h.UnpinConversation == nil {
+		panic("ChatHTTPServiceRouteHandlers.UnpinConversation (" + PatternUnpinConversation + ") is nil")
+	}
+	mux.HandleFunc(PatternUnpinConversation, h.UnpinConversation)
 	if h.AddConversationMember == nil {
 		panic("ChatHTTPServiceRouteHandlers.AddConversationMember (" + PatternAddConversationMember + ") is nil")
 	}
@@ -953,6 +967,84 @@ func RegisterChatHTTPServiceHertzServer(r *route.RouterGroup, srv ChatHTTPServer
 				req.ID = c.Param("id")
 			}
 			resp, err := srv.UnarchiveConversation(ctx, &req)
+			if err != nil {
+				m.WriteDomainError(ctx, c, err)
+				return
+			}
+			m.WriteOK(ctx, c, resp)
+		})
+	}
+	if hasHMW {
+		if hfn := hmw.HertzHandler(RouteSpec{Name: "PinConversation", Method: "PUT", Path: "/api/v1/conversations/:id/pinned", MuxPattern: PatternPinConversation, RequestType: "PinConversationReq", ResponseType: "PinConversationResp"}); hfn != nil {
+			r.PUT("/api/v1/conversations/:id/pinned", hfn)
+		} else {
+			r.PUT("/api/v1/conversations/:id/pinned", func(ctx context.Context, c *app.RequestContext) {
+				var req PinConversationReq
+				if err := c.BindAndValidate(&req); err != nil {
+					m.WriteBindError(ctx, c, err)
+					return
+				}
+				if req.ID == "" {
+					req.ID = c.Param("id")
+				}
+				resp, err := srv.PinConversation(ctx, &req)
+				if err != nil {
+					m.WriteDomainError(ctx, c, err)
+					return
+				}
+				m.WriteOK(ctx, c, resp)
+			})
+		}
+	} else {
+		r.PUT("/api/v1/conversations/:id/pinned", func(ctx context.Context, c *app.RequestContext) {
+			var req PinConversationReq
+			if err := c.BindAndValidate(&req); err != nil {
+				m.WriteBindError(ctx, c, err)
+				return
+			}
+			if req.ID == "" {
+				req.ID = c.Param("id")
+			}
+			resp, err := srv.PinConversation(ctx, &req)
+			if err != nil {
+				m.WriteDomainError(ctx, c, err)
+				return
+			}
+			m.WriteOK(ctx, c, resp)
+		})
+	}
+	if hasHMW {
+		if hfn := hmw.HertzHandler(RouteSpec{Name: "UnpinConversation", Method: "DELETE", Path: "/api/v1/conversations/:id/pinned", MuxPattern: PatternUnpinConversation, RequestType: "UnpinConversationReq", ResponseType: "EmptyResp"}); hfn != nil {
+			r.DELETE("/api/v1/conversations/:id/pinned", hfn)
+		} else {
+			r.DELETE("/api/v1/conversations/:id/pinned", func(ctx context.Context, c *app.RequestContext) {
+				var req UnpinConversationReq
+				if err := c.BindAndValidate(&req); err != nil {
+					m.WriteBindError(ctx, c, err)
+					return
+				}
+				if req.ID == "" {
+					req.ID = c.Param("id")
+				}
+				resp, err := srv.UnpinConversation(ctx, &req)
+				if err != nil {
+					m.WriteDomainError(ctx, c, err)
+					return
+				}
+				m.WriteOK(ctx, c, resp)
+			})
+		}
+	} else {
+		r.DELETE("/api/v1/conversations/:id/pinned", func(ctx context.Context, c *app.RequestContext) {
+			var req UnpinConversationReq
+			if err := c.BindAndValidate(&req); err != nil {
+				m.WriteBindError(ctx, c, err)
+				return
+			}
+			if req.ID == "" {
+				req.ID = c.Param("id")
+			}
+			resp, err := srv.UnpinConversation(ctx, &req)
 			if err != nil {
 				m.WriteDomainError(ctx, c, err)
 				return
@@ -2876,6 +2968,38 @@ func RegisterChatHTTPServer(mux *http.ServeMux, srv ChatHTTPServer, m HTTPRespon
 			fn = mw.WrapRoute(RouteSpec{Name: "UnarchiveConversation", Method: "DELETE", Path: "/api/v1/conversations/:id/archive", MuxPattern: PatternUnarchiveConversation, RequestType: "UnarchiveConversationReq", ResponseType: "ConversationResp"}, fn)
 		}
 		h.UnarchiveConversation = fn
+	}
+	if h.PinConversation == nil {
+		fn := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var req PinConversationReq
+			req.ID = r.PathValue("id")
+			resp, err := srv.PinConversation(r.Context(), &req)
+			if err != nil {
+				m.WriteDomainErrorHTTP(w, r, err)
+				return
+			}
+			m.WriteOKHTTP(w, r, http.StatusOK, resp)
+		})
+		if hasMW {
+			fn = mw.WrapRoute(RouteSpec{Name: "PinConversation", Method: "PUT", Path: "/api/v1/conversations/:id/pinned", MuxPattern: PatternPinConversation, RequestType: "PinConversationReq", ResponseType: "PinConversationResp"}, fn)
+		}
+		h.PinConversation = fn
+	}
+	if h.UnpinConversation == nil {
+		fn := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var req UnpinConversationReq
+			req.ID = r.PathValue("id")
+			_, err := srv.UnpinConversation(r.Context(), &req)
+			if err != nil {
+				m.WriteDomainErrorHTTP(w, r, err)
+				return
+			}
+			m.WriteOKHTTP(w, r, http.StatusNoContent, nil)
+		})
+		if hasMW {
+			fn = mw.WrapRoute(RouteSpec{Name: "UnpinConversation", Method: "DELETE", Path: "/api/v1/conversations/:id/pinned", MuxPattern: PatternUnpinConversation, RequestType: "UnpinConversationReq", ResponseType: "EmptyResp"}, fn)
+		}
+		h.UnpinConversation = fn
 	}
 	if h.AddConversationMember == nil {
 		fn := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

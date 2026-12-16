@@ -199,6 +199,32 @@ func (a *Adapter) UnarchiveConversation(ctx context.Context, req *chatgen.Unarch
 	return &chatgen.ConversationResp{Conversation: toConversationDTO(c)}, nil
 }
 
+func (a *Adapter) PinConversation(ctx context.Context, req *chatgen.PinConversationReq) (*chatgen.PinConversationResp, error) {
+	user, ok := actorFromContext(ctx)
+	if !ok {
+		return nil, domain.Err(401, "unauthenticated", "Sign in to continue")
+	}
+	pinnedAt, err := a.App.PinConversation(ctx, user.ID, req.ID)
+	if err != nil {
+		return nil, err
+	}
+	return &chatgen.PinConversationResp{
+		ConversationId: req.ID,
+		PinnedAt:       pinnedAt.UTC().Format(time.RFC3339Nano),
+	}, nil
+}
+
+func (a *Adapter) UnpinConversation(ctx context.Context, req *chatgen.UnpinConversationReq) (*chatgen.EmptyResp, error) {
+	user, ok := actorFromContext(ctx)
+	if !ok {
+		return nil, domain.Err(401, "unauthenticated", "Sign in to continue")
+	}
+	if err := a.App.UnpinConversation(ctx, user.ID, req.ID); err != nil {
+		return nil, err
+	}
+	return &chatgen.EmptyResp{}, nil
+}
+
 func (a *Adapter) AddConversationMember(ctx context.Context, req *chatgen.AddConversationMemberReq) (*chatgen.ConversationResp, error) {
 	user, ok := actorFromContext(ctx)
 	if !ok {

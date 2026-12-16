@@ -192,6 +192,7 @@ export class ChatStore {
   private schedule?: PersistScheduler;
   private cancelPersist?: () => void;
   private reactionAccessEpochs = new Map<string, number>();
+  private conversationPinEpochs = new Map<string, number>();
   private manualUnreadWrites = new Map<string, PendingManualUnreadWrite>();
   private nextManualWriteToken = 0;
   generation = 0;
@@ -319,6 +320,7 @@ export class ChatStore {
   }
   clear() {
     this.reactionAccessEpochs.clear();
+    this.conversationPinEpochs.clear();
     this.manualUnreadWrites.clear();
     this.generation += 1;
     this.notificationEpoch += 1;
@@ -339,6 +341,7 @@ export class ChatStore {
   }
   revoke() {
     this.reactionAccessEpochs.clear();
+    this.conversationPinEpochs.clear();
     this.manualUnreadWrites.clear();
     this.generation += 1;
     this.conversationVersion += 1;
@@ -398,6 +401,7 @@ export class ChatStore {
     for (const id of Object.keys(this.snapshot.conversations)) {
       if (!allowed.has(id)) this.reactionAccessEpochs.set(id, (this.reactionAccessEpochs.get(id) || 0) + 1);
     }
+    for (const c of conversations) this.conversationPinEpochs.set(c.id, this.conversationPinEpoch(c.id) + 1);
     const next = reconcileConversationsSnapshot(this.snapshot, conversations, allowed, this.manualUnreadWrites, newerTimestamp);
     this.commit({
       ...next,
@@ -563,18 +567,25 @@ export class ChatStore {
   }
   setNotificationLevel(conversationId: string, notificationLevel: NotificationLevel) {
     const conversation = this.snapshot.conversations[conversationId];
-    if (!conversation || conversation.notificationLevel === notificationLevel)
-      return;
+    if (!conversation || conversation.notificationLevel === notificationLevel) return;
     this.addConversation({ ...conversation, notificationLevel });
   }
+  conversationPinEpoch = (conversationId: string) => this.conversationPinEpochs.get(conversationId) || 0;
+  setConversationPinned(conversationId: string, pinnedAt: string | undefined, expectedEpoch?: number) {
+    if (expectedEpoch !== undefined && this.conversationPinEpoch(conversationId) !== expectedEpoch) return false;
+    const conversation = this.snapshot.conversations[conversationId];
+    if (!conversation) return false;
+    this.conversationPinEpochs.set(conversationId, this.conversationPinEpoch(conversationId) + 1);
+    if (conversation.pinnedAt === pinnedAt) return true;
+    const nextConv = { ...conversation };
+    if (pinnedAt) nextConv.pinnedAt = pinnedAt; else delete nextConv.pinnedAt;
+    this.addConversation(nextConv);
+    return true;
+  }
   apply(page: SyncPage) {
-    if (
-      page.cursor === this.snapshot.cursor &&
-      page.events.every((event) => olderOrEqual(event.id, this.snapshot.cursor))
-    )
-      return;
+    if (page.cursor === this.snapshot.cursor && page.events.every((event) => olderOrEqual(event.id, this.snapshot.cursor))) return;
     if (page.events.some((event) => !olderOrEqual(event.id, this.snapshot.cursor) &&
-      (event.conversation || event.type === "membership.changed" || event.type === "read.updated" || event.type === "preference.updated")))
+      (event.conversation || event.type === "membership.changed" || event.type === "read.updated" || event.type === "preference.updated" || event.type === "conversation.pinned")))
       this.conversationVersion += 1;
     // Entity changes and cursor are persisted together, after every event is reconciled.
     let next: ChatSnapshot = {
@@ -613,6 +624,8 @@ export class ChatStore {
           notificationLevel: old?.notificationLevel && (!event.conversation.notificationLevel || event.conversation.notificationLevel === "all")
             ? old.notificationLevel : (event.conversation.notificationLevel ?? "all"),
         };
+        if (old?.pinnedAt) merged.pinnedAt = old.pinnedAt;
+        else delete merged.pinnedAt;
         if (manualSeq && manualSeq > 0) merged.manualUnreadSeq = manualSeq;
         else delete merged.manualUnreadSeq;
         next.conversations[event.conversation.id] = merged;
@@ -640,11 +653,7 @@ export class ChatStore {
           savedAt: event.savedAt,
         });
       }
-      if (
-        event.type === "reaction.updated" &&
-        event.conversationId &&
-        event.messageId
-      ) {
+      if (event.type === "reaction.updated" && event.conversationId && event.messageId) {
         if (next.conversations[event.conversationId] && validReactionVersion(event.reactionsVersion)) {
           next.reactionStates = updateReactionStates(next.reactionStates, event.conversationId, event.messageId, {
             reactions: event.reactions || [], reactionsVersion: event.reactionsVersion,
@@ -653,17 +662,15 @@ export class ChatStore {
             next.messages[event.conversationId] = projectReactionList(next.messages[event.conversationId], next.reactionStates);
         }
       }
-      if (
-        event.type === "preference.updated" &&
-        event.conversationId &&
-        event.notificationLevel &&
-        next.conversations[event.conversationId]
-      ) {
-        const c = next.conversations[event.conversationId];
-        next.conversations[event.conversationId] = {
-          ...c,
-          notificationLevel: event.notificationLevel,
-        };
+      if (event.type === "preference.updated" && event.conversationId && event.notificationLevel && next.conversations[event.conversationId]) {
+        next.conversations[event.conversationId] = { ...next.conversations[event.conversationId], notificationLevel: event.notificationLevel };
+      }
+      if (event.type === "conversation.pinned" && event.conversationId && next.conversations[event.conversationId]) {
+        this.conversationPinEpochs.set(event.conversationId, this.conversationPinEpoch(event.conversationId) + 1);
+        const updated = { ...next.conversations[event.conversationId] };
+        if (event.pinned && event.pinnedAt) updated.pinnedAt = event.pinnedAt;
+        else if (event.pinned === false) delete updated.pinnedAt;
+        next.conversations[event.conversationId] = updated;
       }
     }
     next.cursor = page.cursor;

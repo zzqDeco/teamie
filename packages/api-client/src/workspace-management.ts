@@ -47,5 +47,15 @@ export function createWorkspaceManagementClient(state: HttpTransportState) {
         routePath(IDL_ROUTES.UnarchiveConversation, { id: conversationId }),
         { method: IDL_ROUTES.UnarchiveConversation.method },
       ),
+    pinConversation: (conversationId: string) =>
+      request<{ conversationId: string; pinnedAt: string }>(
+        routePath(IDL_ROUTES.PinConversation, { id: conversationId }),
+        { method: IDL_ROUTES.PinConversation.method },
+      ),
+    unpinConversation: (conversationId: string) =>
+      request<void>(
+        routePath(IDL_ROUTES.UnpinConversation, { id: conversationId }),
+        { method: IDL_ROUTES.UnpinConversation.method },
+      ),
   };
 }

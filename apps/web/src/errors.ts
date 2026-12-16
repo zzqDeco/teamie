@@ -80,6 +80,7 @@ export const errorMessages: Record<string, string> = {
   forward_cross_workspace: "仅支持在同一工作空间内转发消息。",
   invalid_forward: "无法转发该消息，原消息可能已被撤回或无法访问。",
   pin_limit: "当前对话最多只能置顶 50 条消息，请先取消置顶部分旧消息。",
+  pinned_conversation_limit: "个人最多可置顶 50 个对话，请先取消置顶部分旧对话。",
   saved_limit: "个人收藏数量已达上限（1000 条），请先清理不再需要的收藏。",
   broadcast_forbidden: "当前对话不允许使用全体提及，或仅工作空间所有者可在频道中使用。",
   presence_unavailable: "在线状态已关闭，当前无法使用 @在线成员 提及在线成员。",

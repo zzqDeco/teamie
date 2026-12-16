@@ -12,6 +12,8 @@ import {
   MessageCircle,
   MoreHorizontal,
   Pencil,
+  Pin,
+  PinOff,
   Search,
   Trash2,
   Users,
@@ -33,6 +35,7 @@ import type { Participant } from "../participants";
 import { MobileNavButton } from "../shell/page-header";
 import { handleRovingKeys } from "./roving-keys";
 import { useConversationOpenAppCount } from "../marketplace/app-tabs-state";
+import { toggleConversationPin } from "../workspace-management-modals";
 
 const NOTIFICATION_LEVEL_OPTIONS: ReadonlyArray<{
   value: NotificationLevel;
@@ -260,6 +263,7 @@ export function ConversationHeader({
     }
   }
 
+  const isPinned = Boolean(conversation.pinnedAt);
   const hasManageActions =
     (canEditMeta && !conversation.archivedAt && Boolean(onEditConversation)) ||
     (canManageChannel && Boolean(onChannelAction));
@@ -460,6 +464,18 @@ export function ConversationHeader({
                       )}
                     </button>
                   )}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={`menu-item${isPinned ? " active" : ""}`}
+                    onClick={() => {
+                      setMoreOpen(false);
+                      void toggleConversationPin(conversation);
+                    }}
+                  >
+                    {isPinned ? <PinOff size={ICON.md} aria-hidden="true" /> : <Pin size={ICON.md} aria-hidden="true" />}
+                    <span>{isPinned ? "取消置顶对话" : "置顶对话"}</span>
+                  </button>
                   {managementMenuItems && (
                     <>
                       <div className="header-menu-divider" role="separator" />
@@ -580,6 +596,14 @@ export function ConversationHeader({
                 )}
               </span>
             ) : null}
+            <IconButton
+              label={isPinned ? "取消置顶对话" : "置顶对话"}
+              className={isPinned ? "is-customized" : undefined}
+              aria-pressed={isPinned}
+              onClick={() => void toggleConversationPin(conversation)}
+            >
+              {isPinned ? <PinOff size={ICON.lg} /> : <Pin size={ICON.lg} />}
+            </IconButton>
             <IconButton
               label="搜索会话"
               onClick={onSearchOpen}
