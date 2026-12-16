@@ -929,3 +929,110 @@ func TestExistingRunsKeepByteExactPromptsToolManifestsAndRequestHashes(t *testin
 		t.Fatalf("existing Run model receipt cache missed or conflicted: msg=%v err=%v", replayed, err)
 	}
 }
+
+func TestForwardedBundleEmptyBodyIngestedAndFormatted(t *testing.T) {
+	// 1. Unit check: V3 envelope formats & parses empty-comment merged-forward bundle cleanly.
+	v3Budget := DefaultContextBudgetSnapshot()
+	bundle := &ForwardedBundleSummary{
+		Title:                  "研发内核组 的聊天记录",
+		SourceConversationID:   uuid.NewString(),
+		SourceConversationType: "group",
+		ItemCount:              12,
+		AttachmentCount:        2,
+		Preview: []ForwardedBundlePreviewItem{
+			{SenderName: "Alice", SenderKind: "human", Preview: "第一条讨论"},
+		},
+	}
+	in := Input{
+		EventID:         "10",
+		WorkspaceID:     uuid.NewString(),
+		ConversationID:  uuid.NewString(),
+		MessageID:       uuid.NewString(),
+		SenderID:        uuid.NewString(),
+		SenderName:      "Bob",
+		SenderKind:      "human",
+		Body:            "",
+		ForwardedBundle: bundle,
+		Seq:             7,
+		CreatedAt:       "2026-12-16T10:00:00Z",
+	}
+	formatted := formatInputEventPromptForBudget(in, v3Budget)
+	if !strings.Contains(formatted, v3UntrustedForwardedBundleStart) || !strings.Contains(formatted, bundle.Title) {
+		t.Fatalf("expected V3 formatted envelope to include bundle summary section, got:\n%s", formatted)
+	}
+	parsed, ok := parseNewMessageEnvelope(formatted)
+	if !ok || !domain.ForwardedBundleEqual(parsed.ForwardedBundle, bundle) || parsed.Body != "" {
+		t.Fatalf("failed to round-trip V3 bundle envelope: ok=%v parsed=%+v", ok, parsed)
+	}
+	if emptyIMTombstone(Message{RetractedAt: &in.CreatedAt, ForwardedBundle: bundle}) {
+		t.Fatal("emptyIMTombstone must reject non-nil ForwardedBundle")
+	}
+
+	// 2. Integration check: empty-comment merged-forward message in sync stream is durably ingested (not dropped).
+	s := testStore(t)
+	ctx := context.Background()
+	agentID := uuid.NewString()
+	wsID := uuid.NewString()
+	dmConv := uuid.NewString()
+	bundleMsg := Message{
+		ID:              in.MessageID,
+		ConversationID:  dmConv,
+		SenderID:        in.SenderID,
+		SenderName:      in.SenderName,
+		SenderKind:      "human",
+		Body:            "",
+		ForwardedBundle: bundle,
+		Seq:             1,
+		CreatedAt:       in.CreatedAt,
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v1/bootstrap":
+			_ = json.NewEncoder(w).Encode(Bootstrap{
+				Conversations: []Conversation{{ID: dmConv, WorkspaceID: wsID, Type: "direct"}},
+				SyncCursor:    "0",
+			})
+		case "/api/v1/sync":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"events": []map[string]any{{
+					"id":             "1",
+					"type":           "message.created",
+					"workspaceId":    wsID,
+					"conversationId": dmConv,
+					"message":        bundleMsg,
+				}},
+				"cursor":  "1",
+				"hasMore": false,
+			})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+
+	lease, err := s.Acquire(ctx, agentID, "bundle-ingest-check")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := &Engine{
+		Store:    s,
+		Config:   Config{IMURL: server.URL, IMToken: "fixture-im-secret"},
+		Identity: &fixtureIdentity{},
+	}
+	imc := &IM{BaseURL: server.URL, AgentID: agentID, Identity: e.Identity, ServiceKey: e.Config.IMToken}
+	committed, err := e.ingestWithPresenceAndAuth(ctx, imc, lease, nil, nil)
+	if err != nil {
+		t.Fatalf("ingest failed: %v", err)
+	}
+	if len(committed) != 1 || !domain.ForwardedBundleEqual(committed[0].ForwardedBundle, bundle) {
+		t.Fatalf("expected 1 ingested merged-forward input with preserved ForwardedBundle, got %+v", committed)
+	}
+	pending, err := s.Pending(ctx, lease)
+	if err != nil {
+		t.Fatalf("Pending failed: %v", err)
+	}
+	if len(pending) != 1 || !domain.ForwardedBundleEqual(pending[0].ForwardedBundle, bundle) {
+		t.Fatalf("expected persisted pending input to preserve ForwardedBundle, got %+v", pending)
+	}
+}

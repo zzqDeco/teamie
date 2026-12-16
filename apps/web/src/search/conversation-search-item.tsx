@@ -60,11 +60,24 @@ export function matchesMessageBody(
   message: Message,
   termLower: string,
 ): boolean {
-  return (
-    Boolean(termLower) &&
-    (message.body.toLowerCase().includes(termLower) ||
-      Boolean(message.forwarded?.body.toLowerCase().includes(termLower)))
-  );
+  if (!termLower) return false;
+  if (message.body.toLowerCase().includes(termLower)) return true;
+  if (message.forwarded?.body.toLowerCase().includes(termLower)) return true;
+  if (message.forwardedBundle) {
+    if (message.forwardedBundle.title.toLowerCase().includes(termLower)) {
+      return true;
+    }
+    if (
+      message.forwardedBundle.preview.some(
+        (row) =>
+          row.preview.toLowerCase().includes(termLower) ||
+          row.senderName.toLowerCase().includes(termLower),
+      )
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function ConversationSearchResultItem({

@@ -383,16 +383,22 @@ export function QuickSwitcher({
       if (!reconciled || reconciled.retractedAt) {
         continue;
       }
-      const message =
-        reconciled.forwarded || !rawItem.message.forwarded
-          ? reconciled
-          : { ...reconciled, forwarded: rawItem.message.forwarded };
+      const message = {
+        ...reconciled,
+        ...(!reconciled.forwarded && rawItem.message.forwarded
+          ? { forwarded: rawItem.message.forwarded }
+          : {}),
+        ...(!reconciled.forwardedBundle && rawItem.message.forwardedBundle
+          ? { forwardedBundle: rawItem.message.forwardedBundle }
+          : {}),
+      };
       const bodyChanged = message.body !== rawItem.message.body;
       const matchesQuery =
-        effectiveScope === "all"
+        Boolean(message.forwardedBundle) ||
+        (effectiveScope === "all"
           ? matchesSearchTerms(message, parsedTerms)
           : message.body.toLowerCase().includes(queryLower) ||
-            (message.forwarded?.body || "").toLowerCase().includes(queryLower);
+            (message.forwarded?.body || "").toLowerCase().includes(queryLower));
       if (bodyChanged && !matchesQuery) {
         continue;
       }

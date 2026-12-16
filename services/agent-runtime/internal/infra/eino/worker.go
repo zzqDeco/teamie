@@ -686,7 +686,7 @@ func (e *Engine) ingestWithPresenceAndAuth(ctx context.Context, imc *IM, l *Leas
 	var pendingUnreads []pendingUnread
 	for _, event := range page.Events {
 		m := event.Message
-		if event.Type != "message.created" || m == nil || m.SenderID == l.AgentID || m.RetractedAt != nil || (m.Body == "" && len(m.Attachments) == 0 && m.Forwarded == nil) {
+		if event.Type != "message.created" || m == nil || m.SenderID == l.AgentID || m.RetractedAt != nil || (m.Body == "" && len(m.Attachments) == 0 && m.Forwarded == nil && m.ForwardedBundle == nil) {
 			continue
 		}
 		broadcastAddressed, bcastErr := e.resolveBroadcastAddressed(ctx, imc, l, authorize, m)
@@ -745,6 +745,7 @@ func (e *Engine) ingestWithPresenceAndAuth(ctx context.Context, imc *IM, l *Leas
 			Mentions:           m.Mentions,
 			ReplyToID:          m.ReplyToID,
 			Forwarded:          m.Forwarded,
+			ForwardedBundle:    m.ForwardedBundle,
 			BroadcastAddressed: broadcastAddressed,
 			Seq:                m.Seq,
 			CreatedAt:          m.CreatedAt,

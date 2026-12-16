@@ -233,8 +233,9 @@ type Message struct {
 	CreatedAt      string            `json:"createdAt"`
 	RetractedAt    *string           `json:"retractedAt,omitempty"`
 	Attachments    []Attachment      `json:"attachments,omitempty"`
-	Mentions       []MentionSpan     `json:"mentions,omitempty"`
-	Forwarded      *ForwardedMessage `json:"forwarded,omitempty"`
+	Mentions        []MentionSpan           `json:"mentions,omitempty"`
+	Forwarded       *ForwardedMessage       `json:"forwarded,omitempty"`
+	ForwardedBundle *ForwardedBundleSummary `json:"forwardedBundle,omitempty"`
 }
 type Workspace struct {
 	ID   string `json:"id"`

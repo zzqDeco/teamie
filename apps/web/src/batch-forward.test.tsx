@@ -16,6 +16,18 @@ import { MultiSelectBar } from "./chat/multi-select-bar";
 import { BatchForwardModal } from "./chat/batch-forward-modal";
 import { ForwardedBundleCard } from "./chat/forwarded-bundle-card";
 import { useMessageSelection } from "./chat/use-message-selection";
+import { ConversationSearch } from "./conversation-search";
+
+vi.mock("./chat", async (original) => ({
+  ...(await original<typeof import("./chat")>()),
+  useChat: () => ({
+    data: { conversations: [srcConv, dstConv], capabilities: {} },
+    syncError: "",
+    sync: vi.fn(),
+    sendTyping: vi.fn(),
+    typing: {},
+  }),
+}));
 
 const makeMessage = (seq: number, overrides: Partial<Message> = {}): Message => ({
   id: `m-${seq}`,
@@ -436,5 +448,52 @@ describe("PR 3 multi-select, merged/batch forward, and batch save", () => {
       root.render(<Harness list={updated} />);
     });
     expect(latestHook.selectedMessages.map((m) => m.seq)).toEqual([3]);
+  });
+
+  it("preserves server-confirmed merged-forward bundle hits in ConversationSearch even when match is outside DTO preview", async () => {
+    vi.useFakeTimers();
+    try {
+      const bundleHit = makeMessage(12, {
+        id: "m-bundle-hit",
+        conversationId: "c-dst",
+        body: "",
+        forwardedBundle: {
+          title: "研发组 的聊天记录",
+          sourceConversationId: "c-src",
+          sourceConversationType: "group",
+          itemCount: 8,
+          preview: [{ senderName: "Alice", senderKind: "human", preview: "开场白" }],
+        },
+      });
+      vi.spyOn(api, "members").mockResolvedValue({ members });
+      vi.spyOn(api, "searchMessages").mockResolvedValue({
+        messages: [bundleHit],
+        hasMore: false,
+      });
+
+      await act(async () => {
+        root.render(
+          <ConversationSearch
+            conversationId="c-dst"
+            onClose={vi.fn()}
+            onLocate={vi.fn()}
+          />,
+        );
+      });
+
+      const input = host.querySelector<HTMLInputElement>('input[type="search"]')!;
+      await act(async () => {
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+        setter.call(input, "hidden-item-keyword");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(350);
+      });
+
+      expect(host.textContent).toContain("[聊天记录] 研发组 的聊天记录（共 8 条）");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

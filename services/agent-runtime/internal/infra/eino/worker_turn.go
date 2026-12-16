@@ -306,7 +306,7 @@ func (w *agentWorker) validate(ctx context.Context, inputs []Input) ([]Input, er
 			}
 			return nil, err
 		}
-		if message.RetractedAt != nil || (message.Body == "" && len(message.Attachments) == 0 && message.Forwarded == nil) {
+		if message.RetractedAt != nil || (message.Body == "" && len(message.Attachments) == 0 && message.Forwarded == nil && message.ForwardedBundle == nil) {
 			if err = w.engine.Store.Skip(ctx, w.lease, in.EventID); err != nil {
 				return nil, err
 			}
@@ -321,6 +321,7 @@ func (w *agentWorker) validate(ctx context.Context, inputs []Input) ([]Input, er
 		in.Mentions = message.Mentions
 		in.ReplyToID = message.ReplyToID
 		in.Forwarded = message.Forwarded
+		in.ForwardedBundle = message.ForwardedBundle
 		in.BroadcastAddressed = broadcastAddressed
 		valid = append(valid, in)
 	}
@@ -462,7 +463,7 @@ func (w *agentWorker) prepare(ctx context.Context, items []Input, resume *checkp
 			_ = w.engine.Store.FinishRun(ctx, w.lease, run, "retry", "im_unavailable", true)
 			return nil, nil, nil, &ModelError{Code: "im_unavailable", Retry: true}
 		}
-		if m.RetractedAt != nil || m.Body != in.Body || !domain.AttachmentsEqual(m.Attachments, in.Attachments) || !domain.ForwardedEqual(m.Forwarded, in.Forwarded) {
+		if m.RetractedAt != nil || m.Body != in.Body || !domain.AttachmentsEqual(m.Attachments, in.Attachments) || !domain.ForwardedEqual(m.Forwarded, in.Forwarded) || !domain.ForwardedBundleEqual(m.ForwardedBundle, in.ForwardedBundle) {
 			invalid = append(invalid, in.EventID)
 		}
 	}
