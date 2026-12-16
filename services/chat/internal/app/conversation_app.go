@@ -281,13 +281,15 @@ func (s *Service) groupMember(ctx context.Context, actorID, conversationID, targ
 			var unpinned bool
 			unpinned, err = s.Conversations.DeleteConversationMember(txCtx, conversationID, targetUserID)
 			if err == nil && unpinned {
-				pinned := false
-				err = s.Conversations.Fanout(txCtx, []string{targetUserID}, domain.Event{
-					Type:           "conversation.pinned",
-					WorkspaceID:    ws,
-					ConversationID: conversationID,
-					Pinned:         &pinned,
-				})
+				if err = s.Conversations.EnsureAndLockSyncHeads(txCtx, ids); err == nil {
+					pinned := false
+					err = s.Conversations.Fanout(txCtx, []string{targetUserID}, domain.Event{
+						Type:           "conversation.pinned",
+						WorkspaceID:    ws,
+						ConversationID: conversationID,
+						Pinned:         &pinned,
+					})
+				}
 			}
 		}
 		if err != nil {

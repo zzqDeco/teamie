@@ -225,4 +225,29 @@ describe("PR 2 personal pinned conversations", () => {
     );
     expect(filtered.map((e) => e.id)).toEqual(["25"]);
   });
+
+  it("preserves personal pinnedAt when broadcast conversation.created or conversation.updated events arrive", () => {
+    const store = new ChatStore();
+    store.begin("u-1");
+    store.replaceConversations([
+      baseConv({ id: "c-1", name: "general", pinnedAt: "2026-12-16T10:00:00Z" }),
+    ]);
+
+    store.apply({
+      cursor: "30",
+      hasMore: false,
+      events: [
+        {
+          id: "30",
+          type: "conversation.updated",
+          workspaceId: "ws-1",
+          conversationId: "c-1",
+          conversation: baseConv({ id: "c-1", name: "renamed-general" }),
+          createdAt: "2026-12-16T10:05:00Z",
+        },
+      ],
+    });
+    expect(store.getSnapshot().conversations["c-1"]?.name).toBe("renamed-general");
+    expect(store.getSnapshot().conversations["c-1"]?.pinnedAt).toBe("2026-12-16T10:00:00Z");
+  });
 });

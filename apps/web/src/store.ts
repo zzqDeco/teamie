@@ -623,6 +623,7 @@ export class ChatStore {
           updatedAt: newerTimestamp(old?.updatedAt, event.conversation.updatedAt),
           notificationLevel: old?.notificationLevel && (!event.conversation.notificationLevel || event.conversation.notificationLevel === "all")
             ? old.notificationLevel : (event.conversation.notificationLevel ?? "all"),
+          ...(old?.pinnedAt && !event.conversation.pinnedAt ? { pinnedAt: old.pinnedAt } : {}),
         };
         if (manualSeq && manualSeq > 0) merged.manualUnreadSeq = manualSeq;
         else delete merged.manualUnreadSeq;

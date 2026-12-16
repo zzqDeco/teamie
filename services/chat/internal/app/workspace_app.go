@@ -267,6 +267,11 @@ func (s *Service) RemoveMember(ctx context.Context, userID, workspaceID, targetU
 		if err = s.Workspaces.DeleteWorkspaceMembers(txCtx, workspaceID, removed); err != nil {
 			return err
 		}
+		if len(unpinned) > 0 {
+			if err = s.Conversations.EnsureAndLockSyncHeads(txCtx, ids); err != nil {
+				return err
+			}
+		}
 		for _, ref := range unpinned {
 			pinned := false
 			if err = s.Conversations.Fanout(txCtx, []string{ref.UserID}, domain.Event{
