@@ -300,6 +300,11 @@ func (s *Service) groupMember(ctx context.Context, actorID, conversationID, targ
 			return err
 		}
 		c.CanManageMembers = role == "owner" || (c.CreatedBy == actorID && slices.Contains(c.MemberIDs, actorID))
+		if pinnedAt, ok, pinErr := s.Conversations.FindPinnedConversation(txCtx, actorID, c.ID); pinErr != nil {
+			return pinErr
+		} else if ok {
+			c.PinnedAt = &pinnedAt
+		}
 		return s.Conversations.Fanout(txCtx, ids, domain.Event{
 			Type:           "membership.changed",
 			WorkspaceID:    ws,
@@ -377,6 +382,7 @@ func (s *Service) UpdateConversation(ctx context.Context, actorID, conversationI
 			return nil
 		}
 		updated := c
+		updated.PinnedAt = nil
 		return s.Conversations.Fanout(txCtx, c.MemberIDs, domain.Event{
 			Type:           "conversation.updated",
 			WorkspaceID:    c.WorkspaceID,
@@ -427,6 +433,7 @@ func (s *Service) SetChannelArchived(ctx context.Context, actorID, conversationI
 			return nil
 		}
 		updated := c
+		updated.PinnedAt = nil
 		return s.Conversations.Fanout(txCtx, c.MemberIDs, domain.Event{
 			Type:           "conversation.updated",
 			WorkspaceID:    c.WorkspaceID,

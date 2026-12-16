@@ -249,5 +249,24 @@ describe("PR 2 personal pinned conversations", () => {
     });
     expect(store.getSnapshot().conversations["c-1"]?.name).toBe("renamed-general");
     expect(store.getSnapshot().conversations["c-1"]?.pinnedAt).toBe("2026-12-16T10:00:00Z");
+
+    // Conversely, an unpinned conversation must NOT be re-pinned by a historical conversation snapshot carrying pinnedAt.
+    store.replaceConversations([baseConv({ id: "c-2", name: "design" })]);
+    store.apply({
+      cursor: "31",
+      hasMore: false,
+      events: [
+        {
+          id: "31",
+          type: "conversation.updated",
+          workspaceId: "ws-1",
+          conversationId: "c-2",
+          conversation: baseConv({ id: "c-2", name: "design-v2", pinnedAt: "2026-12-16T09:00:00Z" }),
+          createdAt: "2026-12-16T10:06:00Z",
+        },
+      ],
+    });
+    expect(store.getSnapshot().conversations["c-2"]?.name).toBe("design-v2");
+    expect(store.getSnapshot().conversations["c-2"]?.pinnedAt).toBeUndefined();
   });
 });

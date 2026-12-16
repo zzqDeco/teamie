@@ -128,6 +128,24 @@ func TestPersonalPinnedConversationsSyncIsolationLimitsAndCleanup(t *testing.T) 
 		t.Fatalf("expected final ordered conversation.pinned event for rejoined group to be pinned=false, got %v", lastGroupPin)
 	}
 
+	// Adding/removing another member in a pinned group preserves actor's pinnedAt in the HTTP response.
+	peer := httpx.User{ID: httpx.ID(), DisplayName: "Peer", Kind: "human"}
+	if _, err = s.DB.Exec(ctx, "INSERT INTO workspace_members(workspace_id,user_id,role) VALUES($1,$2,'member')", ws.ID, peer.ID); err != nil {
+		t.Fatal(err)
+	}
+	if st, body := cli.json(http.MethodPut, "/api/v1/conversations/"+group.ID+"/pinned", "tok-owner", nil); st != http.StatusOK || body["pinnedAt"] == nil {
+		t.Fatalf("owner pin group failed: %d %v", st, body)
+	}
+	if st, addResp := cli.json(http.MethodPost, "/api/v1/conversations/"+group.ID+"/members", "tok-owner", map[string]any{"userId": peer.ID}); st != http.StatusOK || addResp["conversation"].(map[string]any)["pinnedAt"] == nil {
+		t.Fatalf("expected actor pinnedAt in group add-member response: status=%d body=%v", st, addResp)
+	}
+	if st, remResp := cli.json(http.MethodDelete, "/api/v1/conversations/"+group.ID+"/members/"+peer.ID, "tok-owner", nil); st != http.StatusOK || remResp["conversation"].(map[string]any)["pinnedAt"] == nil {
+		t.Fatalf("expected actor pinnedAt in group remove-member response: status=%d body=%v", st, remResp)
+	}
+	if st, _ := cli.json(http.MethodDelete, "/api/v1/conversations/"+group.ID+"/pinned", "tok-owner", nil); st != http.StatusNoContent {
+		t.Fatalf("owner unpin group failed: %d", st)
+	}
+
 	// Deleting pinned archived channel cascades cleanly.
 	if st, _ := cli.json(http.MethodDelete, "/api/v1/conversations/"+archivedCh.ID, "tok-owner", nil); st != http.StatusNoContent {
 		t.Fatalf("expected 204 deleting archived channel, got %d", st)
