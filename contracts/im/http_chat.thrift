@@ -101,6 +101,26 @@ struct ForwardSourceDTO {
   2: required string messageId (api.body="messageId")
 }
 
+struct ForwardBatchSourceDTO {
+  1: required string conversationId (api.body="conversationId")
+  2: required list<string> messageIds (api.body="messageIds")
+}
+
+struct ForwardedBundlePreviewItemDTO {
+  1: required string senderName (api.body="senderName")
+  2: required string senderKind (api.body="senderKind")
+  3: required string preview (api.body="preview")
+}
+
+struct ForwardedBundleSummaryDTO {
+  1: required string title (api.body="title")
+  2: required string sourceConversationId (api.body="sourceConversationId")
+  3: required string sourceConversationType (api.body="sourceConversationType")
+  4: required i64 itemCount (api.body="itemCount")
+  5: required list<ForwardedBundlePreviewItemDTO> preview (api.body="preview")
+  6: optional i64 attachmentCount (api.body="attachmentCount")
+}
+
 struct ForwardedSnapshotDTO {
   1: required string sourceConversationId (api.body="sourceConversationId")
   2: required string sourceMessageId (api.body="sourceMessageId")
@@ -131,6 +151,7 @@ struct MessageDTO {
   15: optional list<ReactionDTO> reactions (api.body="reactions")
   16: optional string reactionsVersion (api.body="reactionsVersion")
   17: optional ForwardedSnapshotDTO forwarded (api.body="forwarded")
+  18: optional ForwardedBundleSummaryDTO forwardedBundle (api.body="forwardedBundle")
 }
 
 struct EventDTO {
@@ -364,6 +385,35 @@ struct SendMessageReq {
   5: optional list<string> attachmentIds (api.body="attachmentIds")
   6: optional list<MentionDTO> mentions (api.body="mentions")
   7: optional ForwardSourceDTO forwardOf (api.body="forwardOf")
+  8: optional ForwardBatchSourceDTO forwardBatchOf (api.body="forwardBatchOf")
+}
+
+struct ForwardedBundleItemDTO {
+  1: required i64 itemIndex (api.body="itemIndex")
+  2: required string sourceMessageId (api.body="sourceMessageId")
+  3: required string senderId (api.body="senderId")
+  4: required string senderName (api.body="senderName")
+  5: required string senderKind (api.body="senderKind")
+  6: required string createdAt (api.body="createdAt")
+  7: required string body (api.body="body")
+  8: optional list<MentionDTO> mentions (api.body="mentions")
+  9: optional list<AttachmentDTO> attachments (api.body="attachments")
+  10: optional ForwardedSnapshotDTO forwarded (api.body="forwarded")
+  11: optional ForwardedBundleSummaryDTO forwardedBundle (api.body="forwardedBundle")
+}
+
+struct ListForwardedBundleItemsReq {
+  1: required string id (api.path="id")
+  2: required string messageId (api.path="messageId")
+  3: optional string afterIndex (api.query="afterIndex")
+  4: optional string limit (api.query="limit")
+}
+
+struct ListForwardedBundleItemsResp {
+  1: required ForwardedBundleSummaryDTO summary (api.body="summary")
+  2: required list<ForwardedBundleItemDTO> items (api.body="items")
+  3: required bool hasMore (api.body="hasMore")
+  4: optional i64 nextAfterIndex (api.body="nextAfterIndex")
 }
 
 struct EditMessageReq {
@@ -664,6 +714,17 @@ struct ListConversationSavedResp {
   1: required list<string> messageIds (api.body="messageIds")
 }
 
+struct BatchSaveMessagesReq {
+  1: required string id (api.path="id", go.tag="json:\"-\"")
+  2: required list<string> messageIds (api.body="messageIds")
+}
+
+struct BatchSaveMessagesResp {
+  1: required list<SavedMarkerDTO> saved (api.body="saved")
+  2: required i64 savedCount (api.body="savedCount")
+  3: required i64 skippedCount (api.body="skippedCount")
+}
+
 struct MarkUnreadReq {
   1: required string id (api.path="id", go.tag="json:\"-\"")
   2: required i64 seq (api.body="seq")
@@ -706,6 +767,7 @@ service ChatHTTPService {
   ListMessagesResp ListMessages(1: ListMessagesReq req) (api.get="/api/v1/conversations/:id/messages")
   MessageResp GetMessage(1: GetMessageReq req) (api.get="/api/v1/conversations/:id/messages/:messageId")
   MessageResp SendMessage(1: SendMessageReq req) (api.post="/api/v1/conversations/:id/messages", api.status="201")
+  ListForwardedBundleItemsResp ListForwardedBundleItems(1: ListForwardedBundleItemsReq req) (api.get="/api/v1/conversations/:id/messages/:messageId/forwarded-items")
   MessageResp EditMessage(1: EditMessageReq req) (api.patch="/api/v1/conversations/:id/messages/:messageId")
   MessageResp RetractMessage(1: RetractMessageReq req) (api.delete="/api/v1/conversations/:id/messages/:messageId")
   ReactionsResp PutReaction(1: PutReactionReq req) (api.put="/api/v1/conversations/:id/messages/:messageId/reactions/:emoji")
@@ -717,6 +779,7 @@ service ChatHTTPService {
   EmptyResp UnsaveMessage(1: UnsaveMessageReq req) (api.delete="/api/v1/conversations/:id/messages/:messageId/saved")
   ListSavedResp ListSaved(1: ListSavedReq req) (api.get="/api/v1/saved")
   ListConversationSavedResp ListConversationSaved(1: ListConversationSavedReq req) (api.get="/api/v1/conversations/:id/saved")
+  BatchSaveMessagesResp BatchSaveMessages(1: BatchSaveMessagesReq req) (api.post="/api/v1/conversations/:id/saved/batch")
   MarkReadResp MarkRead(1: MarkReadReq req) (api.post="/api/v1/conversations/:id/read")
   MarkUnreadResp MarkUnread(1: MarkUnreadReq req) (api.post="/api/v1/conversations/:id/unread")
   EmptyResp ClearUnread(1: ClearUnreadReq req) (api.delete="/api/v1/conversations/:id/unread")

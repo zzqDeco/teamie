@@ -303,6 +303,48 @@ type ForwardedMessage struct {
 	Attachments          []Attachment  `json:"attachments,omitempty"`
 }
 
+// ForwardedBundlePreviewItem holds one preview row inside a merged-forward summary.
+type ForwardedBundlePreviewItem struct {
+	SenderName string `json:"senderName"`
+	SenderKind string `json:"senderKind"`
+	Preview    string `json:"preview"`
+}
+
+// ForwardedBundleSummary holds the untrusted lightweight summary of a merged-forward IM message.
+// SourceConversationID is display metadata only and never a provenance or ACL grant.
+type ForwardedBundleSummary struct {
+	Title                  string                       `json:"title"`
+	SourceConversationID   string                       `json:"sourceConversationId"`
+	SourceConversationType string                       `json:"sourceConversationType"`
+	ItemCount              int64                        `json:"itemCount"`
+	Preview                []ForwardedBundlePreviewItem `json:"preview,omitempty"`
+	AttachmentCount        int64                        `json:"attachmentCount,omitempty"`
+}
+
+// ForwardedBundleEqual compares two ForwardedBundleSummary snapshots by value.
+func ForwardedBundleEqual(a, b *ForwardedBundleSummary) bool {
+	if (a == nil) != (b == nil) {
+		return false
+	}
+	if a == nil {
+		return true
+	}
+	if a.Title != b.Title ||
+		a.SourceConversationID != b.SourceConversationID ||
+		a.SourceConversationType != b.SourceConversationType ||
+		a.ItemCount != b.ItemCount ||
+		a.AttachmentCount != b.AttachmentCount ||
+		len(a.Preview) != len(b.Preview) {
+		return false
+	}
+	for i := range a.Preview {
+		if a.Preview[i] != b.Preview[i] {
+			return false
+		}
+	}
+	return true
+}
+
 // ForwardedEqual compares two ForwardedMessage snapshots by value.
 func ForwardedEqual(a, b *ForwardedMessage) bool {
 	if (a == nil) != (b == nil) {
@@ -350,8 +392,9 @@ type Input struct {
 	Attachments        []Attachment      `json:"attachments,omitempty"`
 	Mentions           []MentionSpan     `json:"mentions,omitempty"`
 	ReplyToID          string            `json:"replyToId,omitempty"`
-	Forwarded          *ForwardedMessage `json:"forwarded,omitempty"`
-	BroadcastAddressed bool              `json:"broadcastAddressed,omitempty"`
+	Forwarded          *ForwardedMessage       `json:"forwarded,omitempty"`
+	ForwardedBundle    *ForwardedBundleSummary `json:"forwardedBundle,omitempty"`
+	BroadcastAddressed bool                    `json:"broadcastAddressed,omitempty"`
 	Seq                int64             `json:"seq"`
 	CreatedAt          string            `json:"createdAt"`
 	Kind               string            `json:"kind,omitempty"`

@@ -111,11 +111,16 @@ type MembershipRepository interface {
 // MessageRepository defines persistence operations for messages, history, search, and attention.
 type MessageRepository interface {
 	GetMessage(ctx context.Context, conversationID, messageID string) (Message, error)
+	GetMessagesByIDsOrdered(ctx context.Context, conversationID string, messageIDs []string) ([]Message, error)
 	FindMessageBySenderClientID(ctx context.Context, senderID, clientMessageID string) (msg Message, identity MessageIdentity, found bool, err error)
 	MessageExistsInConversation(ctx context.Context, messageID, conversationID string) (bool, error)
-	InsertMessage(ctx context.Context, m Message, originalBodyHash string, forwardOf *ForwardSource) (time.Time, error)
+	InsertMessage(ctx context.Context, m Message, originalBodyHash string, forwardOf *ForwardSource, forwardBatchOf *ForwardBatchSource) (time.Time, error)
 	CopyForwardAttachments(ctx context.Context, sourceConversationID, sourceMessageID, targetConversationID, targetMessageID, forwarderID string, descriptors []Attachment) ([]Attachment, error)
+	CopyForwardAttachmentsBatch(ctx context.Context, sourceConversationID, targetConversationID, targetMessageID, forwarderID string, sources []ForwardAttachmentCopySource) (map[string]Attachment, error)
 	SetMessageForwarded(ctx context.Context, messageID string, snapshot ForwardedSnapshot) error
+	SetMessageForwardedBundle(ctx context.Context, messageID string, summary ForwardedBundleSummary, items []ForwardedBundleItem) error
+	ListForwardedBundleItems(ctx context.Context, messageID string, afterIndex int64, limit int) ([]ForwardedBundleItem, bool, error)
+	ListAllForwardedBundleItems(ctx context.Context, messageID string) ([]ForwardedBundleItem, error)
 	SetMessageInitialMentions(ctx context.Context, messageID string, mentions, originalMentions []Mention, broadcastRecipientIDs []string) error
 	SetMessageInitialAttachments(ctx context.Context, messageID string, attachments []Attachment, originalIDs []string) error
 	RetractMessageAndDeleteAttachments(ctx context.Context, messageID string, retractedAt time.Time) error
@@ -148,6 +153,8 @@ type MessageRepository interface {
 	FindSaved(ctx context.Context, userID, messageID string) (SavedMarker, bool, error)
 	CountSaved(ctx context.Context, userID string) (int, error)
 	InsertSaved(ctx context.Context, userID, conversationID, messageID string) (SavedMarker, error)
+	FindSavedIDs(ctx context.Context, userID string, messageIDs []string) ([]string, error)
+	InsertSavedBatch(ctx context.Context, userID, conversationID string, messageIDs []string) ([]SavedMarker, error)
 	DeleteSaved(ctx context.Context, userID, conversationID, messageID string) (bool, error)
 	DeleteSavedForMessage(ctx context.Context, messageID string) error
 	SavedMessageIDs(ctx context.Context, userID, conversationID string) ([]string, error)

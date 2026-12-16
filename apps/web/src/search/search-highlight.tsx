@@ -90,12 +90,21 @@ export function matchesSearchTerms(
   if (!terms.length) return true;
   const bodyLower = message.body.toLowerCase();
   const forwardedLower = (message.forwarded?.body || "").toLowerCase();
+  const bundleTextLower = message.forwardedBundle
+    ? `${message.forwardedBundle.title}\n${message.forwardedBundle.preview
+        .map((row) => `${row.senderName} ${row.preview}`)
+        .join("\n")}`.toLowerCase()
+    : "";
   const filenamesLower = includeFilenames
     ? allMessageAttachments(message).map((att) => att.filename.toLowerCase())
     : [];
   return terms.every((term) => {
     const needle = term.toLowerCase();
-    if (bodyLower.includes(needle) || forwardedLower.includes(needle)) {
+    if (
+      bodyLower.includes(needle) ||
+      forwardedLower.includes(needle) ||
+      bundleTextLower.includes(needle)
+    ) {
       return true;
     }
     return includeFilenames && filenamesLower.some((name) => name.includes(needle));

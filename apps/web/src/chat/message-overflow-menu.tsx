@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import {
+  CheckSquare,
   Copy,
   Link2,
   MailWarning,
@@ -19,11 +20,13 @@ export function MessageOverflowMenu({
   canPin,
   isPinned,
   canMarkUnread,
+  canMultiSelect = false,
   hasBody,
   canEdit,
   canRetract,
   onTogglePin,
   onMarkUnread,
+  onMultiSelect,
   onCopyText,
   onCopyLink,
   onEdit,
@@ -35,11 +38,13 @@ export function MessageOverflowMenu({
   canPin: boolean;
   isPinned: boolean;
   canMarkUnread: boolean;
+  canMultiSelect?: boolean;
   hasBody: boolean;
   canEdit: boolean;
   canRetract: boolean;
   onTogglePin: () => void;
   onMarkUnread: () => void;
+  onMultiSelect?: () => void;
   onCopyText: () => void;
   onCopyLink: () => void;
   onEdit: () => void;
@@ -148,6 +153,17 @@ export function MessageOverflowMenu({
           aria-label="更多消息操作"
           onKeyDown={handleMenuKeyDown}
         >
+          {canMultiSelect && onMultiSelect && (
+            <button
+              type="button"
+              role="menuitem"
+              className="menu-item"
+              onClick={() => run(onMultiSelect)}
+            >
+              <CheckSquare size={ICON.xs} aria-hidden="true" />
+              多选
+            </button>
+          )}
           {(canPin || isPinned) && (
             <button
               type="button"

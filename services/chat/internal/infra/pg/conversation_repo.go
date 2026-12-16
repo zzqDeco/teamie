@@ -473,6 +473,7 @@ func (r *Repository) QuerySyncEvents(ctx context.Context, userID string, afterID
 				ev.Message.Attachments = nil
 				ev.Message.Mentions = nil
 				ev.Message.Forwarded = nil
+				ev.Message.ForwardedBundle = nil
 				ev.Message.Reactions = nil
 				ev.Message.RetractedAt = retractedAt
 				ev.Message.ReactionsVersion = reactionsVersion

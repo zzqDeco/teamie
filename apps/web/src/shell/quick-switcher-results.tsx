@@ -183,12 +183,18 @@ export function QuickSwitcherMessageResults({
                                 {time(opt.message.createdAt)}
                               </time>
                             </div>
-                            {(opt.message.body || !showForwarded) && (
+                            {(opt.message.body || (!showForwarded && !opt.message.forwardedBundle)) && (
                               <p className="quick-switcher-message-snippet">
                                 <Highlight
                                   text={opt.message.body}
                                   query={trimmedQuery}
                                 />
+                              </p>
+                            )}
+                            {opt.message.forwardedBundle && (
+                              <p className="quick-switcher-message-snippet">
+                                [聊天记录] {opt.message.forwardedBundle.title}（共{" "}
+                                {opt.message.forwardedBundle.itemCount} 条）
                               </p>
                             )}
                             {showForwarded && forwarded && (

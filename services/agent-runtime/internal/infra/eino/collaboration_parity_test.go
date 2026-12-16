@@ -21,6 +21,7 @@ import (
 
 	"github.com/cloudwego/eino/components/model"
 	"github.com/cloudwego/eino/components/tool"
+	"github.com/cloudwego/eino/compose"
 	"github.com/cloudwego/eino/schema"
 	"github.com/google/uuid"
 	wire "teamie/contracts/gen/agent/kitex_gen/agent"
@@ -927,5 +928,220 @@ func TestExistingRunsKeepByteExactPromptsToolManifestsAndRequestHashes(t *testin
 	replayed, err := gwModel.Generate(ctx, msgs, model.WithTools(toolInfos))
 	if err != nil || agenticText(replayed) != "CACHED_DETERMINISTIC_OK" {
 		t.Fatalf("existing Run model receipt cache missed or conflicted: msg=%v err=%v", replayed, err)
+	}
+}
+
+func TestForwardedBundleEmptyBodyIngestedAndFormatted(t *testing.T) {
+	// 1. Unit check: V3 envelope formats & parses empty-comment merged-forward bundle cleanly.
+	v3Budget := DefaultContextBudgetSnapshot()
+	bundle := &ForwardedBundleSummary{
+		Title:                  "研发内核组 的聊天记录",
+		SourceConversationID:   uuid.NewString(),
+		SourceConversationType: "group",
+		ItemCount:              12,
+		AttachmentCount:        2,
+		Preview: []ForwardedBundlePreviewItem{
+			{SenderName: "Alice", SenderKind: "human", Preview: "第一条讨论"},
+		},
+	}
+	in := Input{
+		EventID:         "10",
+		WorkspaceID:     uuid.NewString(),
+		ConversationID:  uuid.NewString(),
+		MessageID:       uuid.NewString(),
+		SenderID:        uuid.NewString(),
+		SenderName:      "Bob",
+		SenderKind:      "human",
+		Body:            "",
+		ForwardedBundle: bundle,
+		Seq:             7,
+		CreatedAt:       "2026-12-16T10:00:00Z",
+	}
+	formatted := formatInputEventPromptForBudget(in, v3Budget)
+	if !strings.Contains(formatted, v3UntrustedForwardedBundleStart) || !strings.Contains(formatted, bundle.Title) {
+		t.Fatalf("expected V3 formatted envelope to include bundle summary section, got:\n%s", formatted)
+	}
+	parsed, ok := parseNewMessageEnvelope(formatted)
+	if !ok || !domain.ForwardedBundleEqual(parsed.ForwardedBundle, bundle) || parsed.Body != "" {
+		t.Fatalf("failed to round-trip V3 bundle envelope: ok=%v parsed=%+v", ok, parsed)
+	}
+	if emptyIMTombstone(Message{RetractedAt: &in.CreatedAt, ForwardedBundle: bundle}) {
+		t.Fatal("emptyIMTombstone must reject non-nil ForwardedBundle")
+	}
+
+	// 2. Integration check: empty-comment merged-forward message in sync stream is durably ingested (not dropped).
+	s := testStore(t)
+	ctx := context.Background()
+	agentID := uuid.NewString()
+	wsID := uuid.NewString()
+	dmConv := uuid.NewString()
+	bundleMsg := Message{
+		ID:              in.MessageID,
+		ConversationID:  dmConv,
+		SenderID:        in.SenderID,
+		SenderName:      in.SenderName,
+		SenderKind:      "human",
+		Body:            "",
+		ForwardedBundle: bundle,
+		Seq:             1,
+		CreatedAt:       in.CreatedAt,
+	}
+	copiedAtt := Attachment{
+		ID:        uuid.NewString(),
+		Filename:  "spec.pdf",
+		MediaType: "application/pdf",
+		SizeBytes: 512,
+		SHA256:    strings.Repeat("b", 64),
+	}
+	nextIdx := int64(0)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v1/bootstrap":
+			_ = json.NewEncoder(w).Encode(Bootstrap{
+				Conversations: []Conversation{{ID: dmConv, WorkspaceID: wsID, Type: "direct"}},
+				SyncCursor:    "0",
+			})
+		case "/api/v1/sync":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"events": []map[string]any{{
+					"id":             "1",
+					"type":           "message.created",
+					"workspaceId":    wsID,
+					"conversationId": dmConv,
+					"message":        bundleMsg,
+				}},
+				"cursor":  "1",
+				"hasMore": false,
+			})
+		case "/api/v1/conversations/" + dmConv + "/messages/" + bundleMsg.ID:
+			_ = json.NewEncoder(w).Encode(map[string]any{"message": bundleMsg})
+		case "/api/v1/conversations/" + dmConv + "/messages/" + bundleMsg.ID + "/forwarded-items":
+			if r.URL.Query().Get("afterIndex") == "0" {
+				_ = json.NewEncoder(w).Encode(ForwardedBundlePage{
+					Summary: *bundle,
+					Items: []ForwardedBundleItem{{
+						ItemIndex:       1,
+						SourceMessageID: uuid.NewString(),
+						SenderID:        in.SenderID,
+						SenderName:      "Bob",
+						SenderKind:      "human",
+						CreatedAt:       in.CreatedAt,
+						Body:            "第二页完整讨论正文",
+						Attachments:     []Attachment{copiedAtt},
+					}},
+					HasMore: false,
+				})
+				return
+			}
+			_ = json.NewEncoder(w).Encode(ForwardedBundlePage{
+				Summary: *bundle,
+				Items: []ForwardedBundleItem{{
+					ItemIndex:       0,
+					SourceMessageID: uuid.NewString(),
+					SenderID:        in.SenderID,
+					SenderName:      "Alice",
+					SenderKind:      "human",
+					CreatedAt:       in.CreatedAt,
+					Body:            "第一页完整讨论正文",
+				}},
+				HasMore:        true,
+				NextAfterIndex: &nextIdx,
+			})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+
+	lease, err := s.Acquire(ctx, agentID, "bundle-ingest-check")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := &Engine{
+		Store:    s,
+		Config:   Config{IMURL: server.URL, IMToken: "fixture-im-secret"},
+		Identity: &fixtureIdentity{},
+	}
+	imc := &IM{BaseURL: server.URL, AgentID: agentID, Identity: e.Identity, ServiceKey: e.Config.IMToken}
+	committed, err := e.ingestWithPresenceAndAuth(ctx, imc, lease, nil, nil)
+	if err != nil {
+		t.Fatalf("ingest failed: %v", err)
+	}
+	if len(committed) != 1 || !domain.ForwardedBundleEqual(committed[0].ForwardedBundle, bundle) {
+		t.Fatalf("expected 1 ingested merged-forward input with preserved ForwardedBundle, got %+v", committed)
+	}
+	pending, err := s.Pending(ctx, lease)
+	if err != nil {
+		t.Fatalf("Pending failed: %v", err)
+	}
+	if len(pending) != 1 || !domain.ForwardedBundleEqual(pending[0].ForwardedBundle, bundle) {
+		t.Fatalf("expected persisted pending input to preserve ForwardedBundle, got %+v", pending)
+	}
+
+	// 3. Tool check: im_list_forwarded_items paginates full items under target ACL and findBundleAttachment resolves copied attachments.
+	run, err := s.StartRun(ctx, lease, pending)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tb := &Tools{Store: s, Lease: lease, IM: imc, AgentID: agentID}
+	bundleTools, err := tb.BuildForwardedBundleTools()
+	if err != nil || len(bundleTools) != 1 {
+		t.Fatalf("BuildForwardedBundleTools failed: len=%d err=%v", len(bundleTools), err)
+	}
+	node, err := compose.NewToolNode(ctx, &compose.ToolsNodeConfig{Tools: bundleTools})
+	if err != nil {
+		t.Fatal(err)
+	}
+	runCtx := WithRun(ctx, run)
+	p1Raw, err := invokeContextTool(node, runCtx, "call-bundle-p1", "im_list_forwarded_items", map[string]any{
+		"conversationId": dmConv,
+		"messageId":      bundleMsg.ID,
+		"limit":          1,
+	})
+	if err != nil || !strings.Contains(p1Raw, "第一页完整讨论正文") || !strings.Contains(p1Raw, `"hasMore":true`) {
+		t.Fatalf("page 1 tool output unexpected: raw=%s err=%v", p1Raw, err)
+	}
+	// Replaying the same call ID re-authorizes against target conversation ACL and returns the cached receipt cleanly.
+	p1Replay, err := invokeContextTool(node, runCtx, "call-bundle-p1", "im_list_forwarded_items", map[string]any{
+		"conversationId": dmConv,
+		"messageId":      bundleMsg.ID,
+		"limit":          1,
+	})
+	if err != nil || p1Replay != p1Raw {
+		t.Fatalf("page 1 replay unexpected: raw=%s err=%v", p1Replay, err)
+	}
+	p2Raw, err := invokeContextTool(node, runCtx, "call-bundle-p2", "im_list_forwarded_items", map[string]any{
+		"conversationId": dmConv,
+		"messageId":      bundleMsg.ID,
+		"afterIndex":     0,
+		"limit":          1,
+	})
+	if err != nil || !strings.Contains(p2Raw, "第二页完整讨论正文") || !strings.Contains(p2Raw, copiedAtt.ID) {
+		t.Fatalf("page 2 tool output unexpected: raw=%s err=%v", p2Raw, err)
+	}
+	foundAtt, err := tb.findBundleAttachment(ctx, dmConv, bundleMsg.ID, copiedAtt.ID)
+	if err != nil || foundAtt == nil || foundAtt.ID != copiedAtt.ID {
+		t.Fatalf("findBundleAttachment failed: att=%+v err=%v", foundAtt, err)
+	}
+	// 4. Provenance check: ContextArchive authorizes copied bundle attachments under target message ACL and rejects unknown IDs.
+	archive := &ContextArchive{Store: s, Lease: lease, IM: imc}
+	if err := archive.authorizeSources(ctx, []InputSource{{
+		ConversationID: dmConv,
+		MessageID:      bundleMsg.ID,
+		SenderID:       in.SenderID,
+		SenderKind:     "human",
+		AttachmentIDs:  []string{copiedAtt.ID},
+	}}); err != nil {
+		t.Fatalf("ContextArchive rejected valid bundle attachment provenance: %v", err)
+	}
+	if err := archive.authorizeSources(ctx, []InputSource{{
+		ConversationID: dmConv,
+		MessageID:      bundleMsg.ID,
+		SenderID:       in.SenderID,
+		SenderKind:     "human",
+		AttachmentIDs:  []string{uuid.NewString()},
+	}}); !errors.Is(err, errContextUnavailable) {
+		t.Fatalf("ContextArchive must reject unknown bundle attachment ID with errContextUnavailable, got %v", err)
 	}
 }

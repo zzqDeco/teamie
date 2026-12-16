@@ -72,7 +72,7 @@ func TestEvaluatePushRecipients_SQLRules(t *testing.T) {
 	if _, err := repo.InsertMessage(ctx, domain.Message{
 		ID: msgID, ConversationID: groupID, SenderID: sender, SenderName: "Sender", SenderKind: "human",
 		ClientMessageID: domain.NewID(), Seq: 5, Body: "hello group",
-	}, domain.HashString("hello group"), nil); err != nil {
+	}, domain.HashString("hello group"), nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	gotWS, eligible, err := repo.EvaluatePushRecipients(ctx, groupID, msgID, []string{sender, uAll, uMentions, uNone, uRead, uOutsider})
@@ -99,7 +99,7 @@ func TestEvaluatePushRecipients_SQLRules(t *testing.T) {
 	if _, err := repo.InsertMessage(ctx, domain.Message{
 		ID: dmMsgID, ConversationID: directID, SenderID: sender, SenderName: "Sender", SenderKind: "human",
 		ClientMessageID: domain.NewID(), Seq: 1, Body: "hello dm",
-	}, domain.HashString("hello dm"), nil); err != nil {
+	}, domain.HashString("hello dm"), nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	gotWS, eligible, err = repo.EvaluatePushRecipients(ctx, directID, dmMsgID, []string{sender, uMentions, uOutsider})
@@ -124,14 +124,14 @@ func TestEvaluatePushRecipients_SQLRules(t *testing.T) {
 	if _, err := repo.InsertMessage(ctx, domain.Message{
 		ID: parentID, ConversationID: chID, SenderID: uReplied, SenderName: "Replied", SenderKind: "human",
 		ClientMessageID: domain.NewID(), Seq: 1, Body: "parent",
-	}, domain.HashString("parent"), nil); err != nil {
+	}, domain.HashString("parent"), nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	chMsgID := domain.NewID()
 	if _, err := repo.InsertMessage(ctx, domain.Message{
 		ID: chMsgID, ConversationID: chID, SenderID: sender, SenderName: "Sender", SenderKind: "human",
 		ClientMessageID: domain.NewID(), Seq: 2, Body: "@m", ReplyToID: &parentID,
-	}, domain.HashString("@m"), nil); err != nil {
+	}, domain.HashString("@m"), nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	mentions := []domain.Mention{{UserID: uMentions, Start: 0, End: 2}, {UserID: uNone, Start: 0, End: 2}}

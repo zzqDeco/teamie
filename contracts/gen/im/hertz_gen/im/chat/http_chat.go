@@ -710,6 +710,121 @@ func (p *ForwardSourceDTO) String() string {
 	return fmt.Sprintf("ForwardSourceDTO(%+v)", *p)
 }
 
+type ForwardBatchSourceDTO struct {
+	ConversationId string   `thrift:"conversationId,1,required" json:"conversationId"`
+	MessageIds     []string `thrift:"messageIds,2,required,list<string>" json:"messageIds"`
+}
+
+func NewForwardBatchSourceDTO() *ForwardBatchSourceDTO {
+	return &ForwardBatchSourceDTO{}
+}
+
+func (p *ForwardBatchSourceDTO) InitDefault() {
+}
+
+func (p *ForwardBatchSourceDTO) GetConversationId() (v string) {
+	return p.ConversationId
+}
+
+func (p *ForwardBatchSourceDTO) GetMessageIds() (v []string) {
+	return p.MessageIds
+}
+
+func (p *ForwardBatchSourceDTO) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("ForwardBatchSourceDTO(%+v)", *p)
+}
+
+type ForwardedBundlePreviewItemDTO struct {
+	SenderName string `thrift:"senderName,1,required" json:"senderName"`
+	SenderKind string `thrift:"senderKind,2,required" json:"senderKind"`
+	Preview    string `thrift:"preview,3,required" json:"preview"`
+}
+
+func NewForwardedBundlePreviewItemDTO() *ForwardedBundlePreviewItemDTO {
+	return &ForwardedBundlePreviewItemDTO{}
+}
+
+func (p *ForwardedBundlePreviewItemDTO) InitDefault() {
+}
+
+func (p *ForwardedBundlePreviewItemDTO) GetSenderName() (v string) {
+	return p.SenderName
+}
+
+func (p *ForwardedBundlePreviewItemDTO) GetSenderKind() (v string) {
+	return p.SenderKind
+}
+
+func (p *ForwardedBundlePreviewItemDTO) GetPreview() (v string) {
+	return p.Preview
+}
+
+func (p *ForwardedBundlePreviewItemDTO) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("ForwardedBundlePreviewItemDTO(%+v)", *p)
+}
+
+type ForwardedBundleSummaryDTO struct {
+	Title                  string                           `thrift:"title,1,required" json:"title"`
+	SourceConversationId   string                           `thrift:"sourceConversationId,2,required" json:"sourceConversationId"`
+	SourceConversationType string                           `thrift:"sourceConversationType,3,required" json:"sourceConversationType"`
+	ItemCount              int64                            `thrift:"itemCount,4,required" json:"itemCount"`
+	Preview                []*ForwardedBundlePreviewItemDTO `thrift:"preview,5,required,list<ForwardedBundlePreviewItemDTO>" json:"preview"`
+	AttachmentCount        *int64                           `thrift:"attachmentCount,6,optional" json:"attachmentCount,omitempty"`
+}
+
+func NewForwardedBundleSummaryDTO() *ForwardedBundleSummaryDTO {
+	return &ForwardedBundleSummaryDTO{}
+}
+
+func (p *ForwardedBundleSummaryDTO) InitDefault() {
+}
+
+func (p *ForwardedBundleSummaryDTO) GetTitle() (v string) {
+	return p.Title
+}
+
+func (p *ForwardedBundleSummaryDTO) GetSourceConversationId() (v string) {
+	return p.SourceConversationId
+}
+
+func (p *ForwardedBundleSummaryDTO) GetSourceConversationType() (v string) {
+	return p.SourceConversationType
+}
+
+func (p *ForwardedBundleSummaryDTO) GetItemCount() (v int64) {
+	return p.ItemCount
+}
+
+func (p *ForwardedBundleSummaryDTO) GetPreview() (v []*ForwardedBundlePreviewItemDTO) {
+	return p.Preview
+}
+
+var ForwardedBundleSummaryDTO_AttachmentCount_DEFAULT int64
+
+func (p *ForwardedBundleSummaryDTO) GetAttachmentCount() (v int64) {
+	if !p.IsSetAttachmentCount() {
+		return ForwardedBundleSummaryDTO_AttachmentCount_DEFAULT
+	}
+	return *p.AttachmentCount
+}
+
+func (p *ForwardedBundleSummaryDTO) IsSetAttachmentCount() bool {
+	return p.AttachmentCount != nil
+}
+
+func (p *ForwardedBundleSummaryDTO) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("ForwardedBundleSummaryDTO(%+v)", *p)
+}
+
 type ForwardedSnapshotDTO struct {
 	SourceConversationId string           `thrift:"sourceConversationId,1,required" json:"sourceConversationId"`
 	SourceMessageId      string           `thrift:"sourceMessageId,2,required" json:"sourceMessageId"`
@@ -791,23 +906,24 @@ func (p *ForwardedSnapshotDTO) String() string {
 }
 
 type MessageDTO struct {
-	ID               string                `thrift:"id,1,required" json:"id"`
-	ConversationId   string                `thrift:"conversationId,2,required" json:"conversationId"`
-	SenderId         string                `thrift:"senderId,3,required" json:"senderId"`
-	SenderName       string                `thrift:"senderName,4,required" json:"senderName"`
-	SenderKind       string                `thrift:"senderKind,5,required" json:"senderKind"`
-	ClientMessageId  string                `thrift:"clientMessageId,6,required" json:"clientMessageId"`
-	Seq              int64                 `thrift:"seq,7,required" json:"seq"`
-	Body             string                `thrift:"body,8,required" json:"body"`
-	ReplyToId        *string               `thrift:"replyToId,9,optional" json:"replyToId,omitempty"`
-	CreatedAt        string                `thrift:"createdAt,10,required" json:"createdAt"`
-	EditedAt         *string               `thrift:"editedAt,11,optional" json:"editedAt,omitempty"`
-	RetractedAt      *string               `thrift:"retractedAt,12,optional" json:"retractedAt,omitempty"`
-	Attachments      []*AttachmentDTO      `thrift:"attachments,13,optional,list<AttachmentDTO>" json:"attachments,omitempty"`
-	Mentions         []*MentionDTO         `thrift:"mentions,14,optional,list<MentionDTO>" json:"mentions,omitempty"`
-	Reactions        []*ReactionDTO        `thrift:"reactions,15,optional,list<ReactionDTO>" json:"reactions,omitempty"`
-	ReactionsVersion *string               `thrift:"reactionsVersion,16,optional" json:"reactionsVersion,omitempty"`
-	Forwarded        *ForwardedSnapshotDTO `thrift:"forwarded,17,optional" json:"forwarded,omitempty"`
+	ID               string                     `thrift:"id,1,required" json:"id"`
+	ConversationId   string                     `thrift:"conversationId,2,required" json:"conversationId"`
+	SenderId         string                     `thrift:"senderId,3,required" json:"senderId"`
+	SenderName       string                     `thrift:"senderName,4,required" json:"senderName"`
+	SenderKind       string                     `thrift:"senderKind,5,required" json:"senderKind"`
+	ClientMessageId  string                     `thrift:"clientMessageId,6,required" json:"clientMessageId"`
+	Seq              int64                      `thrift:"seq,7,required" json:"seq"`
+	Body             string                     `thrift:"body,8,required" json:"body"`
+	ReplyToId        *string                    `thrift:"replyToId,9,optional" json:"replyToId,omitempty"`
+	CreatedAt        string                     `thrift:"createdAt,10,required" json:"createdAt"`
+	EditedAt         *string                    `thrift:"editedAt,11,optional" json:"editedAt,omitempty"`
+	RetractedAt      *string                    `thrift:"retractedAt,12,optional" json:"retractedAt,omitempty"`
+	Attachments      []*AttachmentDTO           `thrift:"attachments,13,optional,list<AttachmentDTO>" json:"attachments,omitempty"`
+	Mentions         []*MentionDTO              `thrift:"mentions,14,optional,list<MentionDTO>" json:"mentions,omitempty"`
+	Reactions        []*ReactionDTO             `thrift:"reactions,15,optional,list<ReactionDTO>" json:"reactions,omitempty"`
+	ReactionsVersion *string                    `thrift:"reactionsVersion,16,optional" json:"reactionsVersion,omitempty"`
+	Forwarded        *ForwardedSnapshotDTO      `thrift:"forwarded,17,optional" json:"forwarded,omitempty"`
+	ForwardedBundle  *ForwardedBundleSummaryDTO `thrift:"forwardedBundle,18,optional" json:"forwardedBundle,omitempty"`
 }
 
 func NewMessageDTO() *MessageDTO {
@@ -925,6 +1041,15 @@ func (p *MessageDTO) GetForwarded() (v *ForwardedSnapshotDTO) {
 	return p.Forwarded
 }
 
+var MessageDTO_ForwardedBundle_DEFAULT *ForwardedBundleSummaryDTO
+
+func (p *MessageDTO) GetForwardedBundle() (v *ForwardedBundleSummaryDTO) {
+	if !p.IsSetForwardedBundle() {
+		return MessageDTO_ForwardedBundle_DEFAULT
+	}
+	return p.ForwardedBundle
+}
+
 func (p *MessageDTO) IsSetReplyToId() bool {
 	return p.ReplyToId != nil
 }
@@ -955,6 +1080,10 @@ func (p *MessageDTO) IsSetReactionsVersion() bool {
 
 func (p *MessageDTO) IsSetForwarded() bool {
 	return p.Forwarded != nil
+}
+
+func (p *MessageDTO) IsSetForwardedBundle() bool {
+	return p.ForwardedBundle != nil
 }
 
 func (p *MessageDTO) String() string {
@@ -2566,13 +2695,14 @@ func (p *MessageResp) String() string {
 }
 
 type SendMessageReq struct {
-	ID              string            `thrift:"id,1,required" json:"-"`
-	ClientMessageId string            `thrift:"clientMessageId,2,required" json:"clientMessageId"`
-	Body            string            `thrift:"body,3,required" json:"body"`
-	ReplyToId       *string           `thrift:"replyToId,4,optional" json:"replyToId,omitempty"`
-	AttachmentIds   []string          `thrift:"attachmentIds,5,optional,list<string>" json:"attachmentIds,omitempty"`
-	Mentions        []*MentionDTO     `thrift:"mentions,6,optional,list<MentionDTO>" json:"mentions,omitempty"`
-	ForwardOf       *ForwardSourceDTO `thrift:"forwardOf,7,optional" json:"forwardOf,omitempty"`
+	ID              string                 `thrift:"id,1,required" json:"-"`
+	ClientMessageId string                 `thrift:"clientMessageId,2,required" json:"clientMessageId"`
+	Body            string                 `thrift:"body,3,required" json:"body"`
+	ReplyToId       *string                `thrift:"replyToId,4,optional" json:"replyToId,omitempty"`
+	AttachmentIds   []string               `thrift:"attachmentIds,5,optional,list<string>" json:"attachmentIds,omitempty"`
+	Mentions        []*MentionDTO          `thrift:"mentions,6,optional,list<MentionDTO>" json:"mentions,omitempty"`
+	ForwardOf       *ForwardSourceDTO      `thrift:"forwardOf,7,optional" json:"forwardOf,omitempty"`
+	ForwardBatchOf  *ForwardBatchSourceDTO `thrift:"forwardBatchOf,8,optional" json:"forwardBatchOf,omitempty"`
 }
 
 func NewSendMessageReq() *SendMessageReq {
@@ -2630,6 +2760,15 @@ func (p *SendMessageReq) GetForwardOf() (v *ForwardSourceDTO) {
 	return p.ForwardOf
 }
 
+var SendMessageReq_ForwardBatchOf_DEFAULT *ForwardBatchSourceDTO
+
+func (p *SendMessageReq) GetForwardBatchOf() (v *ForwardBatchSourceDTO) {
+	if !p.IsSetForwardBatchOf() {
+		return SendMessageReq_ForwardBatchOf_DEFAULT
+	}
+	return p.ForwardBatchOf
+}
+
 func (p *SendMessageReq) IsSetReplyToId() bool {
 	return p.ReplyToId != nil
 }
@@ -2646,11 +2785,233 @@ func (p *SendMessageReq) IsSetForwardOf() bool {
 	return p.ForwardOf != nil
 }
 
+func (p *SendMessageReq) IsSetForwardBatchOf() bool {
+	return p.ForwardBatchOf != nil
+}
+
 func (p *SendMessageReq) String() string {
 	if p == nil {
 		return "<nil>"
 	}
 	return fmt.Sprintf("SendMessageReq(%+v)", *p)
+}
+
+type ForwardedBundleItemDTO struct {
+	ItemIndex       int64                      `thrift:"itemIndex,1,required" json:"itemIndex"`
+	SourceMessageId string                     `thrift:"sourceMessageId,2,required" json:"sourceMessageId"`
+	SenderId        string                     `thrift:"senderId,3,required" json:"senderId"`
+	SenderName      string                     `thrift:"senderName,4,required" json:"senderName"`
+	SenderKind      string                     `thrift:"senderKind,5,required" json:"senderKind"`
+	CreatedAt       string                     `thrift:"createdAt,6,required" json:"createdAt"`
+	Body            string                     `thrift:"body,7,required" json:"body"`
+	Mentions        []*MentionDTO              `thrift:"mentions,8,optional,list<MentionDTO>" json:"mentions,omitempty"`
+	Attachments     []*AttachmentDTO           `thrift:"attachments,9,optional,list<AttachmentDTO>" json:"attachments,omitempty"`
+	Forwarded       *ForwardedSnapshotDTO      `thrift:"forwarded,10,optional" json:"forwarded,omitempty"`
+	ForwardedBundle *ForwardedBundleSummaryDTO `thrift:"forwardedBundle,11,optional" json:"forwardedBundle,omitempty"`
+}
+
+func NewForwardedBundleItemDTO() *ForwardedBundleItemDTO {
+	return &ForwardedBundleItemDTO{}
+}
+
+func (p *ForwardedBundleItemDTO) InitDefault() {
+}
+
+func (p *ForwardedBundleItemDTO) GetItemIndex() (v int64) {
+	return p.ItemIndex
+}
+
+func (p *ForwardedBundleItemDTO) GetSourceMessageId() (v string) {
+	return p.SourceMessageId
+}
+
+func (p *ForwardedBundleItemDTO) GetSenderId() (v string) {
+	return p.SenderId
+}
+
+func (p *ForwardedBundleItemDTO) GetSenderName() (v string) {
+	return p.SenderName
+}
+
+func (p *ForwardedBundleItemDTO) GetSenderKind() (v string) {
+	return p.SenderKind
+}
+
+func (p *ForwardedBundleItemDTO) GetCreatedAt() (v string) {
+	return p.CreatedAt
+}
+
+func (p *ForwardedBundleItemDTO) GetBody() (v string) {
+	return p.Body
+}
+
+var ForwardedBundleItemDTO_Mentions_DEFAULT []*MentionDTO
+
+func (p *ForwardedBundleItemDTO) GetMentions() (v []*MentionDTO) {
+	if !p.IsSetMentions() {
+		return ForwardedBundleItemDTO_Mentions_DEFAULT
+	}
+	return p.Mentions
+}
+
+var ForwardedBundleItemDTO_Attachments_DEFAULT []*AttachmentDTO
+
+func (p *ForwardedBundleItemDTO) GetAttachments() (v []*AttachmentDTO) {
+	if !p.IsSetAttachments() {
+		return ForwardedBundleItemDTO_Attachments_DEFAULT
+	}
+	return p.Attachments
+}
+
+var ForwardedBundleItemDTO_Forwarded_DEFAULT *ForwardedSnapshotDTO
+
+func (p *ForwardedBundleItemDTO) GetForwarded() (v *ForwardedSnapshotDTO) {
+	if !p.IsSetForwarded() {
+		return ForwardedBundleItemDTO_Forwarded_DEFAULT
+	}
+	return p.Forwarded
+}
+
+var ForwardedBundleItemDTO_ForwardedBundle_DEFAULT *ForwardedBundleSummaryDTO
+
+func (p *ForwardedBundleItemDTO) GetForwardedBundle() (v *ForwardedBundleSummaryDTO) {
+	if !p.IsSetForwardedBundle() {
+		return ForwardedBundleItemDTO_ForwardedBundle_DEFAULT
+	}
+	return p.ForwardedBundle
+}
+
+func (p *ForwardedBundleItemDTO) IsSetMentions() bool {
+	return p.Mentions != nil
+}
+
+func (p *ForwardedBundleItemDTO) IsSetAttachments() bool {
+	return p.Attachments != nil
+}
+
+func (p *ForwardedBundleItemDTO) IsSetForwarded() bool {
+	return p.Forwarded != nil
+}
+
+func (p *ForwardedBundleItemDTO) IsSetForwardedBundle() bool {
+	return p.ForwardedBundle != nil
+}
+
+func (p *ForwardedBundleItemDTO) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("ForwardedBundleItemDTO(%+v)", *p)
+}
+
+type ListForwardedBundleItemsReq struct {
+	ID         string  `thrift:"id,1,required" json:"id"`
+	MessageId  string  `thrift:"messageId,2,required" json:"messageId"`
+	AfterIndex *string `thrift:"afterIndex,3,optional" json:"afterIndex,omitempty"`
+	Limit      *string `thrift:"limit,4,optional" json:"limit,omitempty"`
+}
+
+func NewListForwardedBundleItemsReq() *ListForwardedBundleItemsReq {
+	return &ListForwardedBundleItemsReq{}
+}
+
+func (p *ListForwardedBundleItemsReq) InitDefault() {
+}
+
+func (p *ListForwardedBundleItemsReq) GetID() (v string) {
+	return p.ID
+}
+
+func (p *ListForwardedBundleItemsReq) GetMessageId() (v string) {
+	return p.MessageId
+}
+
+var ListForwardedBundleItemsReq_AfterIndex_DEFAULT string
+
+func (p *ListForwardedBundleItemsReq) GetAfterIndex() (v string) {
+	if !p.IsSetAfterIndex() {
+		return ListForwardedBundleItemsReq_AfterIndex_DEFAULT
+	}
+	return *p.AfterIndex
+}
+
+var ListForwardedBundleItemsReq_Limit_DEFAULT string
+
+func (p *ListForwardedBundleItemsReq) GetLimit() (v string) {
+	if !p.IsSetLimit() {
+		return ListForwardedBundleItemsReq_Limit_DEFAULT
+	}
+	return *p.Limit
+}
+
+func (p *ListForwardedBundleItemsReq) IsSetAfterIndex() bool {
+	return p.AfterIndex != nil
+}
+
+func (p *ListForwardedBundleItemsReq) IsSetLimit() bool {
+	return p.Limit != nil
+}
+
+func (p *ListForwardedBundleItemsReq) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("ListForwardedBundleItemsReq(%+v)", *p)
+}
+
+type ListForwardedBundleItemsResp struct {
+	Summary        *ForwardedBundleSummaryDTO `thrift:"summary,1,required" json:"summary"`
+	Items          []*ForwardedBundleItemDTO  `thrift:"items,2,required,list<ForwardedBundleItemDTO>" json:"items"`
+	HasMore        bool                       `thrift:"hasMore,3,required" json:"hasMore"`
+	NextAfterIndex *int64                     `thrift:"nextAfterIndex,4,optional" json:"nextAfterIndex,omitempty"`
+}
+
+func NewListForwardedBundleItemsResp() *ListForwardedBundleItemsResp {
+	return &ListForwardedBundleItemsResp{}
+}
+
+func (p *ListForwardedBundleItemsResp) InitDefault() {
+}
+
+var ListForwardedBundleItemsResp_Summary_DEFAULT *ForwardedBundleSummaryDTO
+
+func (p *ListForwardedBundleItemsResp) GetSummary() (v *ForwardedBundleSummaryDTO) {
+	if !p.IsSetSummary() {
+		return ListForwardedBundleItemsResp_Summary_DEFAULT
+	}
+	return p.Summary
+}
+
+func (p *ListForwardedBundleItemsResp) GetItems() (v []*ForwardedBundleItemDTO) {
+	return p.Items
+}
+
+func (p *ListForwardedBundleItemsResp) GetHasMore() (v bool) {
+	return p.HasMore
+}
+
+var ListForwardedBundleItemsResp_NextAfterIndex_DEFAULT int64
+
+func (p *ListForwardedBundleItemsResp) GetNextAfterIndex() (v int64) {
+	if !p.IsSetNextAfterIndex() {
+		return ListForwardedBundleItemsResp_NextAfterIndex_DEFAULT
+	}
+	return *p.NextAfterIndex
+}
+
+func (p *ListForwardedBundleItemsResp) IsSetSummary() bool {
+	return p.Summary != nil
+}
+
+func (p *ListForwardedBundleItemsResp) IsSetNextAfterIndex() bool {
+	return p.NextAfterIndex != nil
+}
+
+func (p *ListForwardedBundleItemsResp) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("ListForwardedBundleItemsResp(%+v)", *p)
 }
 
 type EditMessageReq struct {
@@ -4656,6 +5017,65 @@ func (p *ListConversationSavedResp) String() string {
 	return fmt.Sprintf("ListConversationSavedResp(%+v)", *p)
 }
 
+type BatchSaveMessagesReq struct {
+	ID         string   `thrift:"id,1,required" json:"-"`
+	MessageIds []string `thrift:"messageIds,2,required,list<string>" json:"messageIds"`
+}
+
+func NewBatchSaveMessagesReq() *BatchSaveMessagesReq {
+	return &BatchSaveMessagesReq{}
+}
+
+func (p *BatchSaveMessagesReq) InitDefault() {
+}
+
+func (p *BatchSaveMessagesReq) GetID() (v string) {
+	return p.ID
+}
+
+func (p *BatchSaveMessagesReq) GetMessageIds() (v []string) {
+	return p.MessageIds
+}
+
+func (p *BatchSaveMessagesReq) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("BatchSaveMessagesReq(%+v)", *p)
+}
+
+type BatchSaveMessagesResp struct {
+	Saved        []*SavedMarkerDTO `thrift:"saved,1,required,list<SavedMarkerDTO>" json:"saved"`
+	SavedCount   int64             `thrift:"savedCount,2,required" json:"savedCount"`
+	SkippedCount int64             `thrift:"skippedCount,3,required" json:"skippedCount"`
+}
+
+func NewBatchSaveMessagesResp() *BatchSaveMessagesResp {
+	return &BatchSaveMessagesResp{}
+}
+
+func (p *BatchSaveMessagesResp) InitDefault() {
+}
+
+func (p *BatchSaveMessagesResp) GetSaved() (v []*SavedMarkerDTO) {
+	return p.Saved
+}
+
+func (p *BatchSaveMessagesResp) GetSavedCount() (v int64) {
+	return p.SavedCount
+}
+
+func (p *BatchSaveMessagesResp) GetSkippedCount() (v int64) {
+	return p.SkippedCount
+}
+
+func (p *BatchSaveMessagesResp) String() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("BatchSaveMessagesResp(%+v)", *p)
+}
+
 type MarkUnreadReq struct {
 	ID  string `thrift:"id,1,required" json:"-"`
 	Seq int64  `thrift:"seq,2,required" json:"seq"`
@@ -4804,6 +5224,8 @@ type ChatHTTPService interface {
 
 	SendMessage(ctx context.Context, req *SendMessageReq) (r *MessageResp, err error)
 
+	ListForwardedBundleItems(ctx context.Context, req *ListForwardedBundleItemsReq) (r *ListForwardedBundleItemsResp, err error)
+
 	EditMessage(ctx context.Context, req *EditMessageReq) (r *MessageResp, err error)
 
 	RetractMessage(ctx context.Context, req *RetractMessageReq) (r *MessageResp, err error)
@@ -4825,6 +5247,8 @@ type ChatHTTPService interface {
 	ListSaved(ctx context.Context, req *ListSavedReq) (r *ListSavedResp, err error)
 
 	ListConversationSaved(ctx context.Context, req *ListConversationSavedReq) (r *ListConversationSavedResp, err error)
+
+	BatchSaveMessages(ctx context.Context, req *BatchSaveMessagesReq) (r *BatchSaveMessagesResp, err error)
 
 	MarkRead(ctx context.Context, req *MarkReadReq) (r *MarkReadResp, err error)
 

@@ -468,13 +468,19 @@ export function GlobalSearchView({
       );
       const [reconciled] = reconcileMessages([rawItem.message], cached);
       if (!reconciled || reconciled.retractedAt) continue;
-      const message =
-        reconciled.forwarded || !rawItem.message.forwarded
-          ? reconciled
-          : { ...reconciled, forwarded: rawItem.message.forwarded };
+      const message = {
+        ...reconciled,
+        ...(!reconciled.forwarded && rawItem.message.forwarded
+          ? { forwarded: rawItem.message.forwarded }
+          : {}),
+        ...(!reconciled.forwardedBundle && rawItem.message.forwardedBundle
+          ? { forwardedBundle: rawItem.message.forwardedBundle }
+          : {}),
+      };
       // Only re-check terms when local sync modified the body; trust server hits otherwise.
       if (
         message.body !== rawItem.message.body &&
+        !message.forwardedBundle &&
         !matchesSearchTerms(message, parsed.terms, hasFiles || Boolean(fileType))
       ) {
         continue;

@@ -29,21 +29,24 @@ type Store struct {
 type Lease = domain.Lease
 type MentionSpan = domain.MentionSpan
 type ForwardedMessage = domain.ForwardedMessage
+type ForwardedBundlePreviewItem = domain.ForwardedBundlePreviewItem
+type ForwardedBundleSummary = domain.ForwardedBundleSummary
 type AttachmentImage = domain.AttachmentImage
 type Input struct {
-	EventID            string            `json:"eventId"`
-	WorkspaceID        string            `json:"workspaceId"`
-	ConversationID     string            `json:"conversationId"`
-	MessageID          string            `json:"messageId"`
-	SenderID           string            `json:"senderId"`
-	SenderName         string            `json:"senderName"`
-	SenderKind         string            `json:"senderKind"`
-	Body               string            `json:"body"`
-	Attachments        []Attachment      `json:"attachments,omitempty"`
-	Mentions           []MentionSpan     `json:"mentions,omitempty"`
-	ReplyToID          string            `json:"replyToId,omitempty"`
-	Forwarded          *ForwardedMessage `json:"forwarded,omitempty"`
-	BroadcastAddressed bool              `json:"broadcastAddressed,omitempty"`
+	EventID            string                  `json:"eventId"`
+	WorkspaceID        string                  `json:"workspaceId"`
+	ConversationID     string                  `json:"conversationId"`
+	MessageID          string                  `json:"messageId"`
+	SenderID           string                  `json:"senderId"`
+	SenderName         string                  `json:"senderName"`
+	SenderKind         string                  `json:"senderKind"`
+	Body               string                  `json:"body"`
+	Attachments        []Attachment            `json:"attachments,omitempty"`
+	Mentions           []MentionSpan           `json:"mentions,omitempty"`
+	ReplyToID          string                  `json:"replyToId,omitempty"`
+	Forwarded          *ForwardedMessage       `json:"forwarded,omitempty"`
+	ForwardedBundle    *ForwardedBundleSummary `json:"forwardedBundle,omitempty"`
+	BroadcastAddressed bool                    `json:"broadcastAddressed,omitempty"`
 	Seq                int64             `json:"seq"`
 	CreatedAt          string            `json:"createdAt"`
 	Kind               string            `json:"kind,omitempty"`
@@ -322,6 +325,7 @@ func toDomainInput(in Input) domain.Input {
 		Mentions:           in.Mentions,
 		ReplyToID:          in.ReplyToID,
 		Forwarded:          in.Forwarded,
+		ForwardedBundle:    in.ForwardedBundle,
 		BroadcastAddressed: in.BroadcastAddressed,
 		Seq:                in.Seq,
 		CreatedAt:          in.CreatedAt,

@@ -72,6 +72,9 @@ type Message struct {
 	// Forwarded is the immutable snapshot captured when this message forwarded
 	// another one. It is removed from every read after retraction.
 	Forwarded *ForwardedSnapshot `json:"forwarded,omitempty"`
+	// ForwardedBundle is the lightweight immutable summary of a merged-forward
+	// message (up to 500 records stored in forwarded_bundle_items).
+	ForwardedBundle *ForwardedBundleSummary `json:"forwardedBundle,omitempty"`
 }
 
 // ValidateReactionEmoji accepts exactly one fully-qualified Unicode Emoji 17.0

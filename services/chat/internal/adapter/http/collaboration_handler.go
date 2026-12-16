@@ -129,6 +129,30 @@ func (a *Adapter) ListConversationSaved(ctx context.Context, req *chatgen.ListCo
 	return &chatgen.ListConversationSavedResp{MessageIds: ids}, nil
 }
 
+func (a *Adapter) BatchSaveMessages(ctx context.Context, req *chatgen.BatchSaveMessagesReq) (*chatgen.BatchSaveMessagesResp, error) {
+	user, ok := actorFromContext(ctx)
+	if !ok {
+		return nil, domain.Err(401, "unauthenticated", "Sign in to continue")
+	}
+	res, err := a.App.BatchSaveMessages(ctx, user.ID, req.ID, req.MessageIds)
+	if err != nil {
+		return nil, err
+	}
+	saved := make([]*chatgen.SavedMarkerDTO, 0, len(res.Saved))
+	for _, s := range res.Saved {
+		saved = append(saved, &chatgen.SavedMarkerDTO{
+			ConversationId: s.ConversationID,
+			MessageId:      s.MessageID,
+			SavedAt:        s.SavedAt.UTC().Format(time.RFC3339Nano),
+		})
+	}
+	return &chatgen.BatchSaveMessagesResp{
+		Saved:        saved,
+		SavedCount:   res.SavedCount,
+		SkippedCount: res.SkippedCount,
+	}, nil
+}
+
 func (a *Adapter) MarkUnread(ctx context.Context, req *chatgen.MarkUnreadReq) (*chatgen.MarkUnreadResp, error) {
 	user, ok := actorFromContext(ctx)
 	if !ok {

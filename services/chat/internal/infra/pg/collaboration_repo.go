@@ -158,7 +158,7 @@ WITH page AS (
  ORDER BY s.saved_at DESC,s.message_id DESC LIMIT $4
 )
 SELECT COALESCE((SELECT jsonb_agg(jsonb_build_object(
-  'message',jsonb_build_object('id',m.id,'conversationId',m.conversation_id,'senderId',m.sender_id,'senderName',m.sender_name,'senderKind',m.sender_kind,'clientMessageId',m.client_message_id,'seq',m.seq,'body',m.body,'replyToId',m.reply_to_id,'createdAt',m.created_at,'editedAt',m.edited_at,'retractedAt',m.retracted_at,'attachments',m.attachments,'mentions',m.mentions,'forwarded',m.forwarded),
+  'message',jsonb_build_object('id',m.id,'conversationId',m.conversation_id,'senderId',m.sender_id,'senderName',m.sender_name,'senderKind',m.sender_kind,'clientMessageId',m.client_message_id,'seq',m.seq,'body',m.body,'replyToId',m.reply_to_id,'createdAt',m.created_at,'editedAt',m.edited_at,'retractedAt',m.retracted_at,'attachments',m.attachments,'mentions',m.mentions,'forwarded',m.forwarded,'forwardedBundle',m.forwarded_bundle),
   'conversation',jsonb_build_object('id',c.id,'workspaceId',c.workspace_id,'name',c.name,'type',c.type),
   'workspaceName',w.name,'savedAt',p.saved_at
 ) ORDER BY p.saved_at DESC,p.message_id DESC)
@@ -198,13 +198,14 @@ func prefixedMessageColumns(alias string) string {
 // scanMessageWith scans message columns followed by extra destinations.
 func scanMessageWith(row rowScanner, extra ...any) (domain.Message, error) {
 	var m domain.Message
-	dest := []any{&m.ID, &m.ConversationID, &m.SenderID, &m.SenderName, &m.SenderKind, &m.ClientMessageID, &m.Seq, &m.Body, &m.ReplyToID, &m.CreatedAt, &m.EditedAt, &m.RetractedAt, &m.Attachments, &m.Mentions, &m.Forwarded}
+	dest := []any{&m.ID, &m.ConversationID, &m.SenderID, &m.SenderName, &m.SenderKind, &m.ClientMessageID, &m.Seq, &m.Body, &m.ReplyToID, &m.CreatedAt, &m.EditedAt, &m.RetractedAt, &m.Attachments, &m.Mentions, &m.Forwarded, &m.ForwardedBundle}
 	err := row.Scan(append(dest, extra...)...)
 	if m.RetractedAt != nil {
 		m.Body = ""
 		m.Attachments = nil
 		m.Mentions = nil
 		m.Forwarded = nil
+		m.ForwardedBundle = nil
 	}
 	return m, err
 }

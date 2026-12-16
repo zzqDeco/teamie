@@ -271,6 +271,26 @@ export interface ForwardSourceDTO {
   messageId: string;
 }
 
+export interface ForwardBatchSourceDTO {
+  conversationId: string;
+  messageIds: string[];
+}
+
+export interface ForwardedBundlePreviewItemDTO {
+  senderName: string;
+  senderKind: string;
+  preview: string;
+}
+
+export interface ForwardedBundleSummaryDTO {
+  title: string;
+  sourceConversationId: string;
+  sourceConversationType: string;
+  itemCount: number;
+  preview: ForwardedBundlePreviewItemDTO[];
+  attachmentCount?: number;
+}
+
 export interface ForwardedSnapshotDTO {
   sourceConversationId: string;
   sourceMessageId: string;
@@ -301,6 +321,7 @@ export interface MessageDTO {
   reactions?: ReactionDTO[];
   reactionsVersion?: string;
   forwarded?: ForwardedSnapshotDTO;
+  forwardedBundle?: ForwardedBundleSummaryDTO;
 }
 
 export interface EventDTO {
@@ -532,6 +553,35 @@ export interface SendMessageReq {
   attachmentIds?: string[];
   mentions?: MentionDTO[];
   forwardOf?: ForwardSourceDTO;
+  forwardBatchOf?: ForwardBatchSourceDTO;
+}
+
+export interface ForwardedBundleItemDTO {
+  itemIndex: number;
+  sourceMessageId: string;
+  senderId: string;
+  senderName: string;
+  senderKind: string;
+  createdAt: string;
+  body: string;
+  mentions?: MentionDTO[];
+  attachments?: AttachmentDTO[];
+  forwarded?: ForwardedSnapshotDTO;
+  forwardedBundle?: ForwardedBundleSummaryDTO;
+}
+
+export interface ListForwardedBundleItemsReq {
+  id: string;
+  messageId: string;
+  afterIndex?: string;
+  limit?: string;
+}
+
+export interface ListForwardedBundleItemsResp {
+  summary: ForwardedBundleSummaryDTO;
+  items: ForwardedBundleItemDTO[];
+  hasMore: boolean;
+  nextAfterIndex?: number;
 }
 
 export interface EditMessageReq {
@@ -830,6 +880,17 @@ export interface ListConversationSavedReq {
 
 export interface ListConversationSavedResp {
   messageIds: string[];
+}
+
+export interface BatchSaveMessagesReq {
+  id: string;
+  messageIds: string[];
+}
+
+export interface BatchSaveMessagesResp {
+  saved: SavedMarkerDTO[];
+  savedCount: number;
+  skippedCount: number;
 }
 
 export interface MarkUnreadReq {
@@ -1907,6 +1968,15 @@ export const IDL_ROUTES = {
     requestType: "SendMessageReq",
     responseType: "MessageResp",
   },
+  ListForwardedBundleItems: {
+    service: "ChatHTTPService",
+    namespace: "im.chat",
+    method: "GET",
+    path: "/api/v1/conversations/:id/messages/:messageId/forwarded-items",
+    clientPath: "/conversations/:id/messages/:messageId/forwarded-items",
+    requestType: "ListForwardedBundleItemsReq",
+    responseType: "ListForwardedBundleItemsResp",
+  },
   EditMessage: {
     service: "ChatHTTPService",
     namespace: "im.chat",
@@ -2005,6 +2075,15 @@ export const IDL_ROUTES = {
     clientPath: "/conversations/:id/saved",
     requestType: "ListConversationSavedReq",
     responseType: "ListConversationSavedResp",
+  },
+  BatchSaveMessages: {
+    service: "ChatHTTPService",
+    namespace: "im.chat",
+    method: "POST",
+    path: "/api/v1/conversations/:id/saved/batch",
+    clientPath: "/conversations/:id/saved/batch",
+    requestType: "BatchSaveMessagesReq",
+    responseType: "BatchSaveMessagesResp",
   },
   MarkRead: {
     service: "ChatHTTPService",

@@ -97,6 +97,7 @@ function messageSnippet(msg?: Message, fallback = "") {
     if (clean) return clean;
   }
   if (msg?.attachments?.length) return `[${msg.attachments.length} 个文件]`;
+  if (msg?.forwardedBundle) return `[聊天记录] ${msg.forwardedBundle.title}`;
   if (msg?.forwarded) return `[转发自 ${msg.forwarded.senderName}]`;
   return fallback;
 }
@@ -586,6 +587,8 @@ export function SavedMessagesList({
                   <p className="attention-item-body">
                     {msg?.body ? (
                       <PlainMentionText body={msg.body} mentions={msg.mentions} userId={userId} />
+                    ) : msg?.forwardedBundle ? (
+                      `[聊天记录] ${msg.forwardedBundle.title}（共 ${msg.forwardedBundle.itemCount} 条）`
                     ) : msg?.forwarded ? (
                       (() => {
                         const snippet =

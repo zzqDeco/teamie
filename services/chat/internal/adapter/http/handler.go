@@ -337,6 +337,58 @@ func toForwardedSnapshotDTO(f *domain.ForwardedSnapshot) *chatgen.ForwardedSnaps
 	}
 }
 
+func toForwardedBundleSummaryDTO(b *domain.ForwardedBundleSummary) *chatgen.ForwardedBundleSummaryDTO {
+	if b == nil {
+		return nil
+	}
+	preview := make([]*chatgen.ForwardedBundlePreviewItemDTO, 0, len(b.Preview))
+	for _, p := range b.Preview {
+		preview = append(preview, &chatgen.ForwardedBundlePreviewItemDTO{
+			SenderName: p.SenderName,
+			SenderKind: p.SenderKind,
+			Preview:    p.Preview,
+		})
+	}
+	return &chatgen.ForwardedBundleSummaryDTO{
+		Title:                  b.Title,
+		SourceConversationId:   b.SourceConversationID,
+		SourceConversationType: b.SourceConversationType,
+		ItemCount:              b.ItemCount,
+		Preview:                preview,
+		AttachmentCount:        optPositiveInt64(b.AttachmentCount),
+	}
+}
+
+func toForwardedBundleItemDTO(it domain.ForwardedBundleItem) *chatgen.ForwardedBundleItemDTO {
+	var mentions []*chatgen.MentionDTO
+	if len(it.Mentions) > 0 {
+		mentions = make([]*chatgen.MentionDTO, 0, len(it.Mentions))
+		for _, m := range it.Mentions {
+			mentions = append(mentions, toMentionDTO(m))
+		}
+	}
+	var attachments []*chatgen.AttachmentDTO
+	if len(it.Attachments) > 0 {
+		attachments = make([]*chatgen.AttachmentDTO, 0, len(it.Attachments))
+		for _, a := range it.Attachments {
+			attachments = append(attachments, toAttachmentDTO(a))
+		}
+	}
+	return &chatgen.ForwardedBundleItemDTO{
+		ItemIndex:       it.ItemIndex,
+		SourceMessageId: it.SourceMessageID,
+		SenderId:        it.SenderID,
+		SenderName:      it.SenderName,
+		SenderKind:      it.SenderKind,
+		CreatedAt:       it.CreatedAt.UTC().Format(time.RFC3339Nano),
+		Body:            it.Body,
+		Mentions:        mentions,
+		Attachments:     attachments,
+		Forwarded:       toForwardedSnapshotDTO(it.Forwarded),
+		ForwardedBundle: toForwardedBundleSummaryDTO(it.ForwardedBundle),
+	}
+}
+
 func toPinDTO(p domain.Pin) *chatgen.PinDTO {
 	return &chatgen.PinDTO{
 		Message:      toMessageDTO(p.Message),
@@ -398,6 +450,7 @@ func toMessageDTO(m domain.Message) *chatgen.MessageDTO {
 		Reactions:        toReactionDTOs(m.Reactions),
 		ReactionsVersion: reactionVersionDTO(m.ReactionsVersion),
 		Forwarded:        toForwardedSnapshotDTO(m.Forwarded),
+		ForwardedBundle:  toForwardedBundleSummaryDTO(m.ForwardedBundle),
 	}
 }
 

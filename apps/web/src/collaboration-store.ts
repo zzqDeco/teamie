@@ -248,7 +248,7 @@ export function applyPinUpdated(state: ChatSnapshot, event: PinUpdatedEvent): Ch
   const hasCachedMessage = Boolean(
     event.message ||
       event.pin?.message ||
-      current.some((p) => pinMessageId(p) === messageId && Boolean(p.message?.body || p.message?.attachments?.length || p.message?.forwarded)) ||
+      current.some((p) => pinMessageId(p) === messageId && Boolean(p.message?.body || p.message?.attachments?.length || p.message?.forwarded || p.message?.forwardedBundle)) ||
       state.messages[conversationId]?.some((m) => m.id === messageId),
   );
   const needsRefresh =

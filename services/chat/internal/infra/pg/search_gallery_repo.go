@@ -31,7 +31,28 @@ const (
 	attachmentVideoPred    = `(split_part(lower(COALESCE(file->>'mediaType','')),';',1) LIKE 'video/%' OR lower(COALESCE(file->>'filename','')) ~ '\.(mp4|webm|mov|mkv|avi|m4v)$')`
 	attachmentAudioPred    = `(split_part(lower(COALESCE(file->>'mediaType','')),';',1) LIKE 'audio/%' OR split_part(lower(COALESCE(file->>'mediaType','')),';',1)='application/ogg' OR lower(COALESCE(file->>'filename','')) ~ '\.(mp3|wav|m4a|flac|ogg|aac)$')`
 	attachmentDocumentPred = `(split_part(lower(COALESCE(file->>'mediaType','')),';',1)='application/pdf' OR split_part(lower(COALESCE(file->>'mediaType','')),';',1) LIKE 'text/%' OR lower(COALESCE(file->>'filename','')) ~ '\.(pdf|doc|docx|xls|xlsx|ppt|pptx|txt|md|csv|json|xml|rtf|pages|numbers|key)$')`
+	attRowImagePred        = `(split_part(lower(a.media_type),';',1) LIKE 'image/%' OR a.image_width IS NOT NULL)`
+	attRowVideoPred        = `(split_part(lower(a.media_type),';',1) LIKE 'video/%' OR lower(a.filename) ~ '\.(mp4|webm|mov|mkv|avi|m4v)$')`
+	attRowAudioPred        = `(split_part(lower(a.media_type),';',1) LIKE 'audio/%' OR split_part(lower(a.media_type),';',1)='application/ogg' OR lower(a.filename) ~ '\.(mp3|wav|m4a|flac|ogg|aac)$')`
+	attRowDocumentPred     = `(split_part(lower(a.media_type),';',1)='application/pdf' OR split_part(lower(a.media_type),';',1) LIKE 'text/%' OR lower(a.filename) ~ '\.(pdf|doc|docx|xls|xlsx|ppt|pptx|txt|md|csv|json|xml|rtf|pages|numbers|key)$')`
 )
+
+func attachmentRowFileTypePredicate(fileType string) string {
+	switch fileType {
+	case domain.SearchFileTypeImage:
+		return attRowImagePred
+	case domain.SearchFileTypeVideo:
+		return attRowVideoPred
+	case domain.SearchFileTypeAudio:
+		return attRowAudioPred
+	case domain.SearchFileTypeDocument:
+		return attRowDocumentPred
+	case domain.SearchFileTypeOther:
+		return fmt.Sprintf("NOT (%s OR %s OR %s OR %s)", attRowImagePred, attRowVideoPred, attRowAudioPred, attRowDocumentPred)
+	default:
+		return ""
+	}
+}
 
 func attachmentFileTypePredicate(fileType string) string {
 	switch fileType {
@@ -67,13 +88,14 @@ func appendGlobalSearchFilters(conds *[]string, args *[]any, q domain.GlobalSear
 		*conds = append(*conds, "m.sender_id="+nextArg(q.SenderID))
 	}
 	filePred := attachmentFileTypePredicate(q.FileType)
+	attRowPred := attachmentRowFileTypePredicate(q.FileType)
 	if filePred != "" {
 		*conds = append(*conds, fmt.Sprintf(
-			"EXISTS(SELECT 1 FROM jsonb_array_elements(m.attachments||COALESCE(m.forwarded->'attachments','[]'::jsonb)) AS file WHERE %s)",
-			filePred,
+			"(EXISTS(SELECT 1 FROM jsonb_array_elements(m.attachments||COALESCE(m.forwarded->'attachments','[]'::jsonb)) AS file WHERE %s) OR EXISTS(SELECT 1 FROM attachments a WHERE a.message_id=m.id AND a.conversation_id=m.conversation_id AND %s))",
+			filePred, attRowPred,
 		))
 	} else if q.HasFiles {
-		*conds = append(*conds, "jsonb_array_length(m.attachments||COALESCE(m.forwarded->'attachments','[]'::jsonb))>0")
+		*conds = append(*conds, "(jsonb_array_length(m.attachments||COALESCE(m.forwarded->'attachments','[]'::jsonb))>0 OR COALESCE((m.forwarded_bundle->>'attachmentCount')::bigint,0)>0)")
 	}
 	if q.After != nil {
 		*conds = append(*conds, "m.created_at>="+nextArg(*q.After))
@@ -89,32 +111,31 @@ func appendGlobalSearchFilters(conds *[]string, args *[]any, q domain.GlobalSear
 	for _, term := range q.Terms {
 		lowerTerm := strings.ToLower(term)
 		rawArg := nextArg(lowerTerm)
+		bundleTextPred := fmt.Sprintf("(strpos(lower(COALESCE(m.forwarded_bundle->>'title','')),%s)>0 OR EXISTS(SELECT 1 FROM forwarded_bundle_items fbi WHERE fbi.message_id=m.id AND (strpos(lower(fbi.body),%s)>0 OR strpos(lower(COALESCE(fbi.nested_forwarded->>'body','')),%s)>0)))", rawArg, rawArg, rawArg)
 		if q.HasFiles {
 			if filePred != "" {
 				*conds = append(*conds, fmt.Sprintf(
-					"(strpos(lower(m.body),%s)>0 OR strpos(lower(COALESCE(m.forwarded->>'body','')),%s)>0 OR EXISTS(SELECT 1 FROM jsonb_array_elements(m.attachments||COALESCE(m.forwarded->'attachments','[]'::jsonb)) AS file WHERE (%s) AND strpos(lower(file->>'filename'),%s)>0))",
-					rawArg, rawArg, filePred, rawArg,
+					"(strpos(lower(m.body),%s)>0 OR strpos(lower(COALESCE(m.forwarded->>'body','')),%s)>0 OR %s OR EXISTS(SELECT 1 FROM jsonb_array_elements(m.attachments||COALESCE(m.forwarded->'attachments','[]'::jsonb)) AS file WHERE (%s) AND strpos(lower(file->>'filename'),%s)>0) OR EXISTS(SELECT 1 FROM attachments a WHERE a.message_id=m.id AND a.conversation_id=m.conversation_id AND (%s) AND strpos(lower(a.filename),%s)>0))",
+					rawArg, rawArg, bundleTextPred, filePred, rawArg, attRowPred, rawArg,
 				))
 			} else {
 				*conds = append(*conds, fmt.Sprintf(
-					"(strpos(lower(m.body),%s)>0 OR strpos(lower(COALESCE(m.forwarded->>'body','')),%s)>0 OR EXISTS(SELECT 1 FROM jsonb_array_elements(m.attachments||COALESCE(m.forwarded->'attachments','[]'::jsonb)) AS file WHERE strpos(lower(file->>'filename'),%s)>0))",
-					rawArg, rawArg, rawArg,
+					"(strpos(lower(m.body),%s)>0 OR strpos(lower(COALESCE(m.forwarded->>'body','')),%s)>0 OR %s OR EXISTS(SELECT 1 FROM jsonb_array_elements(m.attachments||COALESCE(m.forwarded->'attachments','[]'::jsonb)) AS file WHERE strpos(lower(file->>'filename'),%s)>0) OR EXISTS(SELECT 1 FROM attachments a WHERE a.message_id=m.id AND a.conversation_id=m.conversation_id AND strpos(lower(a.filename),%s)>0))",
+					rawArg, rawArg, bundleTextPred, rawArg, rawArg,
 				))
 			}
 			continue
 		}
 		if utf8.RuneCountInString(lowerTerm) >= 3 {
-			// Matches the GIN pg_trgm expression index on messages while also
-			// verifying exact non-cross-boundary substring presence.
 			likeArg := nextArg(escapeLikePattern(lowerTerm))
 			*conds = append(*conds, fmt.Sprintf(
-				"(lower(m.body || ' ' || COALESCE(m.forwarded->>'body', '')) LIKE %s ESCAPE '\\' AND (strpos(lower(m.body),%s)>0 OR strpos(lower(COALESCE(m.forwarded->>'body','')),%s)>0))",
-				likeArg, rawArg, rawArg,
+				"((lower(m.body || ' ' || COALESCE(m.forwarded->>'body', '')) LIKE %s ESCAPE '\\' AND (strpos(lower(m.body),%s)>0 OR strpos(lower(COALESCE(m.forwarded->>'body','')),%s)>0)) OR strpos(lower(COALESCE(m.forwarded_bundle->>'title','')),%s)>0 OR EXISTS(SELECT 1 FROM forwarded_bundle_items fbi WHERE fbi.message_id=m.id AND ((lower(fbi.body) LIKE %s ESCAPE '\\' AND strpos(lower(fbi.body),%s)>0) OR strpos(lower(COALESCE(fbi.nested_forwarded->>'body','')),%s)>0)))",
+				likeArg, rawArg, rawArg, rawArg, likeArg, rawArg, rawArg,
 			))
 		} else {
 			*conds = append(*conds, fmt.Sprintf(
-				"(strpos(lower(m.body),%s)>0 OR strpos(lower(COALESCE(m.forwarded->>'body','')),%s)>0)",
-				rawArg, rawArg,
+				"(strpos(lower(m.body),%s)>0 OR strpos(lower(COALESCE(m.forwarded->>'body','')),%s)>0 OR %s)",
+				rawArg, rawArg, bundleTextPred,
 			))
 		}
 	}
@@ -203,7 +224,7 @@ WITH page AS (
   LIMIT $%d
 )
 SELECT COALESCE((SELECT jsonb_agg(jsonb_build_object(
-  'message',jsonb_build_object('id',m.id,'conversationId',m.conversation_id,'senderId',m.sender_id,'senderName',m.sender_name,'senderKind',m.sender_kind,'clientMessageId',m.client_message_id,'seq',m.seq,'body',m.body,'replyToId',m.reply_to_id,'createdAt',m.created_at,'editedAt',m.edited_at,'retractedAt',m.retracted_at,'attachments',m.attachments,'mentions',m.mentions,'forwarded',m.forwarded),
+  'message',jsonb_build_object('id',m.id,'conversationId',m.conversation_id,'senderId',m.sender_id,'senderName',m.sender_name,'senderKind',m.sender_kind,'clientMessageId',m.client_message_id,'seq',m.seq,'body',m.body,'replyToId',m.reply_to_id,'createdAt',m.created_at,'editedAt',m.edited_at,'retractedAt',m.retracted_at,'attachments',m.attachments,'mentions',m.mentions,'forwarded',m.forwarded,'forwardedBundle',m.forwarded_bundle),
   'conversation',jsonb_build_object('id',c.id,'workspaceId',c.workspace_id,'name',c.name,'type',c.type),
   'workspaceName',w.name
 ) ORDER BY p.created_at DESC,p.id DESC)

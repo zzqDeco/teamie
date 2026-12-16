@@ -91,6 +91,13 @@ func (a *Adapter) sendMessage(ctx context.Context, req *chatgen.SendMessageReq) 
 			MessageID:      req.ForwardOf.MessageId,
 		}
 	}
+	var forwardBatchOf *domain.ForwardBatchSource
+	if req.IsSetForwardBatchOf() && req.ForwardBatchOf != nil {
+		forwardBatchOf = &domain.ForwardBatchSource{
+			ConversationID: req.ForwardBatchOf.ConversationId,
+			MessageIDs:     req.ForwardBatchOf.MessageIds,
+		}
+	}
 	return a.App.SendMessage(ctx, user, domain.SendRequest{
 		ConversationID:  req.ID,
 		ClientMessageID: req.ClientMessageId,
@@ -99,7 +106,37 @@ func (a *Adapter) sendMessage(ctx context.Context, req *chatgen.SendMessageReq) 
 		AttachmentIDs:   req.GetAttachmentIds(),
 		Mentions:        mentions,
 		ForwardOf:       forwardOf,
+		ForwardBatchOf:  forwardBatchOf,
 	})
+}
+
+func (a *Adapter) ListForwardedBundleItems(ctx context.Context, req *chatgen.ListForwardedBundleItemsReq) (*chatgen.ListForwardedBundleItemsResp, error) {
+	user, ok := actorFromContext(ctx)
+	if !ok {
+		return nil, domain.Err(401, "unauthenticated", "Sign in to continue")
+	}
+	afterIndex, err := parseIntParam(req.GetAfterIndex(), "afterIndex", -1, -1, 1<<30)
+	if err != nil {
+		return nil, err
+	}
+	limit, err := parseIntParam(req.GetLimit(), "limit", 50, 1, 100)
+	if err != nil {
+		return nil, err
+	}
+	page, err := a.App.ListForwardedBundleItems(ctx, user.ID, req.ID, req.MessageId, afterIndex, int(limit))
+	if err != nil {
+		return nil, err
+	}
+	items := make([]*chatgen.ForwardedBundleItemDTO, 0, len(page.Items))
+	for _, it := range page.Items {
+		items = append(items, toForwardedBundleItemDTO(it))
+	}
+	return &chatgen.ListForwardedBundleItemsResp{
+		Summary:        toForwardedBundleSummaryDTO(&page.Summary),
+		Items:          items,
+		HasMore:        page.HasMore,
+		NextAfterIndex: page.NextAfterIndex,
+	}, nil
 }
 
 func (a *Adapter) EditMessage(ctx context.Context, req *chatgen.EditMessageReq) (*chatgen.MessageResp, error) {

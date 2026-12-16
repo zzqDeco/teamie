@@ -3,12 +3,14 @@ import { executeTransportRequest, routePath } from "./transport";
 import type { HttpTransportState } from "./transport";
 import type {
   AnnouncementsPage,
+  BatchSaveResult,
   ConversationAttachmentOptions,
   ConversationAttachmentPage,
   ConversationSavedIds,
   CreateAnnouncementInput,
   CreatedAnnouncement,
   DeletePinResult,
+  ForwardedBundlePage,
   GlobalSearchOptions,
   GlobalSearchPage,
   MarkAnnouncementsReadResult,
@@ -171,5 +173,29 @@ export function createCollaborationClient(state: HttpTransportState) {
         { signal },
       );
     },
+    listForwardedBundleItems: (
+      conversationId: string,
+      messageId: string,
+      options: { afterIndex?: number; limit?: number } = {},
+      signal?: AbortSignal,
+    ) => {
+      const params = new URLSearchParams();
+      if (options.afterIndex !== undefined)
+        params.set("afterIndex", String(options.afterIndex));
+      if (options.limit !== undefined)
+        params.set("limit", String(options.limit));
+      return request<ForwardedBundlePage>(
+        `${routePath(IDL_ROUTES.ListForwardedBundleItems, { id: conversationId, messageId })}${params.size ? `?${params}` : ""}`,
+        { signal },
+      );
+    },
+    batchSaveMessages: (conversationId: string, messageIds: string[]) =>
+      request<BatchSaveResult>(
+        routePath(IDL_ROUTES.BatchSaveMessages, { id: conversationId }),
+        {
+          method: IDL_ROUTES.BatchSaveMessages.method,
+          body: JSON.stringify({ messageIds }),
+        },
+      ),
   };
 }

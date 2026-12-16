@@ -78,6 +78,8 @@ export const errorMessages: Record<string, string> = {
   invalid_mentions: "提及的成员不在当前对话中或格式无效，请修改后重新发送。",
   invalid_reply: "引用回复的目标消息不在当前对话中，请移除引用后重新发送。",
   forward_cross_workspace: "仅支持在同一工作空间内转发消息。",
+  forward_attachment_limit:
+    "单次合并转发附件总数不能超过 200 个，总大小不能超过 64 MiB。",
   invalid_forward: "无法转发该消息，原消息可能已被撤回或无法访问。",
   pin_limit: "当前对话最多只能置顶 50 条消息，请先取消置顶部分旧消息。",
   pinned_conversation_limit: "个人最多可置顶 50 个对话，请先取消置顶部分旧对话。",

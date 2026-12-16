@@ -233,8 +233,9 @@ type Message struct {
 	CreatedAt      string            `json:"createdAt"`
 	RetractedAt    *string           `json:"retractedAt,omitempty"`
 	Attachments    []Attachment      `json:"attachments,omitempty"`
-	Mentions       []MentionSpan     `json:"mentions,omitempty"`
-	Forwarded      *ForwardedMessage `json:"forwarded,omitempty"`
+	Mentions        []MentionSpan           `json:"mentions,omitempty"`
+	Forwarded       *ForwardedMessage       `json:"forwarded,omitempty"`
+	ForwardedBundle *ForwardedBundleSummary `json:"forwardedBundle,omitempty"`
 }
 type Workspace struct {
 	ID   string `json:"id"`
@@ -411,7 +412,7 @@ func (t *Tools) execute(ctx context.Context, name string, args any, fn func(cont
 		if e = json.Unmarshal(cached, &out); e != nil {
 			return nil, e
 		}
-		if (name == "im_get_message" || name == "im_list_messages" || name == "im_list_conversations" || name == "im_enter_conversation") && out.OK {
+		if (name == "im_get_message" || name == "im_list_messages" || name == "im_list_conversations" || name == "im_enter_conversation" || name == "im_list_forwarded_items") && out.OK {
 			archive := &ContextArchive{Store: t.Store, Lease: t.Lease, IM: t.IM, Authorize: t.Authorize}
 			refs, srcErr := archive.imReceiptSourcesWithArgs(ctx, run.ID, callID, name, cached, payload)
 			if srcErr != nil {

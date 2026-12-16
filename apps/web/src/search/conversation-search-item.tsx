@@ -60,11 +60,24 @@ export function matchesMessageBody(
   message: Message,
   termLower: string,
 ): boolean {
-  return (
-    Boolean(termLower) &&
-    (message.body.toLowerCase().includes(termLower) ||
-      Boolean(message.forwarded?.body.toLowerCase().includes(termLower)))
-  );
+  if (!termLower) return false;
+  if (message.body.toLowerCase().includes(termLower)) return true;
+  if (message.forwarded?.body.toLowerCase().includes(termLower)) return true;
+  if (message.forwardedBundle) {
+    if (message.forwardedBundle.title.toLowerCase().includes(termLower)) {
+      return true;
+    }
+    if (
+      message.forwardedBundle.preview.some(
+        (row) =>
+          row.preview.toLowerCase().includes(termLower) ||
+          row.senderName.toLowerCase().includes(termLower),
+      )
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function ConversationSearchResultItem({
@@ -92,10 +105,14 @@ export function ConversationSearchResultItem({
     forwarded?.body &&
       (!termLower || forwarded.body.toLowerCase().includes(termLower)),
   );
+  const bundle = message.forwardedBundle;
   const snippetParts: string[] = [];
-  if (message.body || !forwardedMatches) {
+  if (message.body || (!forwardedMatches && !bundle)) {
     const text = formatSnippetText(message.body, term);
     if (text) snippetParts.push(text);
+  }
+  if (bundle) {
+    snippetParts.push(`[聊天记录] ${bundle.title}（共 ${bundle.itemCount} 条）`);
   }
   if (forwardedMatches && forwarded) {
     snippetParts.push(
@@ -127,9 +144,17 @@ export function ConversationSearchResultItem({
           onKeyDown={onResultKey}
           aria-label={accessibleLabel}
         >
-          {(message.body || !forwardedMatches) && (
+          {(message.body || (!forwardedMatches && !bundle)) && (
             <span className="search-comment-snippet">
               <Snippet body={message.body} query={term} />
+            </span>
+          )}
+          {bundle && (
+            <span className="search-forwarded-snippet">
+              <span className="search-forwarded-label">
+                [聊天记录] {bundle.title}（共 {bundle.itemCount} 条
+                {bundle.attachmentCount ? ` · ${bundle.attachmentCount} 个附件` : ""}）
+              </span>
             </span>
           )}
           {forwardedMatches && forwarded && (
@@ -142,17 +167,30 @@ export function ConversationSearchResultItem({
           )}
         </button>
       ) : (
-        <MessageAttachments
-          conversationId={conversationId}
-          attachments={matchingAttachments(message, termLower, fileType)}
-        />
+        <>
+          {matchingAttachments(message, termLower, fileType).length > 0 && (
+            <MessageAttachments
+              conversationId={conversationId}
+              attachments={matchingAttachments(message, termLower, fileType)}
+            />
+          )}
+          {bundle && (bundle.attachmentCount || 0) > 0 && (
+            <div className="search-forwarded-snippet">
+              <span className="search-forwarded-label">
+                [聊天记录] {bundle.title}（含 {bundle.attachmentCount} 个附件）
+              </span>
+            </div>
+          )}
+        </>
       )}
-      {mode === "messages" && fileType && (
-        <MessageAttachments
-          conversationId={conversationId}
-          attachments={matchingAttachments(message, termLower, fileType)}
-        />
-      )}
+      {mode === "messages" &&
+        fileType &&
+        matchingAttachments(message, termLower, fileType).length > 0 && (
+          <MessageAttachments
+            conversationId={conversationId}
+            attachments={matchingAttachments(message, termLower, fileType)}
+          />
+        )}
       {mode === "files" && (
         <button
           type="button"

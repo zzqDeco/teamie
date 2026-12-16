@@ -480,31 +480,57 @@ export function ConversationSearch({
         ),
       )
         .map((message) => {
-          if (message.retractedAt || message.forwarded) return message;
+          if (message.retractedAt) return message;
           const fromPage = pageById.get(message.id);
-          return fromPage?.forwarded
-            ? { ...message, forwarded: fromPage.forwarded }
-            : message;
+          if (!fromPage) return message;
+          const needsForwarded = !message.forwarded && Boolean(fromPage.forwarded);
+          const needsBundle =
+            !message.forwardedBundle && Boolean(fromPage.forwardedBundle);
+          if (!needsForwarded && !needsBundle) return message;
+          return {
+            ...message,
+            ...(needsForwarded ? { forwarded: fromPage.forwarded } : {}),
+            ...(needsBundle ? { forwardedBundle: fromPage.forwardedBundle } : {}),
+          };
         })
         .filter((message) => {
           if (message.retractedAt) return false;
           if (senderId && message.senderId !== senderId) return false;
+          const fromPage = pageById.get(message.id);
+          const hasServerBundleFiles =
+            Boolean(message.forwardedBundle) &&
+            (message.forwardedBundle?.attachmentCount || 0) > 0 &&
+            Boolean(fromPage?.forwardedBundle);
           if (mode === "files") {
-            return matchingAttachments(message, termLower, fileType).length > 0;
+            return (
+              matchingAttachments(message, termLower, fileType).length > 0 ||
+              hasServerBundleFiles
+            );
           }
+          // Merged-forward items live outside the lightweight DTO and are immutable
+          // until retracted, so preserve server-confirmed bundle hits unless the
+          // match came solely from a comment that was subsequently edited away.
+          const serverBundleMatch =
+            Boolean(message.forwardedBundle) &&
+            Boolean(fromPage?.forwardedBundle) &&
+            (message.body === fromPage?.body ||
+              !fromPage?.body.toLowerCase().includes(termLower));
           if (fileType) {
             const hasMatchingFile =
-              matchingAttachments(message, "", fileType).length > 0;
+              matchingAttachments(message, "", fileType).length > 0 ||
+              hasServerBundleFiles;
             if (!hasMatchingFile) return false;
             return (
               !termLower ||
               matchesMessageBody(message, termLower) ||
+              serverBundleMatch ||
+              hasServerBundleFiles ||
               matchingAttachments(message, termLower, fileType).length > 0
             );
           }
           return !termLower
             ? hasAdvancedFilter
-            : matchesMessageBody(message, termLower);
+            : matchesMessageBody(message, termLower) || serverBundleMatch;
         })
         .reverse()
     : [];

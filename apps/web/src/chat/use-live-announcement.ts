@@ -14,9 +14,11 @@ function formatLiveMessageSummary(message: LocalMessage): string {
     plainPreview(message.body) ||
     (message.attachments?.length
       ? `${message.attachments.length} 个文件`
-      : message.forwarded
-        ? "转发了一条消息"
-        : "发来一条新消息");
+      : message.forwardedBundle
+        ? `转发了聊天记录：${message.forwardedBundle.title}`
+        : message.forwarded
+          ? "转发了一条消息"
+          : "发来一条新消息");
   const chars = Array.from(raw);
   const summary =
     chars.length > MAX_ANNOUNCEMENT_CHARS
