@@ -135,4 +135,48 @@ describe("PR 2 personal pinned conversations", () => {
     expect(unpinSpy).toHaveBeenCalledWith("c-pin");
     expect(chatStore.getSnapshot().conversations["c-pin"]?.pinnedAt).toBeUndefined();
   });
+
+  it("preserves newer synced unpin state when a delayed HTTP pin response arrives", async () => {
+    const conv = baseConv({ id: "c-race" });
+    chatStore.begin("u-1");
+    chatStore.replaceConversations([conv]);
+
+    let resolvePin!: (value: { conversationId: string; pinnedAt: string }) => void;
+    vi.spyOn(api, "pinConversation").mockImplementation(
+      () => new Promise((resolve) => { resolvePin = resolve; }),
+    );
+
+    const pending = toggleConversationPin(conv);
+
+    // Another device pins then unpins via durable sync before the delayed HTTP response returns.
+    chatStore.apply({
+      cursor: "20",
+      hasMore: false,
+      events: [
+        {
+          id: "19",
+          type: "conversation.pinned",
+          workspaceId: "ws-1",
+          conversationId: "c-race",
+          pinned: true,
+          pinnedAt: "2026-12-12T15:00:00Z",
+          createdAt: "2026-12-12T15:00:00Z",
+        },
+        {
+          id: "20",
+          type: "conversation.pinned",
+          workspaceId: "ws-1",
+          conversationId: "c-race",
+          pinned: false,
+          createdAt: "2026-12-12T15:01:00Z",
+        },
+      ],
+    });
+    expect(chatStore.getSnapshot().conversations["c-race"]?.pinnedAt).toBeUndefined();
+
+    // Delayed HTTP response resolves after sync already unpinned: must NOT resurrect stale pin.
+    resolvePin({ conversationId: "c-race", pinnedAt: "2026-12-12T15:00:00Z" });
+    await pending;
+    expect(chatStore.getSnapshot().conversations["c-race"]?.pinnedAt).toBeUndefined();
+  });
 });
