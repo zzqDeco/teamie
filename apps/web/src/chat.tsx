@@ -18,7 +18,10 @@ import { refreshConversationPins } from "./chat/conversation-context-loader";
 import { typingStore } from "./typing-store";
 import { presenceStore, receiptStore } from "./engagement-store";
 import { applyProfileUpdatedHint } from "./profile/status-format";
-import { applyWorkspaceUpdatedEvents } from "./shell/workspace-sync";
+import {
+  applyWorkspaceUpdatedEvents,
+  filterMembershipRefreshedEvents,
+} from "./shell/workspace-sync";
 import { errorText, isNetworkError } from "./errors";
 export { errorText, isNetworkError };
 export type Connection =
@@ -231,13 +234,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
               receiptStore.invalidateAll(true);
               resetNotificationSession(userId);
               const allowed = new Set(fresh.conversations.map((c) => c.id));
-              page.events = page.events.filter((event) => {
-                const id =
-                  event.conversationId ||
-                  event.message?.conversationId ||
-                  event.conversation?.id;
-                return !id || allowed.has(id);
-              });
+              page.events = filterMembershipRefreshedEvents(page.events, allowed, fresh.syncCursor);
               client.setQueryData(["bootstrap", userId], fresh);
               void client.invalidateQueries({ queryKey: ["members"] });
               void client.invalidateQueries({ queryKey: ["workspaceAgents"] });

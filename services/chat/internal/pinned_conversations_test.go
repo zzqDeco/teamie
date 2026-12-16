@@ -101,7 +101,7 @@ func TestPersonalPinnedConversationsSyncIsolationLimitsAndCleanup(t *testing.T) 
 		t.Fatalf("expected 204 on idempotent second unpin, got %d", st)
 	}
 
-	// Removing member from group deletes their pin so re-adding starts unpinned.
+	// Removing member from group deletes their pin and emits an ordered unpin event so re-adding starts unpinned.
 	if _, err = s.GroupMember(ctx, owner.ID, group.ID, member.ID, false); err != nil {
 		t.Fatal(err)
 	}
@@ -111,6 +111,21 @@ func TestPersonalPinnedConversationsSyncIsolationLimitsAndCleanup(t *testing.T) 
 	rejoined, err := s.App(nil, "").ConversationAccess(ctx, group.ID, member.ID)
 	if err != nil || rejoined.PinnedAt != nil {
 		t.Fatalf("expected rejoined group to be unpinned, got pinnedAt=%v err=%v", rejoined.PinnedAt, err)
+	}
+	st, rejoinSync := cli.json(http.MethodGet, "/api/v1/sync?cursor=0&limit=100", "tok-member", nil)
+	if st != http.StatusOK {
+		t.Fatalf("member rejoin sync failed: %d", st)
+	}
+	var lastGroupPin *bool
+	for _, raw := range rejoinSync["events"].([]any) {
+		ev := raw.(map[string]any)
+		if ev["type"] == "conversation.pinned" && ev["conversationId"] == group.ID {
+			v := ev["pinned"].(bool)
+			lastGroupPin = &v
+		}
+	}
+	if lastGroupPin == nil || *lastGroupPin {
+		t.Fatalf("expected final ordered conversation.pinned event for rejoined group to be pinned=false, got %v", lastGroupPin)
 	}
 
 	// Deleting pinned archived channel cascades cleanly.

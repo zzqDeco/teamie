@@ -170,24 +170,25 @@ func (r *Repository) InsertConversationMember(ctx context.Context, conversationI
 	return tag.RowsAffected() > 0, err
 }
 
-func (r *Repository) DeleteConversationMember(ctx context.Context, conversationID, userID string) error {
+func (r *Repository) DeleteConversationMember(ctx context.Context, conversationID, userID string) (bool, error) {
 	conn := r.DB.Conn(ctx)
 	if _, err := conn.Exec(ctx, "DELETE FROM conversation_notification_levels WHERE conversation_id=$1 AND user_id=$2", conversationID, userID); err != nil {
-		return err
+		return false, err
 	}
 	// Access loss deletes private saved items, personal pinned conversations,
 	// and the manual unread marker; regaining access never restores them.
 	if _, err := conn.Exec(ctx, "DELETE FROM saved_messages WHERE conversation_id=$1 AND user_id=$2", conversationID, userID); err != nil {
-		return err
+		return false, err
 	}
-	if _, err := conn.Exec(ctx, "DELETE FROM user_pinned_conversations WHERE conversation_id=$1 AND user_id=$2", conversationID, userID); err != nil {
-		return err
+	pinTag, err := conn.Exec(ctx, "DELETE FROM user_pinned_conversations WHERE conversation_id=$1 AND user_id=$2", conversationID, userID)
+	if err != nil {
+		return false, err
 	}
 	if _, err := conn.Exec(ctx, "UPDATE read_cursors SET manual_unread_seq=NULL WHERE conversation_id=$1 AND user_id=$2 AND manual_unread_seq IS NOT NULL", conversationID, userID); err != nil {
-		return err
+		return false, err
 	}
-	_, err := conn.Exec(ctx, "DELETE FROM conversation_members WHERE conversation_id=$1 AND user_id=$2", conversationID, userID)
-	return err
+	_, err = conn.Exec(ctx, "DELETE FROM conversation_members WHERE conversation_id=$1 AND user_id=$2", conversationID, userID)
+	return pinTag.RowsAffected() > 0, err
 }
 
 func (r *Repository) DeleteConversationCascade(ctx context.Context, conversationID string) error {

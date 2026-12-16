@@ -3,7 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@teamie/api-client";
 import type { Conversation } from "@teamie/api-client";
 import { ChatStore, chatStore, compareTimestampsDesc } from "./store";
-import { sortDirectConversations, sortWorkspaceChannels } from "./shell/workspace-sync";
+import {
+  filterMembershipRefreshedEvents,
+  sortDirectConversations,
+  sortWorkspaceChannels,
+} from "./shell/workspace-sync";
 import { toggleConversationPin } from "./workspace-management-modals";
 
 const baseConv = (overrides: Partial<Conversation>): Conversation => ({
@@ -178,5 +182,47 @@ describe("PR 2 personal pinned conversations", () => {
     resolvePin({ conversationId: "c-race", pinnedAt: "2026-12-12T15:00:00Z" });
     await pending;
     expect(chatStore.getSnapshot().conversations["c-race"]?.pinnedAt).toBeUndefined();
+  });
+
+  it("sorts variable-precision RFC3339Nano pin timestamps chronologically rather than lexically", () => {
+    const earlier = baseConv({ id: "ch-earlier", name: "a", pinnedAt: "2026-12-16T10:00:00.1Z" });
+    const later = baseConv({ id: "ch-later", name: "b", pinnedAt: "2026-12-16T10:00:00.123456Z" });
+    expect(sortWorkspaceChannels([earlier, later]).map((c) => c.id)).toEqual([
+      "ch-later",
+      "ch-earlier",
+    ]);
+    const dmEarlier = baseConv({ id: "dm-earlier", type: "direct", pinnedAt: "2026-12-16T10:00:00.1Z" });
+    const dmLater = baseConv({ id: "dm-later", type: "direct", pinnedAt: "2026-12-16T10:00:00.123456Z" });
+    expect(
+      sortDirectConversations([dmEarlier, dmLater], compareTimestampsDesc).map((c) => c.id),
+    ).toEqual(["dm-later", "dm-earlier"]);
+  });
+
+  it("drops historical conversation.pinned events predating a membership-refreshed bootstrap cursor", () => {
+    const filtered = filterMembershipRefreshedEvents(
+      [
+        {
+          id: "15",
+          type: "conversation.pinned",
+          workspaceId: "ws-1",
+          conversationId: "c-rejoined",
+          pinned: true,
+          pinnedAt: "2026-12-16T10:00:00Z",
+          createdAt: "2026-12-16T10:00:00Z",
+        },
+        {
+          id: "25",
+          type: "conversation.pinned",
+          workspaceId: "ws-1",
+          conversationId: "c-rejoined",
+          pinned: true,
+          pinnedAt: "2026-12-16T10:05:00Z",
+          createdAt: "2026-12-16T10:05:00Z",
+        },
+      ],
+      new Set(["c-rejoined"]),
+      "20",
+    );
+    expect(filtered.map((e) => e.id)).toEqual(["25"]);
   });
 });

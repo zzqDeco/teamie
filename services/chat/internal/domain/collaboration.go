@@ -15,6 +15,12 @@ const (
 	SavedItemsPerUser = 1000
 )
 
+// PinnedConversationRef identifies a user's personal pin cleared during access revocation.
+type PinnedConversationRef struct {
+	UserID         string
+	ConversationID string
+}
+
 // ForwardSource names the message a new message forwards.
 type ForwardSource struct {
 	ConversationID string `json:"conversationId"`

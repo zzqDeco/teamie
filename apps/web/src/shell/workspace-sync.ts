@@ -1,6 +1,40 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { Bootstrap, Conversation, SyncEvent } from "@teamie/api-client";
 import { saveOfflineBootstrap } from "../pwa/offline-cache";
+import { compareTimestampsDesc } from "../store";
+
+function eventAtOrBeforeCursor(eventId: string, cursor: string): boolean {
+  try {
+    return BigInt(eventId) <= BigInt(cursor);
+  } catch {
+    return false;
+  }
+}
+
+export function filterMembershipRefreshedEvents(
+  events: ReadonlyArray<SyncEvent>,
+  allowedIds: ReadonlySet<string>,
+  refreshedCursor: string,
+): SyncEvent[] {
+  return events.filter((event) => {
+    const id =
+      event.conversationId ||
+      event.message?.conversationId ||
+      event.conversation?.id;
+    if (id && !allowedIds.has(id)) return false;
+    // The refreshed bootstrap snapshot already includes personal pin state up to
+    // refreshedCursor; skip superseded pin events so a historical pin before
+    // revocation + re-addition cannot overwrite the fresh snapshot.
+    if (
+      event.type === "conversation.pinned" &&
+      refreshedCursor &&
+      eventAtOrBeforeCursor(event.id, refreshedCursor)
+    ) {
+      return false;
+    }
+    return true;
+  });
+}
 
 export function applyWorkspaceUpdatedEvents(
   client: QueryClient,
@@ -30,7 +64,7 @@ function comparePinnedDesc(a?: string, b?: string): number {
   const aPinned = Boolean(a);
   const bPinned = Boolean(b);
   if (aPinned !== bPinned) return aPinned ? -1 : 1;
-  if (a && b && a !== b) return b.localeCompare(a);
+  if (a && b && a !== b) return compareTimestampsDesc(a, b);
   return 0;
 }
 

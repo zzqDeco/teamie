@@ -260,11 +260,23 @@ func (s *Service) RemoveMember(ctx context.Context, userID, workspaceID, targetU
 		if err != nil {
 			return err
 		}
-		if err = s.Workspaces.DeleteConversationMembersInWorkspace(txCtx, workspaceID, removed); err != nil {
+		unpinned, err := s.Workspaces.DeleteConversationMembersInWorkspace(txCtx, workspaceID, removed)
+		if err != nil {
 			return err
 		}
 		if err = s.Workspaces.DeleteWorkspaceMembers(txCtx, workspaceID, removed); err != nil {
 			return err
+		}
+		for _, ref := range unpinned {
+			pinned := false
+			if err = s.Conversations.Fanout(txCtx, []string{ref.UserID}, domain.Event{
+				Type:           "conversation.pinned",
+				WorkspaceID:    workspaceID,
+				ConversationID: ref.ConversationID,
+				Pinned:         &pinned,
+			}); err != nil {
+				return err
+			}
 		}
 		return s.Conversations.Fanout(txCtx, ids, domain.Event{Type: "membership.changed", WorkspaceID: workspaceID})
 	})
@@ -372,10 +384,24 @@ func (s *Service) SetPrincipalWorkspaces(ctx context.Context, principal, grantor
 				_, err = s.Workspaces.InsertWorkspaceMember(txCtx, id, principal.ID, "member", &grantorID, false)
 				ids = append(ids, principal.ID)
 			} else {
-				if err = s.Workspaces.DeleteConversationMembersInWorkspace(txCtx, id, []string{principal.ID}); err != nil {
+				unpinned, delErr := s.Workspaces.DeleteConversationMembersInWorkspace(txCtx, id, []string{principal.ID})
+				if delErr != nil {
+					return delErr
+				}
+				if err = s.Workspaces.DeleteWorkspaceMembers(txCtx, id, []string{principal.ID}); err != nil {
 					return err
 				}
-				err = s.Workspaces.DeleteWorkspaceMembers(txCtx, id, []string{principal.ID})
+				for _, ref := range unpinned {
+					pinned := false
+					if err = s.Conversations.Fanout(txCtx, []string{ref.UserID}, domain.Event{
+						Type:           "conversation.pinned",
+						WorkspaceID:    id,
+						ConversationID: ref.ConversationID,
+						Pinned:         &pinned,
+					}); err != nil {
+						return err
+					}
+				}
 			}
 			if err != nil {
 				return err

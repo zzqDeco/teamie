@@ -59,7 +59,7 @@ type WorkspaceRepository interface {
 	GetWorkspaceMemberRole(ctx context.Context, workspaceID, userID string) (role string, found bool, err error)
 	GetWorkspaceRoleAndOwner(ctx context.Context, workspaceID, userID string) (ownerID string, role string, found bool, err error)
 	FindMemberAndDelegatedIDs(ctx context.Context, workspaceID, targetUserID string) ([]string, error)
-	DeleteConversationMembersInWorkspace(ctx context.Context, workspaceID string, userIDs []string) error
+	DeleteConversationMembersInWorkspace(ctx context.Context, workspaceID string, userIDs []string) ([]PinnedConversationRef, error)
 	DeleteWorkspaceMembers(ctx context.Context, workspaceID string, userIDs []string) error
 	SharedWorkspaceMemberIDs(ctx context.Context, userID string) ([]string, error)
 }
@@ -79,7 +79,7 @@ type ConversationRepository interface {
 	SetConversationArchived(ctx context.Context, conversationID string, archived bool, actorID string) (bool, error)
 	CountActiveChannels(ctx context.Context, workspaceID string) (int, error)
 	InsertConversationMember(ctx context.Context, conversationID, userID string, onConflictDoNothing bool) (bool, error)
-	DeleteConversationMember(ctx context.Context, conversationID, userID string) error
+	DeleteConversationMember(ctx context.Context, conversationID, userID string) (bool, error)
 	DeleteConversationCascade(ctx context.Context, conversationID string) error
 	LockConversationWithActorRole(ctx context.Context, conversationID, actorID string) (Conversation, string, error)
 	ConversationRecipients(ctx context.Context, c Conversation) ([]string, error)
