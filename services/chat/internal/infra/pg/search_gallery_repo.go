@@ -111,7 +111,7 @@ func appendGlobalSearchFilters(conds *[]string, args *[]any, q domain.GlobalSear
 	for _, term := range q.Terms {
 		lowerTerm := strings.ToLower(term)
 		rawArg := nextArg(lowerTerm)
-		bundleTextPred := fmt.Sprintf("(strpos(lower(COALESCE(m.forwarded_bundle->>'title','')),%s)>0 OR EXISTS(SELECT 1 FROM forwarded_bundle_items fbi WHERE fbi.message_id=m.id AND strpos(lower(fbi.body),%s)>0))", rawArg, rawArg)
+		bundleTextPred := fmt.Sprintf("(strpos(lower(COALESCE(m.forwarded_bundle->>'title','')),%s)>0 OR EXISTS(SELECT 1 FROM forwarded_bundle_items fbi WHERE fbi.message_id=m.id AND (strpos(lower(fbi.body),%s)>0 OR strpos(lower(COALESCE(fbi.nested_forwarded->>'body','')),%s)>0)))", rawArg, rawArg, rawArg)
 		if q.HasFiles {
 			if filePred != "" {
 				*conds = append(*conds, fmt.Sprintf(
@@ -129,8 +129,8 @@ func appendGlobalSearchFilters(conds *[]string, args *[]any, q domain.GlobalSear
 		if utf8.RuneCountInString(lowerTerm) >= 3 {
 			likeArg := nextArg(escapeLikePattern(lowerTerm))
 			*conds = append(*conds, fmt.Sprintf(
-				"((lower(m.body || ' ' || COALESCE(m.forwarded->>'body', '')) LIKE %s ESCAPE '\\' AND (strpos(lower(m.body),%s)>0 OR strpos(lower(COALESCE(m.forwarded->>'body','')),%s)>0)) OR strpos(lower(COALESCE(m.forwarded_bundle->>'title','')),%s)>0 OR EXISTS(SELECT 1 FROM forwarded_bundle_items fbi WHERE fbi.message_id=m.id AND lower(fbi.body) LIKE %s ESCAPE '\\' AND strpos(lower(fbi.body),%s)>0))",
-				likeArg, rawArg, rawArg, rawArg, likeArg, rawArg,
+				"((lower(m.body || ' ' || COALESCE(m.forwarded->>'body', '')) LIKE %s ESCAPE '\\' AND (strpos(lower(m.body),%s)>0 OR strpos(lower(COALESCE(m.forwarded->>'body','')),%s)>0)) OR strpos(lower(COALESCE(m.forwarded_bundle->>'title','')),%s)>0 OR EXISTS(SELECT 1 FROM forwarded_bundle_items fbi WHERE fbi.message_id=m.id AND ((lower(fbi.body) LIKE %s ESCAPE '\\' AND strpos(lower(fbi.body),%s)>0) OR strpos(lower(COALESCE(fbi.nested_forwarded->>'body','')),%s)>0)))",
+				likeArg, rawArg, rawArg, rawArg, likeArg, rawArg, rawArg,
 			))
 		} else {
 			*conds = append(*conds, fmt.Sprintf(

@@ -135,6 +135,11 @@ func (w *agentWorker) makeAgent(ctx context.Context) (adk.TypedAgent[*schema.Age
 			}
 			activeTools = append(activeTools, dmTools...)
 		}
+		bundleTools, err := imToolBuilder.BuildForwardedBundleTools()
+		if err != nil {
+			return nil, err
+		}
+		activeTools = append(activeTools, bundleTools...)
 		if presenceActive {
 			activeTools = append(activeTools, presenceTools...)
 		} else {

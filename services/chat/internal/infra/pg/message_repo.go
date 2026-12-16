@@ -152,7 +152,7 @@ func (r *Repository) UpdateMessageBodyAndMentions(ctx context.Context, messageID
 }
 
 func (r *Repository) QueryMessageHistory(ctx context.Context, conversationID string, before, around int64, query string, limit int, filesOnly bool) ([]domain.Message, bool, error) {
-	filter := "($3::text='' OR (retracted_at IS NULL AND (strpos(lower(body),lower($3))>0 OR strpos(lower(COALESCE(forwarded->>'body','')),lower($3))>0 OR strpos(lower(COALESCE(forwarded_bundle->>'title','')),lower($3))>0 OR EXISTS(SELECT 1 FROM forwarded_bundle_items fbi WHERE fbi.message_id=messages.id AND strpos(lower(fbi.body),lower($3))>0))))"
+	filter := "($3::text='' OR (retracted_at IS NULL AND (strpos(lower(body),lower($3))>0 OR strpos(lower(COALESCE(forwarded->>'body','')),lower($3))>0 OR strpos(lower(COALESCE(forwarded_bundle->>'title','')),lower($3))>0 OR EXISTS(SELECT 1 FROM forwarded_bundle_items fbi WHERE fbi.message_id=messages.id AND (strpos(lower(fbi.body),lower($3))>0 OR strpos(lower(COALESCE(fbi.nested_forwarded->>'body','')),lower($3))>0)))))"
 	if filesOnly {
 		// Direct attachments, single-forward copies, and merged-forward copies
 		// are all published target-conversation rows in attachments.
@@ -195,7 +195,7 @@ JOIN conversations c ON c.id=m.conversation_id
 JOIN workspace_members wm ON wm.workspace_id=c.workspace_id AND wm.user_id=$1
 WHERE c.workspace_id=$2 AND m.retracted_at IS NULL
   AND (c.type='channel' OR EXISTS(SELECT 1 FROM conversation_members cm WHERE cm.conversation_id=c.id AND cm.user_id=$1))
-  AND (strpos(lower(m.body),lower($3))>0 OR strpos(lower(COALESCE(m.forwarded->>'body','')),lower($3))>0 OR strpos(lower(COALESCE(m.forwarded_bundle->>'title','')),lower($3))>0 OR EXISTS(SELECT 1 FROM forwarded_bundle_items fbi WHERE fbi.message_id=m.id AND strpos(lower(fbi.body),lower($3))>0))
+  AND (strpos(lower(m.body),lower($3))>0 OR strpos(lower(COALESCE(m.forwarded->>'body','')),lower($3))>0 OR strpos(lower(COALESCE(m.forwarded_bundle->>'title','')),lower($3))>0 OR EXISTS(SELECT 1 FROM forwarded_bundle_items fbi WHERE fbi.message_id=m.id AND (strpos(lower(fbi.body),lower($3))>0 OR strpos(lower(COALESCE(fbi.nested_forwarded->>'body','')),lower($3))>0)))
   AND ($4::timestamptz IS NULL OR (m.created_at,m.id)<($4,$5::text))
 ORDER BY m.created_at DESC,m.id DESC LIMIT $6
 `, userID, workspaceID, query, before, cursorID, limit)
@@ -245,7 +245,7 @@ WITH page AS (
  JOIN workspace_members wm ON wm.workspace_id=c.workspace_id AND wm.user_id=$1
  WHERE m.id=ANY($6::text[]) AND c.id=ANY($7::text[]) AND m.retracted_at IS NULL
    AND (c.type='channel' OR EXISTS(SELECT 1 FROM conversation_members cm WHERE cm.conversation_id=c.id AND cm.user_id=$1))
-   AND (strpos(lower(m.body),lower($2))>0 OR strpos(lower(COALESCE(m.forwarded->>'body','')),lower($2))>0 OR strpos(lower(COALESCE(m.forwarded_bundle->>'title','')),lower($2))>0 OR EXISTS(SELECT 1 FROM forwarded_bundle_items fbi WHERE fbi.message_id=m.id AND strpos(lower(fbi.body),lower($2))>0))
+   AND (strpos(lower(m.body),lower($2))>0 OR strpos(lower(COALESCE(m.forwarded->>'body','')),lower($2))>0 OR strpos(lower(COALESCE(m.forwarded_bundle->>'title','')),lower($2))>0 OR EXISTS(SELECT 1 FROM forwarded_bundle_items fbi WHERE fbi.message_id=m.id AND (strpos(lower(fbi.body),lower($2))>0 OR strpos(lower(COALESCE(fbi.nested_forwarded->>'body','')),lower($2))>0)))
    AND ($3::timestamptz IS NULL OR (m.created_at,m.id)<($3,$4::text))
  ORDER BY m.created_at DESC,m.id DESC LIMIT $5
 )

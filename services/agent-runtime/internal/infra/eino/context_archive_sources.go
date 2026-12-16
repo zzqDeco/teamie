@@ -29,6 +29,8 @@ func contextArgumentHashes(name, argument string) []string {
 		parsers = []any{&listMessagesArgs{}}
 	case "im_get_message":
 		parsers = []any{&getMessageArgs{}}
+	case "im_list_forwarded_items":
+		parsers = []any{&listForwardedItemsArgs{}}
 	case "im_send_message":
 		parsers = []any{&sendArgs{}, &fileMessageArgs{}, &mentionedSendArgs{}}
 	case "im_get_attachment":

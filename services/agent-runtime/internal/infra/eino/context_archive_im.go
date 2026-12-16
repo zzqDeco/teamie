@@ -17,7 +17,7 @@ const contextIMArgumentsKey = "context-im-arguments-v1"
 
 func contextIMTool(name string) bool {
 	switch name {
-	case "im_get_message", "im_list_messages", "im_list_conversations", "im_send_message", "im_get_attachment", "im_upload_file", "im_list_workspace_members", "im_open_direct_conversation", "im_create_group_conversation", "im_add_conversation_members", "im_retract_message", "im_enter_conversation", "schedule_create", "schedule_update", "schedule_list", "schedule_cancel":
+	case "im_get_message", "im_list_messages", "im_list_conversations", "im_list_forwarded_items", "im_send_message", "im_get_attachment", "im_upload_file", "im_list_workspace_members", "im_open_direct_conversation", "im_create_group_conversation", "im_add_conversation_members", "im_retract_message", "im_enter_conversation", "schedule_create", "schedule_update", "schedule_list", "schedule_cancel":
 		return true
 	}
 	return false
@@ -167,6 +167,16 @@ func (a *ContextArchive) imReceiptSourcesWithArgs(ctx context.Context, runID, ca
 			}
 		}
 		refs = append(refs, contextMessageSource(message))
+	case "im_list_forwarded_items":
+		args, err := a.imArgumentsOrFallback(ctx, runID, call, name, fallbackArgs)
+		if err != nil {
+			return nil, err
+		}
+		var request listForwardedItemsArgs
+		if json.Unmarshal(args, &request) != nil || !validUUID(request.ConversationID) || !validUUID(request.MessageID) {
+			return nil, errContextUnavailable
+		}
+		refs = append(refs, InputSource{ConversationID: request.ConversationID, MessageID: request.MessageID})
 	case "im_list_messages":
 		var page struct {
 			Messages []Message `json:"messages"`

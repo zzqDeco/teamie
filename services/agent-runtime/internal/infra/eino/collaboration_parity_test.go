@@ -21,6 +21,7 @@ import (
 
 	"github.com/cloudwego/eino/components/model"
 	"github.com/cloudwego/eino/components/tool"
+	"github.com/cloudwego/eino/compose"
 	"github.com/cloudwego/eino/schema"
 	"github.com/google/uuid"
 	wire "teamie/contracts/gen/agent/kitex_gen/agent"
@@ -985,6 +986,14 @@ func TestForwardedBundleEmptyBodyIngestedAndFormatted(t *testing.T) {
 		Seq:             1,
 		CreatedAt:       in.CreatedAt,
 	}
+	copiedAtt := Attachment{
+		ID:        uuid.NewString(),
+		Filename:  "spec.pdf",
+		MediaType: "application/pdf",
+		SizeBytes: 512,
+		SHA256:    strings.Repeat("b", 64),
+	}
+	nextIdx := int64(0)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
@@ -1004,6 +1013,40 @@ func TestForwardedBundleEmptyBodyIngestedAndFormatted(t *testing.T) {
 				}},
 				"cursor":  "1",
 				"hasMore": false,
+			})
+		case "/api/v1/conversations/" + dmConv + "/messages/" + bundleMsg.ID:
+			_ = json.NewEncoder(w).Encode(map[string]any{"message": bundleMsg})
+		case "/api/v1/conversations/" + dmConv + "/messages/" + bundleMsg.ID + "/forwarded-items":
+			if r.URL.Query().Get("afterIndex") == "0" {
+				_ = json.NewEncoder(w).Encode(ForwardedBundlePage{
+					Summary: *bundle,
+					Items: []ForwardedBundleItem{{
+						ItemIndex:       1,
+						SourceMessageID: uuid.NewString(),
+						SenderID:        in.SenderID,
+						SenderName:      "Bob",
+						SenderKind:      "human",
+						CreatedAt:       in.CreatedAt,
+						Body:            "第二页完整讨论正文",
+						Attachments:     []Attachment{copiedAtt},
+					}},
+					HasMore: false,
+				})
+				return
+			}
+			_ = json.NewEncoder(w).Encode(ForwardedBundlePage{
+				Summary: *bundle,
+				Items: []ForwardedBundleItem{{
+					ItemIndex:       0,
+					SourceMessageID: uuid.NewString(),
+					SenderID:        in.SenderID,
+					SenderName:      "Alice",
+					SenderKind:      "human",
+					CreatedAt:       in.CreatedAt,
+					Body:            "第一页完整讨论正文",
+				}},
+				HasMore:        true,
+				NextAfterIndex: &nextIdx,
 			})
 		default:
 			w.WriteHeader(http.StatusNotFound)
@@ -1034,5 +1077,51 @@ func TestForwardedBundleEmptyBodyIngestedAndFormatted(t *testing.T) {
 	}
 	if len(pending) != 1 || !domain.ForwardedBundleEqual(pending[0].ForwardedBundle, bundle) {
 		t.Fatalf("expected persisted pending input to preserve ForwardedBundle, got %+v", pending)
+	}
+
+	// 3. Tool check: im_list_forwarded_items paginates full items under target ACL and findBundleAttachment resolves copied attachments.
+	run, err := s.StartRun(ctx, lease, pending)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tb := &Tools{Store: s, Lease: lease, IM: imc, AgentID: agentID}
+	bundleTools, err := tb.BuildForwardedBundleTools()
+	if err != nil || len(bundleTools) != 1 {
+		t.Fatalf("BuildForwardedBundleTools failed: len=%d err=%v", len(bundleTools), err)
+	}
+	node, err := compose.NewToolNode(ctx, &compose.ToolsNodeConfig{Tools: bundleTools})
+	if err != nil {
+		t.Fatal(err)
+	}
+	runCtx := WithRun(ctx, run)
+	p1Raw, err := invokeContextTool(node, runCtx, "call-bundle-p1", "im_list_forwarded_items", map[string]any{
+		"conversationId": dmConv,
+		"messageId":      bundleMsg.ID,
+		"limit":          1,
+	})
+	if err != nil || !strings.Contains(p1Raw, "第一页完整讨论正文") || !strings.Contains(p1Raw, `"hasMore":true`) {
+		t.Fatalf("page 1 tool output unexpected: raw=%s err=%v", p1Raw, err)
+	}
+	// Replaying the same call ID re-authorizes against target conversation ACL and returns the cached receipt cleanly.
+	p1Replay, err := invokeContextTool(node, runCtx, "call-bundle-p1", "im_list_forwarded_items", map[string]any{
+		"conversationId": dmConv,
+		"messageId":      bundleMsg.ID,
+		"limit":          1,
+	})
+	if err != nil || p1Replay != p1Raw {
+		t.Fatalf("page 1 replay unexpected: raw=%s err=%v", p1Replay, err)
+	}
+	p2Raw, err := invokeContextTool(node, runCtx, "call-bundle-p2", "im_list_forwarded_items", map[string]any{
+		"conversationId": dmConv,
+		"messageId":      bundleMsg.ID,
+		"afterIndex":     0,
+		"limit":          1,
+	})
+	if err != nil || !strings.Contains(p2Raw, "第二页完整讨论正文") || !strings.Contains(p2Raw, copiedAtt.ID) {
+		t.Fatalf("page 2 tool output unexpected: raw=%s err=%v", p2Raw, err)
+	}
+	foundAtt, err := tb.findBundleAttachment(ctx, dmConv, bundleMsg.ID, copiedAtt.ID)
+	if err != nil || foundAtt == nil || foundAtt.ID != copiedAtt.ID {
+		t.Fatalf("findBundleAttachment failed: att=%+v err=%v", foundAtt, err)
 	}
 }

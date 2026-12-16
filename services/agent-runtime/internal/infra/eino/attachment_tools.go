@@ -142,6 +142,13 @@ func (t *Tools) attachmentTool() (tool.BaseTool, error) {
 					}
 				}
 			}
+			if descriptor == nil && message.ForwardedBundle != nil && message.ForwardedBundle.AttachmentCount > 0 {
+				found, findErr := t.findBundleAttachment(ctx, args.ConversationID, args.MessageID, args.AttachmentID)
+				if findErr != nil {
+					return observeError(findErr), nil
+				}
+				descriptor = found
+			}
 			if descriptor == nil {
 				return &Observation{Error: "attachment_unavailable"}, nil
 			}

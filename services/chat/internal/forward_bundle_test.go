@@ -183,6 +183,42 @@ func TestMergedForwardPaginationAttachmentsNestingSearchRetractionAndBatchSave(t
 		t.Fatalf("expected global search to hit bundle item #6, got status=%d body=%v", st, searchResp)
 	}
 
+	// Merging a comment-less single-forward preserves nested_forwarded->>'body' across conversation, workspace, and global search.
+	st, origNestedResp := cli.json(http.MethodPost, "/api/v1/conversations/"+sourceGroup.ID+"/messages", "tok-owner", map[string]any{
+		"clientMessageId": "orig-for-nested-fwd",
+		"body":            "nested-fwd-only-token-998",
+	})
+	if st != http.StatusCreated {
+		t.Fatalf("send orig nested msg failed: %d", st)
+	}
+	origNestedID := origNestedResp["message"].(map[string]any)["id"].(string)
+	st, singleFwdResp := cli.json(http.MethodPost, "/api/v1/conversations/"+sourceGroup.ID+"/messages", "tok-owner", map[string]any{
+		"clientMessageId": "commentless-single-fwd",
+		"body":            "",
+		"forwardOf":       map[string]any{"conversationId": sourceGroup.ID, "messageId": origNestedID},
+	})
+	if st != http.StatusCreated {
+		t.Fatalf("send commentless single forward failed: %d", st)
+	}
+	singleFwdID := singleFwdResp["message"].(map[string]any)["id"].(string)
+	st, mergedNestedResp := cli.json(http.MethodPost, "/api/v1/conversations/"+general.ID+"/messages", "tok-owner", map[string]any{
+		"clientMessageId": "merge-nested-single-fwd",
+		"body":            "",
+		"forwardBatchOf":  map[string]any{"conversationId": sourceGroup.ID, "messageIds": []string{singleFwdID}},
+	})
+	if st != http.StatusCreated {
+		t.Fatalf("merged forward of commentless single-forward failed: %d %v", st, mergedNestedResp)
+	}
+	if st, convHits := cli.json(http.MethodGet, "/api/v1/conversations/"+general.ID+"/messages?q=nested-fwd-only-token-998", "tok-peer", nil); st != http.StatusOK || len(convHits["messages"].([]any)) != 1 {
+		t.Fatalf("expected conversation search to hit nested_forwarded body inside bundle, got %d %v", st, convHits)
+	}
+	if st, wsHits := cli.json(http.MethodGet, "/api/v1/workspaces/"+ws.ID+"/messages/search?q=nested-fwd-only-token-998", "tok-peer", nil); st != http.StatusOK || len(wsHits["items"].([]any)) != 1 {
+		t.Fatalf("expected workspace search to hit nested_forwarded body inside bundle, got %d %v", st, wsHits)
+	}
+	if st, globalHits := cli.json(http.MethodGet, "/api/v1/messages/search?q=nested-fwd-only-token-998", "tok-peer", nil); st != http.StatusOK || len(globalHits["items"].([]any)) != 1 {
+		t.Fatalf("expected global search to hit nested_forwarded body inside bundle, got %d %v", st, globalHits)
+	}
+
 	// 1-level nesting: single-forwarding a merged-forward message clones its bundle cleanly.
 	st, clonedResp := cli.json(http.MethodPost, "/api/v1/conversations/"+general.ID+"/messages", "tok-peer", map[string]any{
 		"clientMessageId": "clone-bundle-single",
