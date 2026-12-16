@@ -437,6 +437,26 @@ func (a *ContextArchive) authorizeSourcesWithTombstones(ctx context.Context, ref
 		var snap *domain.SourceMessageSnapshot
 		if message != nil {
 			attIDs := domain.MessageAttachmentIDs(message.Attachments, message.Forwarded)
+			if message.RetractedAt == nil && message.ForwardedBundle != nil && message.ForwardedBundle.AttachmentCount > 0 && len(ref.AttachmentIDs) > 0 {
+				missing := false
+				for _, want := range ref.AttachmentIDs {
+					if !slices.Contains(attIDs, want) {
+						missing = true
+						break
+					}
+				}
+				if missing {
+					bundleAttIDs, bErr := a.IM.ForwardedBundleAttachmentIDs(ctx, ref.ConversationID, ref.MessageID)
+					if bErr != nil {
+						var api *APIError
+						if errors.As(bErr, &api) && api.Status >= 400 && api.Status < 500 {
+							return errContextUnavailable
+						}
+						return bErr
+					}
+					attIDs = append(attIDs, bundleAttIDs...)
+				}
+			}
 			if attIDs == nil {
 				attIDs = []string{}
 			}

@@ -448,6 +448,15 @@ describe("PR 3 multi-select, merged/batch forward, and batch save", () => {
       root.render(<Harness list={updated} />);
     });
     expect(latestHook.selectedMessages.map((m) => m.seq)).toEqual([3]);
+
+    // Escape exits multi-select during capture phase even when a message row stops bubbling.
+    const row = document.createElement("article");
+    row.addEventListener("keydown", (e) => e.stopPropagation());
+    host.appendChild(row);
+    await act(async () => {
+      row.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(latestHook.active).toBe(false);
   });
 
   it("preserves server-confirmed merged-forward bundle hits in ConversationSearch even when match is outside DTO preview", async () => {

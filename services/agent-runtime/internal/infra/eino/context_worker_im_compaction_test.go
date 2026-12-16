@@ -200,7 +200,7 @@ func TestContextWorkerCompactsHistoricalIMNoticeWithRealSources(t *testing.T) {
 			if opts.AgenticToolChoice == nil || opts.AgenticToolChoice.Type != schema.ToolChoiceForbidden {
 				t.Fatal("native summary could execute tools")
 			}
-		} else if len(opts.Tools) != 21 {
+		} else if len(opts.Tools) != 22 {
 			t.Fatal("test did not exercise the complete production tool manifest", len(opts.Tools))
 		}
 	}

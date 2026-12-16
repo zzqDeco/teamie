@@ -142,7 +142,7 @@ func TestContextWorkerCompactsRealSessionPrefixWithDefaultBudget(t *testing.T) {
 				t.Fatal(err)
 			}
 			behaviorHasGuidance(t, decoded.Messages[len(decoded.Messages)-1].Content, "history already inspected", "do not create a follow-up task to poll", "explicit requests to verify an original")
-		} else if len(opts.Tools) != 21 {
+		} else if len(opts.Tools) != 22 {
 			t.Fatal("test did not exercise the full production tool manifest", len(opts.Tools))
 		} else {
 			var decoded behaviorRequest

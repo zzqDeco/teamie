@@ -92,10 +92,11 @@ export function useMessageSelection(
       const target = event.target as HTMLElement | null;
       if (target?.closest('[role="dialog"], [role="alertdialog"]')) return;
       event.preventDefault();
+      event.stopPropagation();
       exit();
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [active, modalOpen, exit]);
 
   const selectedIds = useMemo(() => new Set(Object.keys(selectedMap)), [selectedMap]);

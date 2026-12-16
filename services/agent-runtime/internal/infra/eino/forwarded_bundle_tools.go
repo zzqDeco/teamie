@@ -55,6 +55,32 @@ func (imc *IM) ForwardedBundleItems(ctx context.Context, conversationID, message
 	return &out, nil
 }
 
+func (imc *IM) ForwardedBundleAttachmentIDs(ctx context.Context, conversationID, messageID string) ([]string, error) {
+	afterIndex := int64(-1)
+	var ids []string
+	for pageNum := 0; pageNum < 5; pageNum++ {
+		page, err := imc.ForwardedBundleItems(ctx, conversationID, messageID, afterIndex, 100)
+		if err != nil {
+			return nil, err
+		}
+		for i := range page.Items {
+			for j := range page.Items[i].Attachments {
+				ids = append(ids, page.Items[i].Attachments[j].ID)
+			}
+			if page.Items[i].Forwarded != nil {
+				for j := range page.Items[i].Forwarded.Attachments {
+					ids = append(ids, page.Items[i].Forwarded.Attachments[j].ID)
+				}
+			}
+		}
+		if !page.HasMore || page.NextAfterIndex == nil {
+			break
+		}
+		afterIndex = *page.NextAfterIndex
+	}
+	return ids, nil
+}
+
 func (t *Tools) findBundleAttachment(ctx context.Context, conversationID, messageID, attachmentID string) (*Attachment, error) {
 	afterIndex := int64(-1)
 	for pageNum := 0; pageNum < 5; pageNum++ {

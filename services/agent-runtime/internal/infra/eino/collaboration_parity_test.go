@@ -1124,4 +1124,24 @@ func TestForwardedBundleEmptyBodyIngestedAndFormatted(t *testing.T) {
 	if err != nil || foundAtt == nil || foundAtt.ID != copiedAtt.ID {
 		t.Fatalf("findBundleAttachment failed: att=%+v err=%v", foundAtt, err)
 	}
+	// 4. Provenance check: ContextArchive authorizes copied bundle attachments under target message ACL and rejects unknown IDs.
+	archive := &ContextArchive{Store: s, Lease: lease, IM: imc}
+	if err := archive.authorizeSources(ctx, []InputSource{{
+		ConversationID: dmConv,
+		MessageID:      bundleMsg.ID,
+		SenderID:       in.SenderID,
+		SenderKind:     "human",
+		AttachmentIDs:  []string{copiedAtt.ID},
+	}}); err != nil {
+		t.Fatalf("ContextArchive rejected valid bundle attachment provenance: %v", err)
+	}
+	if err := archive.authorizeSources(ctx, []InputSource{{
+		ConversationID: dmConv,
+		MessageID:      bundleMsg.ID,
+		SenderID:       in.SenderID,
+		SenderKind:     "human",
+		AttachmentIDs:  []string{uuid.NewString()},
+	}}); !errors.Is(err, errContextUnavailable) {
+		t.Fatalf("ContextArchive must reject unknown bundle attachment ID with errContextUnavailable, got %v", err)
+	}
 }
