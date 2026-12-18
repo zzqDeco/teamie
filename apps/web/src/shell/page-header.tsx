@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { LucideIcon } from "lucide-react";
@@ -17,6 +18,7 @@ import {
 import type { Workspace } from "@teamie/api-client";
 import { IconButton } from "../ui";
 import { ICON } from "../icons";
+import { useHorizontalScrollFade } from "../use-scroll-fade";
 import type { ShellRoutes } from "./shell-routes";
 
 /** The one mobile control that opens the shell navigation drawer. */
@@ -57,6 +59,28 @@ export function PageHeader({
   tabsLabel?: string;
   onOpenNavigation: () => void;
 }) {
+  const activeTabTo = tabs?.find((tab) => tab.current)?.to ?? "";
+  const tabsKey = tabs ? tabs.map((tab) => `${tab.to}:${tab.label}`).join("|") : "";
+  const {
+    ref: tabsRef,
+    canScrollLeft,
+    canScrollRight,
+    update: updateTabsFade,
+  } = useHorizontalScrollFade<HTMLElement>(`${tabsKey}#${activeTabTo}`);
+
+  useEffect(() => {
+    const nav = tabsRef.current;
+    if (!nav || !activeTabTo) return;
+    const activeLink = nav.querySelector<HTMLElement>('a[aria-current="page"]');
+    activeLink?.scrollIntoView?.({
+      inline: "nearest",
+      block: "nearest",
+      behavior: "auto",
+    });
+    const raf = window.requestAnimationFrame(updateTabsFade);
+    return () => window.cancelAnimationFrame(raf);
+  }, [activeTabTo, tabsRef, updateTabsFade]);
+
   return (
     <>
       <header className="settings-header page-header">
@@ -72,19 +96,25 @@ export function PageHeader({
         )}
       </header>
       {!!tabs?.length && (
-        <nav className="page-tabs" aria-label={tabsLabel || title}>
-          {tabs.map(({ to, label, icon: TabIcon, current }) => (
-            <Link
-              key={to}
-              to={to}
-              className={current ? "active" : ""}
-              aria-current={current ? "page" : undefined}
-            >
-              {TabIcon && <TabIcon size={ICON.xs} aria-hidden="true" />}
-              {label}
-            </Link>
-          ))}
-        </nav>
+        <div
+          className="page-tabs-shell"
+          data-can-scroll-left={canScrollLeft ? "true" : "false"}
+          data-can-scroll-right={canScrollRight ? "true" : "false"}
+        >
+          <nav ref={tabsRef} className="page-tabs" aria-label={tabsLabel || title}>
+            {tabs.map(({ to, label, icon: TabIcon, current }) => (
+              <Link
+                key={to}
+                to={to}
+                className={current ? "active" : ""}
+                aria-current={current ? "page" : undefined}
+              >
+                {TabIcon && <TabIcon size={ICON.xs} aria-hidden="true" />}
+                {label}
+              </Link>
+            ))}
+          </nav>
+        </div>
       )}
     </>
   );

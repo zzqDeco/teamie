@@ -72,8 +72,16 @@
     color: var(--text-subtle);
   }
   .profile-content {
-    padding: var(--space-10) var(--space-6) var(--space-6);
+    padding: var(--space-5) var(--space-6) var(--space-6);
     position: relative;
+  }
+  .profile-top-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+    margin-bottom: var(--space-3);
   }
   .profile-content > .avatar {
     position: absolute;
@@ -87,18 +95,18 @@
   .profile-content > h2 {
     font-weight: 600;
     color: var(--text-strong);
-    margin-top: var(--space-1_5);
+    margin-top: 0;
     font-size: var(--font-2xl);
   }
   .profile-content > p {
-    margin-top: var(--space-1_5);
+    margin-top: var(--space-1);
     font-size: var(--font-sm);
     color: var(--text-muted);
   }
   .profile-tag {
-    position: absolute;
-    right: 24px;
-    top: 21px;
+    position: static;
+    flex-shrink: 0;
+    align-self: flex-start;
     background: var(--lavender);
     color: var(--text-subtle);
     padding: var(--space-1_5) var(--space-2);

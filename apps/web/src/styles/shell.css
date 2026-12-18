@@ -538,10 +538,11 @@
   .account-menu {
     left: calc(100% + 8px);
     bottom: 0;
-    width: 188px;
+    width: 244px;
     max-width: calc(100vw - 80px);
     max-height: min(70dvh, 360px);
-    overflow: auto;
+    overflow-x: hidden;
+    overflow-y: auto;
   }
   .status-dot {
     width: 4px;

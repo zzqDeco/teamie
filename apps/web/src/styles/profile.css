@@ -5,19 +5,20 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
-    align-items: center;
+    align-items: flex-start;
   }
   .profile-avatar-preview {
     display: flex;
-    flex-direction: column;
+    flex-direction: row;
     align-items: center;
-    gap: var(--space-3);
+    flex-wrap: wrap;
+    gap: var(--space-4);
   }
   .profile-avatar-actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: center;
+    justify-content: flex-start;
     gap: var(--space-2);
   }
   .profile-avatar-input {
@@ -271,7 +272,14 @@
     flex-shrink: 0;
   }
   .sender-name-btn {
-    padding: 0;
+    display: inline-block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: middle;
+    padding: var(--space-1) 0;
+    margin: calc(-1 * var(--space-1)) 0;
     border: 0;
     background: transparent;
     color: inherit;
@@ -283,15 +291,23 @@
   .sender-name-btn:hover {
     text-decoration: underline;
   }
+  .account-menu .menu-item {
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .account-menu .menu-item > svg {
+    flex-shrink: 0;
+  }
   .account-status-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-1);
-    max-width: 120px;
+    display: block;
+    min-width: 0;
+    flex: 0 1 auto;
+    max-width: 112px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     margin-left: auto;
+    text-align: right;
     font-size: var(--font-sm);
     color: var(--text-muted);
   }

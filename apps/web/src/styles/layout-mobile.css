@@ -452,6 +452,10 @@
     .page-tabs {
       padding: 0 var(--space-4);
       gap: var(--space-2);
+      scrollbar-width: none;
+    }
+    .page-tabs::-webkit-scrollbar {
+      display: none;
     }
     .page-tabs > a {
       min-height: var(--control-h-touch);

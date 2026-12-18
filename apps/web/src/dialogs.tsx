@@ -455,14 +455,16 @@ export function ProfileSettings() {
       <div className="profile-card">
         <div className="profile-banner"></div>
         <div className="profile-content">
-          <ProfileAvatarEditor />
+          <div className="profile-top-row">
+            <ProfileAvatarEditor />
+            <span
+              className={`profile-tag ${user!.platformRole === "admin" ? "admin-profile-tag" : ""}`}
+            >
+              {user!.platformRole === "admin" ? "平台管理员" : "成员"}
+            </span>
+          </div>
           <h2>{user!.displayName}</h2>
           <p>{user!.email}</p>
-          <span
-            className={`profile-tag ${user!.platformRole === "admin" ? "admin-profile-tag" : ""}`}
-          >
-            {user!.platformRole === "admin" ? "平台管理员" : "成员"}
-          </span>
         </div>
       </div>
       <form className="settings-form" noValidate onSubmit={save}>
