@@ -1,14 +1,23 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-async function mountConversationFixture(page: Page) {
-  const user = {
+async function mountConversationFixture(
+  page: Page,
+  options: {
+    topic?: string;
+    initialConversationId?: string;
+    extraConversations?: Array<Record<string, unknown>>;
+    status?: { emoji?: string; text?: string; availability?: string };
+  } = {},
+) {
+  let user: Record<string, unknown> = {
     id: "owner",
     email: "owner@example.test",
     displayName: "Owner",
     kind: "human",
     platformRole: "user",
     createdAt: "2026-11-14T12:00:00Z",
+    ...(options.status ? { status: options.status } : {}),
   };
   const peer = {
     userId: "peer-1",
@@ -19,20 +28,23 @@ async function mountConversationFixture(page: Page) {
   const workspace = {
     id: "workspace",
     name: "Fixture workspace",
-    createdBy: user.id,
-    createdAt: user.createdAt,
+    createdBy: user.id as string,
+    createdAt: user.createdAt as string,
   };
   const group = {
     id: "group",
     workspaceId: workspace.id,
     type: "group",
     name: "移动端联调组",
-    memberIds: [user.id, peer.userId],
+    memberIds: [user.id as string, peer.userId],
     lastSeq: 8,
     readSeq: 8,
     notificationLevel: "all",
-    updatedAt: user.createdAt,
+    updatedAt: user.createdAt as string,
+    ...(options.topic ? { topic: options.topic } : {}),
   };
+  const conversations = [group, ...(options.extraConversations ?? [])];
+  const initialConversationId = options.initialConversationId ?? group.id;
   const messages = Array.from({ length: 8 }, (_, idx) => ({
     id: `m${idx + 1}`,
     clientMessageId: `c${idx + 1}`,
@@ -57,11 +69,15 @@ async function mountConversationFixture(page: Page) {
     let json: unknown;
     if (path.endsWith("/auth/session")) {
       json = { user, csrfToken: "fixture-session" };
+    } else if (path.endsWith("/auth/profile/status") && req.method() === "PUT") {
+      const payload = req.postDataJSON() as Record<string, unknown> | null;
+      user = { ...user, status: payload ?? {} };
+      json = { user };
     } else if (path.endsWith("/bootstrap")) {
       json = {
         user,
         workspaces: [workspace],
-        conversations: [group],
+        conversations,
         capabilities: {
           "im.marketplace.enabled": true,
           "im.attachments.enabled": true,
@@ -92,7 +108,12 @@ async function mountConversationFixture(page: Page) {
         ],
       };
     } else if (path.endsWith("/messages")) {
-      json = { messages, hasMore: false };
+      const match = /\/conversations\/([^/]+)\/messages$/.exec(path);
+      const cid = match ? decodeURIComponent(match[1]) : group.id;
+      json = {
+        messages: messages.map((m) => ({ ...m, conversationId: cid })),
+        hasMore: false,
+      };
     } else if (path.endsWith("/read")) {
       json = { readSeq: 8 };
     } else if (path.endsWith("/save")) {
@@ -111,7 +132,7 @@ async function mountConversationFixture(page: Page) {
     } else if (path.endsWith("/agents")) {
       json = { agents: [] };
     } else if (path.endsWith("/conversations")) {
-      json = { conversations: [group] };
+      json = { conversations };
     } else {
       json = {
         items: [],
@@ -125,7 +146,7 @@ async function mountConversationFixture(page: Page) {
     await route.fulfill({ json });
   });
 
-  await page.goto("/app/w/workspace/c/group");
+  await page.goto(`/app/w/workspace/c/${initialConversationId}`);
   await expect(page.locator("#message-m8")).toBeVisible();
   return { mutations };
 }
@@ -411,4 +432,176 @@ test("visualViewport pinch-zoom preserves shell height and iOS keyboard offsetTo
     expect(headerRect!.y).toBeGreaterThanOrEqual(35);
     expect(composerRect!.y + composerRect!.height).toBeLessThanOrEqual(36 + keyboardHeight + 2);
   }
+});
+
+test("account menu status picker renders visibly, saves, and restores focus on mobile and desktop", async ({
+  page,
+  browserName,
+}, testInfo) => {
+  const { mutations } = await mountConversationFixture(page);
+
+  async function openStatusPicker() {
+    const viewport = page.viewportSize()!;
+    const isMobile = viewport.width <= 780;
+    if (isMobile) {
+      await page.locator(".app-main .mobile-menu").click();
+      await expect(page.locator(".app-shell")).toHaveClass(/sidebar-open/);
+    }
+    const trigger = page.locator(".account-trigger");
+    await expect(trigger).toBeVisible();
+    await trigger.click();
+    const statusItem = page.locator(".account-menu button", { hasText: "设置个人状态" });
+    await expect(statusItem).toBeVisible();
+    await statusItem.click();
+
+    const dialog = page.getByRole("dialog", { name: "设置个人状态" });
+    await expect(dialog).toBeVisible();
+    const box = await dialog.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(-1);
+    expect(box!.y).toBeGreaterThanOrEqual(-1);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width + 1);
+    expect(box!.width).toBeGreaterThan(200);
+    const dialogInert = await dialog.evaluate((el) => Boolean(el.closest("[inert]")));
+    expect(dialogInert).toBe(false);
+    return { dialog, isMobile };
+  }
+
+  async function assertMainRestored(isMobile: boolean) {
+    await expect(page.getByRole("dialog", { name: "设置个人状态" })).toHaveCount(0);
+    const state = await page.evaluate(() => {
+      const main = document.querySelector<HTMLElement>(".app-main");
+      const active = document.activeElement as HTMLElement | null;
+      return {
+        mainInert: Boolean(main?.inert),
+        activeTag: active?.tagName ?? "",
+        activeInert: Boolean(active?.closest("[inert]")),
+        isMobileMenu: Boolean(active?.classList.contains("mobile-menu")),
+        isMain: active === main,
+        isAccountTrigger: Boolean(active?.classList.contains("account-trigger")),
+      };
+    });
+    expect(state.mainInert).toBe(false);
+    expect(state.activeInert).toBe(false);
+    expect(state.activeTag).not.toBe("BODY");
+    if (isMobile) {
+      // WebKit focuses ancestor <main tabIndex=-1> rather than <button> on pointer click.
+      expect(
+        browserName === "webkit"
+          ? state.isMobileMenu || state.isMain
+          : state.isMobileMenu,
+      ).toBe(true);
+    } else {
+      expect(state.isAccountTrigger).toBe(true);
+    }
+    const composer = page.locator(".app-main textarea").first();
+    await composer.click();
+    await composer.fill("恢复可输入");
+    await expect(composer).toHaveValue("恢复可输入");
+    await composer.fill("");
+  }
+
+  // Open, save status, and verify main view & focus restore.
+  const first = await openStatusPicker();
+  await first.dialog.getByLabel("状态文字").fill("回归验收中");
+  await first.dialog.getByRole("button", { name: "保存状态" }).click();
+  await assertMainRestored(first.isMobile);
+  expect(mutations).toContain("PUT /api/v1/auth/profile/status");
+
+  // Reopen and dismiss via close button to verify cancel path as well.
+  const second = await openStatusPicker();
+  await second.dialog.getByRole("button", { name: "关闭弹窗" }).click();
+  await assertMainRestored(second.isMobile);
+
+  // Also cover 360px narrow mobile width.
+  if (testInfo.project.name === "mobile") {
+    await page.setViewportSize({ width: 360, height: 800 });
+    const narrow = await openStatusPicker();
+    await narrow.dialog.getByRole("button", { name: "关闭弹窗" }).click();
+    await assertMainRestored(true);
+  }
+});
+
+test("conversation header long topic stays single-line with ellipsis and does not overlap timeline", async ({
+  page,
+}) => {
+  const longTopic =
+    "本周目标：完成移动端抽屉弹窗修复、会话头部超长话题单行省略截断，以及多端深浅色截图回归验收与上线准备事项同步";
+  await mountConversationFixture(page, {
+    topic: longTopic,
+    extraConversations: [
+      {
+        id: "archived-channel",
+        workspaceId: "workspace",
+        type: "channel",
+        name: "历史发布记录",
+        memberIds: ["owner", "peer-1"],
+        topic: longTopic,
+        archivedAt: "2026-11-14T12:00:00Z",
+        lastSeq: 8,
+        readSeq: 8,
+        notificationLevel: "all",
+        updatedAt: "2026-11-14T12:00:00Z",
+      },
+    ],
+  });
+
+  const viewportWidth = page.viewportSize()!.width;
+  async function assertSingleLineHeader(expectArchived: boolean) {
+    await page.evaluate(() => {
+      const scroll = document.querySelector<HTMLElement>(".message-scroll");
+      if (scroll) scroll.scrollTop = 0;
+    });
+    const metrics = await page.evaluate(() => {
+      const header = document.querySelector<HTMLElement>(".conversation-header")!;
+      const meta = document.querySelector<HTMLElement>(".conversation-header-meta")!;
+      const topic = document.querySelector<HTMLElement>(".conversation-header-topic")!;
+      const scroll = document.querySelector<HTMLElement>(".message-scroll")!;
+      const firstMsg = document.querySelector<HTMLElement>(".message");
+      const archived = document.querySelector<HTMLElement>(".conversation-archived-pill");
+      const headerRect = header.getBoundingClientRect();
+      const metaRect = meta.getBoundingClientRect();
+      const topicRect = topic.getBoundingClientRect();
+      const scrollRect = scroll.getBoundingClientRect();
+      const firstMsgRect = firstMsg?.getBoundingClientRect() ?? null;
+      return {
+        metaDisplay: getComputedStyle(meta).display,
+        headerScrollOverflow: header.scrollWidth - header.clientWidth,
+        headerBottom: headerRect.bottom,
+        metaHeight: metaRect.height,
+        metaBottom: metaRect.bottom,
+        topicHeight: topicRect.height,
+        topicTitle: topic.getAttribute("title"),
+        topicTruncated: topic.scrollWidth > topic.clientWidth,
+        scrollTop: scrollRect.top,
+        firstMsgTop: firstMsgRect?.top ?? null,
+        archivedHeight: archived?.getBoundingClientRect().height ?? null,
+        archivedVisible: archived ? getComputedStyle(archived).display !== "none" : false,
+      };
+    });
+    expect(metrics.metaDisplay).toBe("flex");
+    expect(metrics.headerScrollOverflow).toBeLessThanOrEqual(1);
+    expect(metrics.metaHeight).toBeLessThanOrEqual(30);
+    expect(metrics.topicHeight).toBeLessThanOrEqual(26);
+    expect(metrics.metaBottom).toBeLessThanOrEqual(metrics.headerBottom + 1);
+    expect(metrics.headerBottom).toBeLessThanOrEqual(metrics.scrollTop + 1);
+    if (metrics.firstMsgTop !== null) {
+      expect(metrics.firstMsgTop).toBeGreaterThanOrEqual(metrics.headerBottom - 1);
+    }
+    expect(metrics.topicTitle).toBe(longTopic);
+    if (viewportWidth <= 1024) {
+      expect(metrics.topicTruncated).toBe(true);
+    }
+    if (expectArchived) {
+      expect(metrics.archivedVisible).toBe(true);
+      expect(metrics.archivedHeight!).toBeLessThanOrEqual(28);
+    }
+  }
+
+  await assertSingleLineHeader(false);
+
+  // Navigate to archived channel with the same long topic.
+  await page.goto("/app/w/workspace/c/archived-channel");
+  await expect(page.locator("#message-m8")).toBeVisible();
+  await assertSingleLineHeader(true);
 });

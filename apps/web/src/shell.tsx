@@ -48,6 +48,7 @@ import {
 } from "./marketplace/conversation-apps";
 import { WorkspaceMarketplaceModal } from "./marketplace/workspace-modal";
 import { AnnouncementModals, usePlatformAnnouncements } from "./announcements";
+import { StatusPickerModal } from "./profile/status-picker";
 import { parseInviteCode, Welcome } from "./shell-welcome";
 import {
   clearPersistedShellNav,
@@ -83,6 +84,7 @@ export function Shell() {
   const { lastChatPath, rememberedByWorkspace, recentConversationIds } = nav;
   const [quickSwitcherOpen, setQuickSwitcherOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [statusOpen, setStatusOpen] = useState(false);
   const [announcementsHistoryOpen, setAnnouncementsHistoryOpen] = useState(false);
   const announcements = usePlatformAnnouncements(user?.id);
   const [dialog, setDialog] = useState<DialogKind | null>(null),
@@ -121,6 +123,7 @@ export function Shell() {
   useEffect(() => {
     setQuickSwitcherOpen(false);
     setShortcutsOpen(false);
+    setStatusOpen(false);
     setAnnouncementsHistoryOpen(false);
   }, [user?.id]);
   useSyncShellPersistedNav(nav, {
@@ -174,7 +177,18 @@ export function Shell() {
     closeRemoving = useCallback(() => setRemoving(null), []),
     closeGroupManager = useCallback(() => setManagingGroup(false), []),
     closeQuickSwitcher = useCallback(() => setQuickSwitcherOpen(false), []),
-    closeShortcuts = useCallback(() => setShortcutsOpen(false), []);
+    closeShortcuts = useCallback(() => setShortcutsOpen(false), []),
+    closeStatus = useCallback(() => setStatusOpen(false), []);
+  const accountModalFallbackFocus = useCallback(() => {
+    const root = navigationRef.current?.parentElement;
+    return (
+      (mobile
+        ? root?.querySelector<HTMLElement>(".app-main .mobile-menu")
+        : root?.querySelector<HTMLElement>(".account-trigger")) ||
+      root?.querySelector<HTMLElement>(".app-main textarea:not(:disabled)") ||
+      root?.querySelector<HTMLElement>(".app-main")
+    );
+  }, [mobile]);
   const caps = chat.data?.capabilities || {};
   const marketplaceEnabled = caps["im.marketplace.enabled"] !== false;
   const announcementsPublishEnabled = caps["im.announcements.publish"] !== false;
@@ -216,7 +230,7 @@ export function Shell() {
     setDirectError("");
   }, [closeAllOpenAppPanes, conversation, setAppPaneOpen]);
   const baseOverlayModal =
-    !!dialog || quickSwitcherOpen || shortcutsOpen || managingGroup || !!groupExit || managingWorkspaceApps || !!removing || workspaceSettingsOpen || editingConversation || !!channelAction;
+    !!dialog || quickSwitcherOpen || shortcutsOpen || statusOpen || managingGroup || !!groupExit || managingWorkspaceApps || !!removing || workspaceSettingsOpen || editingConversation || !!channelAction;
   const { isAnnouncementsAdminPage, isAttentionPage, isSearchPage, isAgentsPage, isManagement } = routes;
   const announcementPopupVisible =
     !announcementsHistoryOpen &&
@@ -437,7 +451,8 @@ export function Shell() {
         members={members} onCloseSidebar={closeSidebar}
         onSelectWorkspace={selectWorkspace} onOpenDialog={openDialog}
         onOpenWorkspaceSettings={() => { setSidebar(false); setWorkspaceSettingsOpen(true); }}
-        onSignOut={() => void signOut()} onShortcuts={() => setShortcutsOpen(true)}
+        onSignOut={() => void signOut()} onOpenStatus={() => setStatusOpen(true)}
+        onShortcuts={() => setShortcutsOpen(true)}
         onOpenQuickSwitcher={() => setQuickSwitcherOpen(true)}
         onOpenAnnouncements={() => setAnnouncementsHistoryOpen(true)}
         hasUnreadAnnouncement={announcements.hasUnread}
@@ -633,6 +648,9 @@ export function Shell() {
         />
       )}
       {shortcutsOpen && <KeyboardShortcutsModal onClose={closeShortcuts} />}
+      {statusOpen && (
+        <StatusPickerModal onClose={closeStatus} fallbackFocus={accountModalFallbackFocus} />
+      )}
       {managingGroup && conversation?.type === "group" && conversation.canManageMembers && (
         <GroupMembersDialog
           conversation={conversation}

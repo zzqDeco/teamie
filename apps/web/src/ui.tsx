@@ -379,7 +379,13 @@ export function useOverlayFocus(
       const index = overlayStack.indexOf(entry);
       if (index >= 0) overlayStack.splice(index, 1);
       releaseInert?.();
-      if (!focusFirst([previous])) focusFirst([fallbackFocusRef.current?.()]);
+      const restore =
+        previous &&
+        previous !== document.body &&
+        previous !== document.documentElement
+          ? previous
+          : null;
+      if (!focusFirst([restore])) focusFirst([fallbackFocusRef.current?.()]);
     };
   }, [active, inertContainerRef, preferFormField, ref]);
 }
@@ -423,6 +429,7 @@ export function Modal({
   busy = false,
   dirty = false,
   discardMessage = "放弃未保存的更改？",
+  fallbackFocus,
 }: {
   title: string;
   subtitle?: ReactNode;
@@ -433,6 +440,7 @@ export function Modal({
   busy?: boolean;
   dirty?: boolean;
   discardMessage?: string;
+  fallbackFocus?: () => HTMLElement | null | undefined;
 }) {
   const backdropRef = useRef<HTMLDivElement>(null);
   const ref = useRef<HTMLDivElement>(null);
@@ -487,6 +495,7 @@ export function Modal({
   useOverlayFocus(ref, true, requestClose, {
     preferFormField: true,
     inertContainerRef: backdropRef,
+    fallbackFocus,
   });
   return (
     <div

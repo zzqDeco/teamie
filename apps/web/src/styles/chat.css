@@ -41,8 +41,10 @@
     color: var(--text);
     font-size: var(--font-subhead);
   }
-  .conversation-header > div > span {
+  .conversation-header > div > span:not(.conversation-header-meta) {
     display: block;
+  }
+  .conversation-header > div > span {
     letter-spacing: 0.1px;
     font-size: var(--font-sm);
     color: var(--text-muted);
