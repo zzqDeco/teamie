@@ -1,13 +1,21 @@
 /* Features layer: workspace/channel/group management dialogs, header topic/archive indicators, and archived banner. */
 
 @layer features {
-  .conversation-header-meta {
+  .conversation-header > div > .conversation-header-meta {
     display: flex;
     align-items: center;
     gap: var(--space-1_5);
     min-width: 0;
+    white-space: nowrap;
+  }
+  .conversation-header-kind,
+  .conversation-header-meta > .header-presence-sep,
+  .conversation-header-meta > .header-presence {
+    flex-shrink: 0;
+    white-space: nowrap;
   }
   .conversation-header-topic {
+    flex: 0 1 auto;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -26,6 +34,7 @@
     color: var(--text-muted);
     font-size: var(--font-sm);
     font-weight: 500;
+    white-space: nowrap;
     flex-shrink: 0;
   }
   .conversation-link.is-archived {
@@ -439,5 +448,14 @@
     display: flex;
     justify-content: center;
     padding: var(--space-2) 0;
+  }
+}
+
+@layer layout {
+  @media (max-width: 780px) {
+    .conversation-header-meta.has-topic > .conversation-header-kind,
+    .conversation-header-meta.has-topic:not(.is-archived) > .conversation-header-topic-sep {
+      display: none;
+    }
   }
 }

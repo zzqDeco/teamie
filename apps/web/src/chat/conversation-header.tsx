@@ -332,18 +332,27 @@ export function ConversationHeader({
       </span>
       <div>
         <h1>{name}</h1>
-        <span className="conversation-header-meta">
-          {conversation.type === "channel"
-            ? "频道"
-            : conversation.type === "direct"
-              ? "私信"
-              : "小组对话"}
+        <span
+          className={`conversation-header-meta${conversation.topic ? " has-topic" : ""}${conversation.archivedAt ? " is-archived" : ""}`}
+        >
+          <span className="conversation-header-kind">
+            {conversation.type === "channel"
+              ? "频道"
+              : conversation.type === "direct"
+                ? "私信"
+                : "小组对话"}
+          </span>
           {conversation.archivedAt && (
             <span className="conversation-archived-pill">已归档</span>
           )}
           {conversation.topic && (
             <>
-              <span className="header-presence-sep" aria-hidden="true">·</span>
+              <span
+                className="header-presence-sep conversation-header-topic-sep"
+                aria-hidden="true"
+              >
+                ·
+              </span>
               <span className="conversation-header-topic" title={conversation.topic}>
                 {conversation.topic}
               </span>

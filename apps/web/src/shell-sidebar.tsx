@@ -335,6 +335,7 @@ export function ShellSidebar({
   onOpenDialog,
   onOpenWorkspaceSettings,
   onSignOut,
+  onOpenStatus,
   onShortcuts,
   onOpenQuickSwitcher,
   onOpenAnnouncements,
@@ -371,6 +372,7 @@ export function ShellSidebar({
   onOpenDialog: (kind: DialogKind) => void;
   onOpenWorkspaceSettings?: () => void;
   onSignOut: () => void;
+  onOpenStatus?: () => void;
   onShortcuts: () => void;
   onOpenQuickSwitcher: () => void;
   onOpenAnnouncements?: () => void;
@@ -510,6 +512,7 @@ export function ShellSidebar({
           connectionLabel={connectionLabel}
           onSignOut={onSignOut}
           onNavigate={onCloseSidebar}
+          onStatus={onOpenStatus}
           onShortcuts={onShortcuts}
           onAnnouncements={onOpenAnnouncements}
           hasUnreadAnnouncement={hasUnreadAnnouncement}

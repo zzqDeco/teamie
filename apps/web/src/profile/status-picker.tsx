@@ -237,12 +237,19 @@ export function StatusEditor({ onSaved }: { onSaved?: () => void }) {
   );
 }
 
-export function StatusPickerModal({ onClose }: { onClose: () => void }) {
+export function StatusPickerModal({
+  onClose,
+  fallbackFocus,
+}: {
+  onClose: () => void;
+  fallbackFocus?: () => HTMLElement | null | undefined;
+}) {
   return (
     <Modal
       title="设置个人状态"
       subtitle="让同工作空间成员了解你当前的状态；选择「勿扰」时将自动静音 Web Push 提醒。"
       onClose={onClose}
+      fallbackFocus={fallbackFocus}
     >
       <StatusEditor onSaved={onClose} />
     </Modal>
