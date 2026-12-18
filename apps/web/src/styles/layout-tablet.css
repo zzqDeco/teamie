@@ -1,6 +1,11 @@
 /* Layout layer: coarse-pointer and tablet (<= 1250px) responsive breakpoint. */
 
 @layer layout {
+  .message-meta b:has(> .sender-name-btn) {
+    overflow: visible;
+    min-width: 0;
+    max-width: 100%;
+  }
   @media (max-height: 700px) {
     .scroll-story-track {
       height: auto;
@@ -39,6 +44,12 @@
     .tab-trigger {
       min-width: var(--control-h-touch);
       min-height: var(--control-h-touch);
+    }
+    .sender-name-btn {
+      min-height: var(--control-h-touch);
+      max-width: calc(100% + var(--space-5));
+      padding: var(--space-3) var(--space-2_5);
+      margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-2_5));
     }
   }
   @media (max-width: 1250px) {

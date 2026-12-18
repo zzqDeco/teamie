@@ -102,3 +102,30 @@ export function meterRatio(used: number, max: number): number {
   if (!Number.isFinite(used) || !Number.isFinite(max) || max <= 0) return 0;
   return Math.max(0, Math.min(100, Math.round((used / max) * 100)));
 }
+
+/** Computes visible x-axis tick flags so narrow viewports keep start/mid/end ticks. */
+export function chartTickLayout(len: number, idx: number) {
+  const step = Math.max(1, Math.ceil(len / 6));
+  const isStart = idx === 0;
+  const isEnd = len > 1 && idx === len - 1;
+  let midIdx = -1;
+  if (len >= 3) {
+    const target = Math.floor((len - 1) / 2);
+    let bestDist = Infinity;
+    for (let i = 1; i < len - 1; i++) {
+      if (i % step === 0 || len <= 3) {
+        const dist = Math.abs(i - target);
+        if (dist < bestDist) {
+          bestDist = dist;
+          midIdx = i;
+        }
+      }
+    }
+    if (midIdx === -1) midIdx = target;
+  }
+  const isMid = idx === midIdx;
+  return {
+    showTick: isStart || isEnd || isMid || idx % step === 0,
+    tickClass: `gateway-chart-tick${isStart ? " is-start" : ""}${isMid ? " is-mid" : ""}${isEnd ? " is-end" : ""}`,
+  };
+}

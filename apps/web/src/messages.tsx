@@ -600,7 +600,7 @@ export function ConversationView({
         <div role="status" aria-live="polite" aria-atomic="true">{liveAnnouncement.slot === 0 ? liveAnnouncement.text : ""}</div>
         <div role="status" aria-live="polite" aria-atomic="true">{liveAnnouncement.slot === 1 ? liveAnnouncement.text : ""}</div>
       </div>
-      {!atBottom && !located && !locating && (
+      {!atBottom && !located && !locating && !selection.active && (
         <JumpLatestButton
           unreadCount={jumpUnreadCount}
           hasMention={hasUnreadMention}
@@ -611,7 +611,7 @@ export function ConversationView({
           }}
         />
       )}
-      {located && !locating && locatedNewCount > 0 && (
+      {located && !locating && locatedNewCount > 0 && !selection.active && (
         <LocatedNewMessagesPill count={locatedNewCount} onReturn={returnToLatest} />
       )}
       {selection.active ? (

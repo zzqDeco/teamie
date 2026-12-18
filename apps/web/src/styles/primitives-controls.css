@@ -321,6 +321,35 @@
     border-radius: var(--r-xs);
   }
 
+  .page-tabs-shell {
+    position: relative;
+    flex-shrink: 0;
+    background: var(--surface);
+  }
+  .page-tabs-shell::before,
+  .page-tabs-shell::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 1px;
+    width: 28px;
+    pointer-events: none;
+    z-index: var(--z-raised);
+    opacity: 0;
+    transition: opacity var(--dur-fast) var(--ease-standard);
+  }
+  .page-tabs-shell::before {
+    left: 0;
+    background: linear-gradient(to right, var(--surface), transparent);
+  }
+  .page-tabs-shell::after {
+    right: 0;
+    background: linear-gradient(to left, var(--surface), transparent);
+  }
+  .page-tabs-shell[data-can-scroll-left="true"]::before,
+  .page-tabs-shell[data-can-scroll-right="true"]::after {
+    opacity: 1;
+  }
   .page-tabs {
     display: flex;
     align-items: center;

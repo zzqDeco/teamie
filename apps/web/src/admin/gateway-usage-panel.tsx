@@ -16,7 +16,9 @@ import type {
 import { gatewayFailureText } from "../agent-management";
 import { ICON } from "../icons";
 import { BadgePill, Button, EmptyState, Notice, Tabs } from "../ui";
+import { GatewayScrollTable } from "./gateway-scroll-table";
 import {
+  chartTickLayout,
   formatBucketTime,
   formatCompactNumber,
   formatInteger,
@@ -382,25 +384,14 @@ export function GatewayUsagePanel({
                       maxBucketValue > 0
                         ? Math.max(totalVal > 0 ? 4 : 0, Math.round((totalVal / maxBucketValue) * 100))
                         : 0;
-                    const otherErr = Math.max(
-                      0,
-                      bucket.errorCalls - bucket.rateLimitedCalls,
-                    );
-                    const s1 =
-                      chartMetric === "calls"
-                        ? bucket.successCalls
-                        : bucket.promptTokens;
+                    const otherErr = Math.max(0, bucket.errorCalls - bucket.rateLimitedCalls);
+                    const s1 = chartMetric === "calls" ? bucket.successCalls : bucket.promptTokens;
                     const s2 =
-                      chartMetric === "calls"
-                        ? bucket.rateLimitedCalls
-                        : bucket.completionTokens;
+                      chartMetric === "calls" ? bucket.rateLimitedCalls : bucket.completionTokens;
                     const s3 = chartMetric === "calls" ? otherErr : 0;
                     const segTotal = Math.max(1, s1 + s2 + s3);
                     const isSelected = activeBucket?.bucketStart === bucket.bucketStart;
-                    const showTick =
-                      idx === 0 ||
-                      idx === data.timeseries.length - 1 ||
-                      idx % Math.max(1, Math.ceil(data.timeseries.length / 6)) === 0;
+                    const { showTick, tickClass } = chartTickLayout(data.timeseries.length, idx);
                     return (
                       <button
                         key={bucket.bucketStart}
@@ -421,34 +412,26 @@ export function GatewayUsagePanel({
                               {s3 > 0 ? (
                                 <span
                                   className="gateway-chart-seg danger"
-                                  style={{
-                                    height: `${(s3 / segTotal) * 100}%`,
-                                  }}
+                                  style={{ height: `${(s3 / segTotal) * 100}%` }}
                                 />
                               ) : null}
                               {s2 > 0 ? (
                                 <span
                                   className={`gateway-chart-seg ${chartMetric === "calls" ? "warning" : "info"}`}
-                                  style={{
-                                    height: `${(s2 / segTotal) * 100}%`,
-                                  }}
+                                  style={{ height: `${(s2 / segTotal) * 100}%` }}
                                 />
                               ) : null}
                               {s1 > 0 ? (
                                 <span
                                   className={`gateway-chart-seg ${chartMetric === "calls" ? "success" : "brand"}`}
-                                  style={{
-                                    height: `${(s1 / segTotal) * 100}%`,
-                                  }}
+                                  style={{ height: `${(s1 / segTotal) * 100}%` }}
                                 />
                               ) : null}
                             </span>
                           ) : null}
                         </span>
-                        <span className="gateway-chart-tick">
-                          {showTick
-                            ? formatBucketTime(bucket.bucketStart, window)
-                            : ""}
+                        <span className={tickClass}>
+                          {showTick ? formatBucketTime(bucket.bucketStart, window) : ""}
                         </span>
                       </button>
                     );
@@ -480,14 +463,14 @@ export function GatewayUsagePanel({
                 当前时间窗内暂无模型调用记录。
               </p>
             ) : (
-              <div className="gateway-usage-table-wrap">
-                <table className="gateway-usage-table">
+              <GatewayScrollTable dep={`${sortedModels.length}:${sortBy}:${window}`}>
+                <table className="gateway-usage-table gateway-usage-model-table">
                   <thead>
                     <tr>
                       <th>模型 / 服务商</th>
                       <th>请求数</th>
                       <th>成功率</th>
-                      <th>Tokens（入 / 出）</th>
+                      <th title="Tokens（入 / 出）">Tokens</th>
                       <th>P50 / P95</th>
                       <th>首字 P95</th>
                       <th>回退 / 重试</th>
@@ -499,12 +482,15 @@ export function GatewayUsagePanel({
                       <tr key={item.modelId || "unknown"}>
                         <td>
                           <div className="gateway-table-primary">
-                            <span>{item.modelName}</span>
+                            <span title={item.modelName}>{item.modelName}</span>
                             {item.deleted ? (
                               <BadgePill tone="neutral">已删除</BadgePill>
                             ) : null}
                           </div>
-                          <div className="gateway-table-secondary">
+                          <div
+                            className="gateway-table-secondary"
+                            title={`${item.modelId || "—"} · ${item.providerName}`}
+                          >
                             <code>{item.modelId || "—"}</code> · {item.providerName}
                           </div>
                         </td>
@@ -547,12 +533,17 @@ export function GatewayUsagePanel({
                           </div>
                         </td>
                         <td>
-                          {formatLatencyMs(item.p50LatencyMs)} /{" "}
-                          {formatLatencyMs(item.p95LatencyMs)}
+                          <div>{formatLatencyMs(item.p50LatencyMs)}</div>
+                          <div className="gateway-table-secondary">
+                            P95 {formatLatencyMs(item.p95LatencyMs)}
+                          </div>
                         </td>
                         <td>{formatLatencyMs(item.p95FirstTokenMs)}</td>
                         <td>
-                          {item.fallbackCalls} / {item.retriedCalls}
+                          <div>{item.fallbackCalls} 回退</div>
+                          <div className="gateway-table-secondary">
+                            {item.retriedCalls} 重试
+                          </div>
                         </td>
                         <td>
                           {item.lastErrorCode ? (
@@ -572,7 +563,7 @@ export function GatewayUsagePanel({
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </GatewayScrollTable>
             )}
           </div>
 
@@ -584,7 +575,7 @@ export function GatewayUsagePanel({
                   当前时间窗内暂无服务商汇总记录。
                 </p>
               ) : (
-                <div className="gateway-usage-table-wrap">
+                <GatewayScrollTable dep={`${data.byProvider.length}:${window}`}>
                   <table className="gateway-usage-table">
                     <thead>
                       <tr>
@@ -628,7 +619,7 @@ export function GatewayUsagePanel({
                       ))}
                     </tbody>
                   </table>
-                </div>
+                </GatewayScrollTable>
               )}
             </div>
 
