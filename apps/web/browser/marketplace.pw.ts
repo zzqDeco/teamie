@@ -124,11 +124,12 @@ test("preserves cross-origin iframe state across tabs, channels, groups, and pan
   const overlay = page.viewportSize()!.width <= 1250;
   const pane = page.locator('aside[aria-label="小组应用"]');
 
-  const navigateSidebar = async (href: string) => {
+  const navigateSidebar = async (href: string, expectedHeading: string) => {
     if (mobile) {
       await page.locator(".app-main .mobile-menu").click();
     }
     await page.locator(`.navigation-sidebar a[href="${href}"]`).click();
+    await expect(page.locator(".conversation-header h1")).toHaveText(expectedHeading);
   };
 
   // Open group 1 apps -> launch Fixture board & type state inside cross-origin iframe
@@ -151,21 +152,23 @@ test("preserves cross-origin iframe state across tabs, channels, groups, and pan
   // Switch to #general channel, then to Second group -> open Fixture board in Second group
   if (overlay) {
     await pane.getByRole("button", { name: "关闭小组应用面板", exact: true }).click();
+    await expect(pane).toBeHidden();
   }
-  await navigateSidebar("/app/w/workspace/c/general");
+  await navigateSidebar("/app/w/workspace/c/general", "general");
   await expect(pane).toBeHidden();
 
-  await navigateSidebar("/app/w/workspace/c/group-2");
+  await navigateSidebar("/app/w/workspace/c/group-2", "Second group");
   await openGroupApps(page);
   await pane.locator(".mp-launcher-card", { hasText: "Fixture board" }).click();
   const group2Board = page.frameLocator('#mp-pane-panel-group-2-board iframe');
   await group2Board.locator("#app-input").fill("group-2-board-isolated");
   if (overlay) {
     await pane.getByRole("button", { name: "关闭小组应用面板", exact: true }).click();
+    await expect(pane).toBeHidden();
   }
 
   // Return to Fixture group -> verify zero reload (state intact in both tabs) & close notes tab
-  await navigateSidebar("/app/w/workspace/c/group");
+  await navigateSidebar("/app/w/workspace/c/group", "Fixture group");
   if (overlay) {
     await openGroupApps(page);
   }

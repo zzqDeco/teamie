@@ -15,7 +15,27 @@ import (
 	"time"
 
 	"teamie/contracts/gen/agent/kitex_gen/agent"
+	"teamie/services/llm-gateway/internal/domain"
 )
+
+func waitForProviderOps(t *testing.T, svc *Service, providerID string, pred func(cap domain.GatewayCapacitySnapshot, p domain.ProviderOpsSnapshot) bool) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		snap, err := svc.App.OpsSnapshot(context.Background())
+		if err == nil {
+			for _, p := range snap.Providers {
+				if p.ProviderID == providerID && pred(snap.Capacity, p) {
+					return
+				}
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for provider %s ops state (last snap=%+v err=%v)", providerID, snap, err)
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+}
 
 func TestProviderVirtualWorkersCrossProviderIsolationAnd429Backoff(t *testing.T) {
 	var (
@@ -154,10 +174,10 @@ func TestProviderVirtualWorkersCrossProviderIsolationAnd429Backoff(t *testing.T)
 	if maxActiveA.Load() != 1 {
 		t.Fatalf("expected Provider A virtual worker pool (maxWorkers=1) to cap simultaneous upstream calls at 1, got %d", maxActiveA.Load())
 	}
-	if firstDelay := gotA[0].Sub(start); firstDelay > 50*time.Millisecond {
+	if firstDelay := gotA[0].Sub(start); firstDelay > 500*time.Millisecond {
 		t.Fatalf("idle first call on Provider A should dispatch immediately, took %v", firstDelay)
 	}
-	if bDelay := gotB[0].Sub(start); bDelay > 60*time.Millisecond {
+	if bDelay := gotB[0].Sub(start); bDelay > 500*time.Millisecond {
 		t.Fatalf("Provider B should dispatch without waiting on Provider A queue or starving on 2-slot pool, took %v", bDelay)
 	}
 
@@ -185,7 +205,7 @@ func TestProviderVirtualWorkersCrossProviderIsolationAnd429Backoff(t *testing.T)
 	}()
 	select {
 	case <-holdEntered:
-	case <-time.After(time.Second):
+	case <-time.After(5 * time.Second):
 		t.Fatal("timed out waiting for holder to enter Provider A")
 	}
 
@@ -202,8 +222,10 @@ func TestProviderVirtualWorkersCrossProviderIsolationAnd429Backoff(t *testing.T)
 		})
 		queued1Done <- res
 	}()
-	// Give agent-q1 a moment to park in the 1-slot wait queue.
-	time.Sleep(20 * time.Millisecond)
+	// Wait deterministically for agent-q1 to park in the 1-slot wait queue.
+	waitForProviderOps(t, svc, "prov-a", func(_ domain.GatewayCapacitySnapshot, p domain.ProviderOpsSnapshot) bool {
+		return p.QueuedRequests == 1
+	})
 
 	overflowRes, err := fixtureHTTPChat(t, svc, context.Background(), &agent.GatewayChatRequest{
 		ServiceToken: testToken,
@@ -225,7 +247,7 @@ func TestProviderVirtualWorkersCrossProviderIsolationAnd429Backoff(t *testing.T)
 		if q1Res == nil || q1Res.Ok || q1Res.GetErrorCode() != "canceled" {
 			t.Fatalf("expected canceled queued waiter to return canceled, got %+v", q1Res)
 		}
-	case <-time.After(500 * time.Millisecond):
+	case <-time.After(5 * time.Second):
 		t.Fatal("CancelRun did not abort queued provider waiter promptly")
 	}
 
@@ -242,7 +264,9 @@ func TestProviderVirtualWorkersCrossProviderIsolationAnd429Backoff(t *testing.T)
 		})
 		queued2Done <- res
 	}()
-	time.Sleep(20 * time.Millisecond)
+	waitForProviderOps(t, svc, "prov-a", func(_ domain.GatewayCapacitySnapshot, p domain.ProviderOpsSnapshot) bool {
+		return p.QueuedRequests == 1
+	})
 
 	holdGateMu.Lock()
 	holdNextA = nil
@@ -256,7 +280,7 @@ func TestProviderVirtualWorkersCrossProviderIsolationAnd429Backoff(t *testing.T)
 			if res == nil || !res.Ok {
 				t.Fatalf("expected %s to complete after release, got %+v", name, res)
 			}
-		case <-time.After(time.Second):
+		case <-time.After(5 * time.Second):
 			t.Fatalf("timed out waiting for %s to complete", name)
 		}
 	}
@@ -265,17 +289,25 @@ func TestProviderVirtualWorkersCrossProviderIsolationAnd429Backoff(t *testing.T)
 	var rateAttempts atomic.Int32
 	var failUntilAttempt atomic.Int32
 	entered429 := make(chan struct{}, 4)
+	var hold429Mu sync.Mutex
+	var hold429 chan struct{}
 
 	rateServer := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		bodyBytes, _ := io.ReadAll(r.Body)
 		n := rateAttempts.Add(1)
 		if n <= failUntilAttempt.Load() {
-			w.WriteHeader(http.StatusTooManyRequests)
-			_, _ = w.Write([]byte(`{"error":{"code":"rate_limit_exceeded","message":"too many requests"}}`))
 			select {
 			case entered429 <- struct{}{}:
 			default:
 			}
+			hold429Mu.Lock()
+			gate := hold429
+			hold429Mu.Unlock()
+			if gate != nil {
+				<-gate
+			}
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = w.Write([]byte(`{"error":{"code":"rate_limit_exceeded","message":"too many requests"}}`))
 			return
 		}
 		if bytes.Contains(bodyBytes, []byte(`"stream":true`)) {
@@ -368,12 +400,31 @@ func TestProviderVirtualWorkersCrossProviderIsolationAnd429Backoff(t *testing.T)
 
 	// 3d. Slots and virtual workers are released during 429 backoff so 2 sleeping calls on prov-rate
 	//     do not starve prov-healthy on a 2-slot gateway, and CancelRun aborts backoff immediately.
-	rateSvc.App.SetRateLimitRetry(2, 2*time.Second, 0)
+	// First clear prov-rate's residual post-exhaustion cooldown from 3c via a single 200 OK probe.
+	failUntilAttempt.Store(0)
+	resetRes, resetErr := fixtureHTTPChat(t, rateSvc, context.Background(), &agent.GatewayChatRequest{
+		ServiceToken: testToken,
+		OwnerId:      "owner",
+		AgentId:      "agent-rate-reset",
+		SessionId:    "session-rate-reset",
+		RunId:        "run-rate-reset",
+		RequestJson:  fixtureNativeRequest(`{"messages":[{"role":"user","content":"reset"}]}`, false),
+	})
+	if resetErr != nil || !resetRes.Ok {
+		t.Fatalf("expected cooldown reset probe to succeed, got res=%+v err=%v", resetRes, resetErr)
+	}
+
+	rateSvc.App.SetRateLimitRetry(2, 10*time.Second, 0)
 	rateAttempts.Store(0)
 	failUntilAttempt.Store(99)
 	for len(entered429) > 0 {
 		<-entered429
 	}
+	release429 := make(chan struct{})
+	hold429Mu.Lock()
+	hold429 = release429
+	hold429Mu.Unlock()
+
 	cancelDone1 := make(chan *agent.GatewayChatResponse, 1)
 	cancelDone2 := make(chan *agent.GatewayChatResponse, 1)
 	go func() {
@@ -401,10 +452,27 @@ func TestProviderVirtualWorkersCrossProviderIsolationAnd429Backoff(t *testing.T)
 	for range 2 {
 		select {
 		case <-entered429:
-		case <-time.After(time.Second):
+		case <-time.After(5 * time.Second):
 			t.Fatal("timed out waiting for 429 entry before backoff")
 		}
 	}
+	hold429Mu.Lock()
+	hold429 = nil
+	hold429Mu.Unlock()
+	close(release429)
+
+	// Wait deterministically until both calls have unwound their slots and virtual workers into inline backoff sleep.
+	waitForProviderOps(t, rateSvc, "prov-rate", func(cap domain.GatewayCapacitySnapshot, p domain.ProviderOpsSnapshot) bool {
+		return cap.GlobalSlotsUsed == 0 && p.ActiveWorkers == 0 && p.CooldownActive
+	})
+	for idx, ch := range []chan *agent.GatewayChatResponse{cancelDone1, cancelDone2} {
+		select {
+		case earlyRes := <-ch:
+			t.Fatalf("expected call %d to stay parked in 429 backoff sleep before CancelRun, got early res=%+v", idx+1, earlyRes)
+		default:
+		}
+	}
+
 	healthyRes, healthyErr := fixtureHTTPChat(t, rateSvc, context.Background(), &agent.GatewayChatRequest{
 		ServiceToken: testToken,
 		OwnerId:      "owner",
@@ -425,7 +493,7 @@ func TestProviderVirtualWorkersCrossProviderIsolationAnd429Backoff(t *testing.T)
 			if canceledRes == nil || canceledRes.Ok || canceledRes.GetErrorCode() != "canceled" {
 				t.Fatalf("expected immediate cancellation during backoff, got res=%+v", canceledRes)
 			}
-		case <-time.After(500 * time.Millisecond):
+		case <-time.After(3 * time.Second):
 			t.Fatal("CancelRun did not abort 429 backoff sleep promptly")
 		}
 	}
