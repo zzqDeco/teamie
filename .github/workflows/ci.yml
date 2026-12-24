@@ -36,8 +36,28 @@ jobs:
         working-directory: apps/web
       - run: npm run build
         working-directory: apps/web
-      - run: npx playwright install --with-deps chromium webkit
+      - name: Resolve Playwright version
+        id: playwright-version
         working-directory: apps/web
+        run: |
+          version=$(node -p "JSON.parse(require('fs').readFileSync('./node_modules/@playwright/test/package.json', 'utf8')).version")
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ steps.playwright-version.outputs.version }}-chromium-webkit
+      - name: Install Playwright browsers and system dependencies
+        working-directory: apps/web
+        env:
+          PLAYWRIGHT_CACHE_HIT: ${{ steps.playwright-cache.outputs.cache-hit }}
+        run: |
+          if [[ "$PLAYWRIGHT_CACHE_HIT" == "true" ]]; then
+            npx playwright install-deps chromium webkit
+          else
+            npx playwright install --with-deps chromium webkit
+          fi
       - run: npm run test:browser
         working-directory: apps/web
 
@@ -242,10 +262,22 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "24"
-      - name: Install pinned RPC code generators
+      - name: Cache pinned delivery CLI binaries
+        id: delivery-tools-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/go/bin
+          key: ${{ runner.os }}-${{ runner.arch }}-delivery-tools-${{ hashFiles('pkg/go.mod') }}-kitex-v0.16.4-thriftgo-v0.4.5-actionlint-v1.7.11
+      - name: Install pinned RPC and workflow tools
+        env:
+          DELIVERY_TOOLS_CACHE_HIT: ${{ steps.delivery-tools-cache.outputs.cache-hit }}
         run: |
-          go install github.com/cloudwego/kitex/tool/cmd/kitex@v0.16.4
-          go install github.com/cloudwego/thriftgo@v0.4.5
+          printf '%s/go/bin\n' "$HOME" >> "$GITHUB_PATH"
+          if [[ "$DELIVERY_TOOLS_CACHE_HIT" != "true" ]]; then
+            GOBIN="$HOME/go/bin" go install github.com/cloudwego/kitex/tool/cmd/kitex@v0.16.4
+            GOBIN="$HOME/go/bin" go install github.com/cloudwego/thriftgo@v0.4.5
+            GOBIN="$HOME/go/bin" go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.11
+          fi
       - name: Enforce contract sync, IM independence and Clean DDD dependency boundaries
         run: |
           make gen && git diff --exit-code -- contracts/ packages/api-client/src/generated.ts
@@ -256,7 +288,7 @@ jobs:
         run: |
           for file in ops/*.sh deploy/postgres/*.sh; do bash -n "$file"; done
           shellcheck -x ops/*.sh deploy/postgres/*.sh
-          go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.11
+          actionlint
       - run: bash ops/check-compose.sh
       - name: Validate explicit public-IP ACME configuration
         run: |
