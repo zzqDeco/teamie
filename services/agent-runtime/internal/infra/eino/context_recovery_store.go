@@ -16,6 +16,7 @@ type contextRecoveryDecision struct {
 	ConfigID          string                `json:"configId,omitempty"`
 	AdmissionConfigID string                `json:"admissionConfigId,omitempty"`
 	CounterMode       string                `json:"counterMode,omitempty"`
+	DispatchedAt      string                `json:"dispatchedAt,omitempty"`
 }
 
 func recoveryDecision(run *Run, meta ...any) ([]byte, error) {
@@ -26,7 +27,12 @@ func recoveryDecision(run *Run, meta ...any) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	cfgID, admID, mode := "", "", ""
+	cfgID, admID, mode, dispatchedAt := "", "", "", ""
+	for _, item := range meta {
+		if v, ok := item.(requestAdmissionState); ok {
+			dispatchedAt = strings.TrimSpace(v.DispatchedAt)
+		}
+	}
 	if budget.Version >= 7 {
 		hasAdm := false
 		for _, item := range meta {
@@ -50,6 +56,7 @@ func recoveryDecision(run *Run, meta ...any) ([]byte, error) {
 		ConfigID:          cfgID,
 		AdmissionConfigID: admID,
 		CounterMode:       mode,
+		DispatchedAt:      dispatchedAt,
 	})
 }
 
@@ -72,8 +79,8 @@ func (s *Store) CachedContextRecovery(ctx context.Context, run *Run, step int, h
 	if json.Unmarshal(raw, &a) != nil || json.Unmarshal(expected, &b) != nil {
 		return nil, ErrReplayConflict
 	}
-	a.ConfigID, a.AdmissionConfigID, a.CounterMode = "", "", ""
-	b.ConfigID, b.AdmissionConfigID, b.CounterMode = "", "", ""
+	a.ConfigID, a.AdmissionConfigID, a.CounterMode, a.DispatchedAt = "", "", "", ""
+	b.ConfigID, b.AdmissionConfigID, b.CounterMode, b.DispatchedAt = "", "", "", ""
 	if old != hash || profile != contextProfile(run) || mode != streaming || version != 1 || !isContextOverflow(code) || a != b {
 		return nil, ErrReplayConflict
 	}
@@ -106,8 +113,11 @@ func (s *Store) SaveContextRecovery(ctx context.Context, lease *Lease, run *Run,
 			if a.ConfigID != "" && b.ConfigID != "" && a.ConfigID != b.ConfigID {
 				return ErrReplayConflict
 			}
-			a.ConfigID, a.AdmissionConfigID, a.CounterMode = "", "", ""
-			b.ConfigID, b.AdmissionConfigID, b.CounterMode = "", "", ""
+			if a.DispatchedAt != "" && b.DispatchedAt != "" && a.DispatchedAt != b.DispatchedAt {
+				return ErrReplayConflict
+			}
+			a.ConfigID, a.AdmissionConfigID, a.CounterMode, a.DispatchedAt = "", "", "", ""
+			b.ConfigID, b.AdmissionConfigID, b.CounterMode, b.DispatchedAt = "", "", "", ""
 			if oldProfile != contextProfile(run) || oldHash != hash || oldMode != streaming || oldCode != code || oldVersion != 1 || a != b {
 				return ErrReplayConflict
 			}

@@ -45,6 +45,15 @@ func (m *recordingContextModel) Stream(ctx context.Context, msgs []*schema.Agent
 	m.record(ctx, msgs, true, opts)
 	return m.inner.Stream(ctx, msgs, opts...)
 }
+func (m *recordingContextModel) CurrentModelAdmissionState(ctx context.Context) (string, string, bool, error) {
+	return m.inner.CurrentModelAdmissionState(ctx)
+}
+func (m *recordingContextModel) CurrentModelConfigID(ctx context.Context) (string, bool) {
+	return m.inner.CurrentModelConfigID(ctx)
+}
+func (m *recordingContextModel) RecordedModelStepDispatchedAt(ctx context.Context) (string, bool, error) {
+	return m.inner.RecordedModelStepDispatchedAt(ctx)
+}
 
 func contextModelRun(t *testing.T) (*Store, *Lease, *Run) {
 	t.Helper()

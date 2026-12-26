@@ -124,6 +124,18 @@ func (m *GatewayModel) CurrentModelConfigID(ctx context.Context) (string, bool) 
 	return id, ok
 }
 
+func (m *GatewayModel) RecordedModelStepDispatchedAt(ctx context.Context) (string, bool, error) {
+	if m == nil || m.Store == nil {
+		return "", false, nil
+	}
+	run, err := CurrentRun(ctx)
+	if err != nil || run == nil {
+		return "", false, nil
+	}
+	nextStep := int(run.Step.Load()) + 1
+	return m.Store.RecordedModelStepDispatchedAt(ctx, run, nextStep)
+}
+
 func (m *GatewayModel) Generate(ctx context.Context, messages []*schema.AgenticMessage, options ...model.Option) (_ *schema.AgenticMessage, failure error) {
 	run, e := CurrentRun(ctx)
 	if e != nil {
@@ -156,6 +168,7 @@ func (m *GatewayModel) Generate(ctx context.Context, messages []*schema.AgenticM
 	}
 	hash := modelRequestHash(request)
 	step = int(run.Step.Add(1))
+	run.clearPendingStepDispatchedAt(step)
 	phase = "receipt-lookup"
 	ctx = observability.WithFields(ctx, zap.Int("custom.model.step", step))
 	outputTokens := 0
@@ -186,7 +199,7 @@ func (m *GatewayModel) Generate(ctx context.Context, messages []*schema.AgenticM
 		run.consumeAdmissionConfig(false)
 		return nil, e
 	}
-	adm, e := m.checkContextRequest(ctx, run, step, hash, request, false)
+	adm, e := m.checkContextRequest(ctx, run, step, hash, messages, request, false)
 	if e != nil {
 		return nil, e
 	}
@@ -320,7 +333,7 @@ func (m *GatewayModel) capRunOutput(run *Run, opts *model.Options) error {
 	return nil
 }
 
-func (m *GatewayModel) checkContextRequest(ctx context.Context, run *Run, step int, hash string, request []byte, streaming bool) (requestAdmissionState, error) {
+func (m *GatewayModel) checkContextRequest(ctx context.Context, run *Run, step int, hash string, messages []*schema.AgenticMessage, request []byte, streaming bool) (requestAdmissionState, error) {
 	if contextProfile(run) != contextProfileV1 {
 		return requestAdmissionState{}, nil
 	}
@@ -345,9 +358,10 @@ func (m *GatewayModel) checkContextRequest(ctx context.Context, run *Run, step i
 		entryMode = measurement.CounterMode
 	}
 	adm := requestAdmissionState{
-		ConfigID:    strings.TrimSpace(configID),
-		CounterMode: entryMode,
-		Known:       strings.TrimSpace(configID) != "",
+		ConfigID:     strings.TrimSpace(configID),
+		CounterMode:  entryMode,
+		DispatchedAt: extractHumanPresenceV3TailAnchorDispatchedAt(messages),
+		Known:        strings.TrimSpace(configID) != "",
 	}
 	observability.L(ctx).Info("Context request checked", append([]zap.Field{zap.String("event.action", "context-request-checked"), zap.Bool("custom.context.fits", budget.fits(measurement))}, budget.measurementLogFields(measurement, "")...)...)
 	if !budget.fits(measurement) {

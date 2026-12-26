@@ -17,6 +17,7 @@ type contextUsageAnchor struct {
 	ConfigID          string `json:"configId,omitempty"`
 	AdmissionConfigID string `json:"admissionConfigId,omitempty"`
 	CounterMode       string `json:"counterMode,omitempty"`
+	DispatchedAt      string `json:"dispatchedAt,omitempty"`
 	MessageCount      int    `json:"messageCount"`
 	PrefixHash        string `json:"prefixHash"`
 	LocalTokens       int    `json:"localTokens"`
@@ -24,18 +25,56 @@ type contextUsageAnchor struct {
 }
 
 type requestAdmissionState struct {
-	ConfigID    string
-	CounterMode string
-	Known       bool
+	ConfigID     string
+	CounterMode  string
+	DispatchedAt string
+	Known        bool
 }
 
 type usageAnchorState struct {
-	mu                 sync.Mutex
-	anchor             *contextUsageAnchor
-	admissionConfigID  string
-	admissionCounter   string
-	hasAdmissionConfig bool
-	invalidatedAnchors map[string]bool
+	mu                  sync.Mutex
+	anchor              *contextUsageAnchor
+	admissionConfigID   string
+	admissionCounter    string
+	hasAdmissionConfig  bool
+	pendingDispatchStep int
+	pendingDispatchedAt string
+	invalidatedAnchors  map[string]bool
+}
+
+func (s *usageAnchorState) pendingStepDispatchedAt(step int) (string, bool) {
+	if s == nil || step <= 0 {
+		return "", false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.pendingDispatchStep == step && s.pendingDispatchedAt != "" {
+		return s.pendingDispatchedAt, true
+	}
+	return "", false
+}
+
+func (s *usageAnchorState) setPendingStepDispatchedAt(step int, ts string) {
+	ts = strings.TrimSpace(ts)
+	if s == nil || step <= 0 || ts == "" {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.pendingDispatchStep = step
+	s.pendingDispatchedAt = ts
+}
+
+func (s *usageAnchorState) clearPendingStepDispatchedAt(step int) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if step <= 0 || s.pendingDispatchStep == step {
+		s.pendingDispatchStep = 0
+		s.pendingDispatchedAt = ""
+	}
 }
 
 func (s *usageAnchorState) setAdmissionConfig(configID, counterMode string) {
@@ -208,12 +247,16 @@ func attachRecordedStepMetadata(msg *schema.AgenticMessage, step int, configID s
 	configID = strings.TrimSpace(configID)
 	admID := strings.TrimSpace(adm.ConfigID)
 	mode := strings.TrimSpace(adm.CounterMode)
-	if msg == nil || (configID == "" && admID == "" && mode == "") {
+	dispatchedAt := strings.TrimSpace(adm.DispatchedAt)
+	if msg == nil || (configID == "" && admID == "" && mode == "" && dispatchedAt == "") {
 		return
 	}
 	if existing, ok := extractUsageAnchor(msg); ok {
 		existing.AdmissionConfigID = admID
 		existing.CounterMode = mode
+		if dispatchedAt != "" {
+			existing.DispatchedAt = dispatchedAt
+		}
 		attachUsageAnchor(msg, existing)
 		return
 	}
@@ -222,6 +265,7 @@ func attachRecordedStepMetadata(msg *schema.AgenticMessage, step int, configID s
 		ConfigID:          configID,
 		AdmissionConfigID: admID,
 		CounterMode:       mode,
+		DispatchedAt:      dispatchedAt,
 	})
 	if err != nil {
 		return
@@ -267,23 +311,43 @@ func extractRecordedModelConfigID(msg *schema.AgenticMessage) (string, bool) {
 	return id, true
 }
 
+func extractRecordedDispatchedAt(msg *schema.AgenticMessage) (string, bool) {
+	anchor, ok := extractRawUsageAnchor(msg)
+	if !ok {
+		return "", false
+	}
+	ts := strings.TrimSpace(anchor.DispatchedAt)
+	if ts == "" {
+		return "", false
+	}
+	return ts, true
+}
+
 func extractRecordedAdmissionMetadata(msg *schema.AgenticMessage) (requestAdmissionState, bool) {
 	anchor, ok := extractRawUsageAnchor(msg)
 	if !ok {
 		return requestAdmissionState{}, false
 	}
+	dispatchedAt := strings.TrimSpace(anchor.DispatchedAt)
 	if anchor.CounterMode != "" || anchor.AdmissionConfigID != "" {
 		id := strings.TrimSpace(anchor.AdmissionConfigID)
 		return requestAdmissionState{
-			ConfigID:    id,
-			CounterMode: strings.TrimSpace(anchor.CounterMode),
-			Known:       id != "",
+			ConfigID:     id,
+			CounterMode:  strings.TrimSpace(anchor.CounterMode),
+			DispatchedAt: dispatchedAt,
+			Known:        id != "",
 		}, true
 	}
 	if id := strings.TrimSpace(anchor.ConfigID); id != "" {
 		return requestAdmissionState{
-			ConfigID: id,
-			Known:    true,
+			ConfigID:     id,
+			DispatchedAt: dispatchedAt,
+			Known:        true,
+		}, true
+	}
+	if dispatchedAt != "" {
+		return requestAdmissionState{
+			DispatchedAt: dispatchedAt,
 		}, true
 	}
 	return requestAdmissionState{}, false

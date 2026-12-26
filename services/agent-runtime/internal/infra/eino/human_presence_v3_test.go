@@ -10,12 +10,17 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/cloudwego/eino/adk"
 	"github.com/cloudwego/eino/components/model"
+	"github.com/cloudwego/eino/components/tool"
+	"github.com/cloudwego/eino/compose"
 	"github.com/cloudwego/eino/schema"
+	"teamie/contracts/gen/agent/hertz_gen/agent/modeltransport"
 	wire "teamie/contracts/gen/agent/kitex_gen/agent"
 	"teamie/pkg/imtext"
 	"teamie/services/agent-runtime/internal/infra/pg"
@@ -452,6 +457,8 @@ func TestHumanPresenceV3TailRecencyMicroAnchorAndTemperatureIsolation(t *testing
 	p.cfg.Budget = v3Budget
 	p.cfg.AgentName = "林工"
 	p.cfg.AgentDescription = "毒舌但讲逻辑的架构师"
+	currentClock := time.Date(2026, 11, 12, 1, 5, 9, 400_000_000, time.UTC) // 2026-11-12 is Thursday -> UTC+8 09:05 (周四)
+	p.cfg.Clock = func() time.Time { return currentClock }
 
 	in := Input{
 		EventID:        "303",
@@ -463,7 +470,7 @@ func TestHumanPresenceV3TailRecencyMicroAnchorAndTemperatureIsolation(t *testing
 		SenderKind:     "human",
 		Seq:            9,
 		Body:           "今天这版接口响应是不是慢了点？",
-		CreatedAt:      "2026-11-09T06:30:00Z", // 2026-11-09 is Monday -> UTC+8 14:30 (周一)
+		CreatedAt:      "2026-11-09T06:30:00Z", // 3 days earlier; stays on the message envelope itself
 	}
 	run := &Run{ID: "run-v3-anchor", Attempt: "att-1", ContextProfile: contextProfileV1, ContextBudget: v3Raw, Inputs: []Input{in}}
 	ctx := WithRun(context.Background(), run)
@@ -475,21 +482,29 @@ func TestHumanPresenceV3TailRecencyMicroAnchorAndTemperatureIsolation(t *testing
 		origUserMsg,
 	}
 
-	// 1. PrepareModelInput appends deterministic tail anchor without mutating original message.
+	// 1. PrepareModelInput appends tail anchor with actual step dispatch time without mutating original message.
 	prepared1 := p.PrepareModelInput(ctx, baseMsgs)
 	if agenticText(origUserMsg) != origUserText {
 		t.Fatal("PrepareModelInput mutated original user message in-place")
 	}
 	anchoredText := agenticText(prepared1[1])
 	behaviorHasGuidance(t, anchoredText,
+		"createdAt: 2026-11-09T06:30:00Z",
 		"[TEAMIE_TURN_ANCHOR_V3]",
-		"2026-11-09 14:30 (周一) / UTC 2026-11-09 06:30:00Z",
+		"[当前时间感知] 2026-11-12 09:05 (周四) / UTC 2026-11-12 01:05:09Z",
 		"林工",
 		"毒舌但讲逻辑的架构师",
 		"内心OS",
 		"im_send_message",
 	)
-	// Calling PrepareModelInput again on already-anchored messages is idempotent (no duplicate anchor).
+	if strings.Contains(anchoredText, "消息发送时间") || strings.Contains(anchoredText, "2026-11-09 14:30") {
+		t.Fatalf("tail anchor should use single actual dispatch time without duplicating message timestamp:\n%s", anchoredText)
+	}
+	if got := extractHumanPresenceV3TailAnchorDispatchedAt(prepared1); got != "2026-11-12T01:05:09Z" {
+		t.Fatalf("extractHumanPresenceV3TailAnchorDispatchedAt got %q, want 2026-11-12T01:05:09Z", got)
+	}
+	// Calling PrepareModelInput again for the same pending step is idempotent even if the clock ticks.
+	currentClock = currentClock.Add(2 * time.Second)
 	prepared2 := p.PrepareModelInput(ctx, prepared1)
 	if agenticText(prepared2[1]) != anchoredText || strings.Count(agenticText(prepared2[1]), "[TEAMIE_TURN_ANCHOR_V3]") != 1 {
 		t.Fatalf("PrepareModelInput was not idempotent:\n%s", agenticText(prepared2[1]))
@@ -499,7 +514,7 @@ func TestHumanPresenceV3TailRecencyMicroAnchorAndTemperatureIsolation(t *testing
 		t.Fatalf("extractCurrentTurnMessageIDs after tail anchor got %v, want [%s]", ids, in.MessageID)
 	}
 
-	// 2. Normal turn model call sets Temperature = 0.85 and produces deterministic request hash across time.
+	// 2. Normal turn model call sets Temperature = 0.85 and produces deterministic request hash within the pending step.
 	normalOpts1 := &model.Options{Tools: []*schema.ToolInfo{{Name: "im_send_message", Desc: "send"}}}
 	reqBytes1, err := agenticRequestForRun(run, prepared1, normalOpts1, false)
 	if err != nil {
@@ -508,7 +523,7 @@ func TestHumanPresenceV3TailRecencyMicroAnchorAndTemperatureIsolation(t *testing
 	if normalOpts1.Temperature == nil || *normalOpts1.Temperature != float32(0.85) {
 		t.Fatalf("expected normal V3 turn Temperature=0.85, got %v", normalOpts1.Temperature)
 	}
-	time.Sleep(5 * time.Millisecond)
+	currentClock = currentClock.Add(5 * time.Second)
 	preparedRetry := p.PrepareModelInput(ctx, baseMsgs)
 	normalOpts2 := &model.Options{Tools: []*schema.ToolInfo{{Name: "im_send_message", Desc: "send"}}}
 	reqBytes2, err := agenticRequestForRun(run, preparedRetry, normalOpts2, false)
@@ -516,7 +531,7 @@ func TestHumanPresenceV3TailRecencyMicroAnchorAndTemperatureIsolation(t *testing
 		t.Fatal(err)
 	}
 	if ComputeRequestHash(reqBytes1) != ComputeRequestHash(reqBytes2) {
-		t.Fatal("V3 request hash was not replay-deterministic across wall-clock time")
+		t.Fatal("V3 request hash was not deterministic within the pending step")
 	}
 
 	// 3. Summarization call (ToolChoiceForbidden) keeps Temperature == nil even under HumanPresenceV3.
@@ -690,4 +705,388 @@ func TestHumanPresenceV3WorkerDefaultAdmissionFallbackAndEndToEndTurn(t *testing
 
 	// Ensure unused adk import in test file is referenced cleanly.
 	var _ *adk.ChatModelAgentState
+}
+
+type dispatchClockProbeTool struct {
+	calls atomic.Int32
+	onRun func()
+}
+
+func (*dispatchClockProbeTool) Info(context.Context) (*schema.ToolInfo, error) {
+	return &schema.ToolInfo{
+		Name: "clock_probe",
+		Desc: "Simulate a tool round whose execution advances wall-clock time",
+		ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{
+			"note": {Type: schema.String, Required: true},
+		}),
+	}, nil
+}
+
+func (p *dispatchClockProbeTool) InvokableRun(_ context.Context, _ string, _ ...tool.Option) (string, error) {
+	p.calls.Add(1)
+	if p.onRun != nil {
+		p.onRun()
+	}
+	return "probe_ok", nil
+}
+
+func v3ContextModelRun(t *testing.T) (*Store, *Lease, *Run, ContextBudgetSnapshot) {
+	t.Helper()
+	s, lease, run := contextModelRun(t)
+	v3Raw, err := newRunContextBudget(16384, true, true, true, true, true, true, true, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	budget, err := ParseContextBudgetSnapshot(v3Raw)
+	if err != nil || !budget.HumanPresenceV3 {
+		t.Fatalf("expected HumanPresenceV3 budget, got %+v (%v)", budget, err)
+	}
+	run.ContextBudget = v3Raw
+	if _, err = s.DB.Exec(context.Background(), `UPDATE runtime_runs SET context_budget=$2 WHERE id=$1`, run.ID, v3Raw); err != nil {
+		t.Fatal(err)
+	}
+	return s, lease, run, budget
+}
+
+func TestHumanPresenceV3StepDispatchTimeAdvancesOnRetryAndReplaysDeterministically(t *testing.T) {
+	for _, streaming := range []bool{false, true} {
+		modeName := "unary"
+		if streaming {
+			modeName = "stream"
+		}
+		t.Run(modeName, func(t *testing.T) {
+			s, lease, run, budget := v3ContextModelRun(t)
+			// Make the Run input 3 days older than dispatch time so stale message time vs actual dispatch time is unmistakable.
+			run.Inputs[0].CreatedAt = "2026-11-09T06:30:00Z"
+
+			var clockMu sync.Mutex
+			now := time.Date(2026, 11, 12, 1, 0, 0, 0, time.UTC) // T_fail: 2026-11-12 09:00 (周四)
+			getNow := func() time.Time {
+				clockMu.Lock()
+				defer clockMu.Unlock()
+				return now
+			}
+			setNow := func(next time.Time) {
+				clockMu.Lock()
+				now = next
+				clockMu.Unlock()
+			}
+
+			tStep1 := time.Date(2026, 11, 12, 1, 10, 5, 0, time.UTC)  // 2026-11-12 09:10 (周四) / UTC 2026-11-12 01:10:05Z
+			tStep2 := time.Date(2026, 11, 12, 1, 10, 50, 0, time.UTC) // 2026-11-12 09:10 (周四) / UTC 2026-11-12 01:10:50Z
+			tStep3 := time.Date(2026, 11, 12, 1, 10, 55, 0, time.UTC) // 2026-11-12 09:10 (周四) / UTC 2026-11-12 01:10:55Z
+			tReplay := time.Date(2026, 11, 12, 3, 30, 0, 0, time.UTC) // 2+ hours later
+
+			configID := modeltransport.CountingConfigID("https://provider.example/v1", "v3-dispatch-time")
+			var totalGatewayCalls, mainCalls, summaryCalls atomic.Int32
+			var observedMu sync.Mutex
+			var observedMainAnchors []string
+
+			writeModelResponse := func(w http.ResponseWriter, r *http.Request, msg *schema.AgenticMessage) {
+				raw, mErr := (&schema.HumanReadableSerializer{}).Marshal(msg)
+				if mErr != nil {
+					t.Error(mErr)
+					w.WriteHeader(500)
+					return
+				}
+				w.Header().Set(modeltransport.ModelConfigIDHeader, configID)
+				if r.URL.Path == modeltransport.StreamPath {
+					_ = json.NewEncoder(w).Encode(map[string]string{"type": "chunk", "responseJson": string(raw), "modelConfigId": configID})
+					_ = json.NewEncoder(w).Encode(map[string]string{"type": "done", "modelConfigId": configID})
+					return
+				}
+				text := string(raw)
+				_ = json.NewEncoder(w).Encode(&wire.GatewayChatResponse{Ok: true, ResponseJson: &text, ModelConfigId: &configID})
+			}
+
+			writeModelError := func(w http.ResponseWriter, r *http.Request, httpStatus int, code string) {
+				w.Header().Set(modeltransport.ModelConfigIDHeader, configID)
+				if r.URL.Path == modeltransport.StreamPath {
+					if httpStatus != http.StatusOK {
+						w.WriteHeader(httpStatus)
+						_ = json.NewEncoder(w).Encode(map[string]string{"errorCode": code, "modelConfigId": configID})
+						return
+					}
+					_ = json.NewEncoder(w).Encode(map[string]string{"type": "error", "errorCode": code, "modelConfigId": configID})
+					return
+				}
+				_ = json.NewEncoder(w).Encode(&wire.GatewayChatResponse{Ok: false, ErrorCode: &code, ModelConfigId: &configID})
+			}
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				totalGatewayCalls.Add(1)
+				var call modeltransport.CallRequest
+				var envelope modeltransport.Request
+				var msgs []*schema.AgenticMessage
+				if err := json.NewDecoder(r.Body).Decode(&call); err != nil ||
+					json.Unmarshal([]byte(call.RequestJSON), &envelope) != nil ||
+					(&schema.HumanReadableSerializer{}).Unmarshal(envelope.Messages, &msgs) != nil {
+					t.Error("failed to decode gateway call")
+					w.WriteHeader(400)
+					return
+				}
+				if isSummaryRequest([]byte(call.RequestJSON)) {
+					summaryCalls.Add(1)
+					if extractHumanPresenceV3TailAnchorDispatchedAt(msgs) != "" {
+						t.Error("summary sub-request unexpectedly carried HumanPresenceV3 tail anchor")
+					}
+					setNow(tStep3)
+					writeModelResponse(w, r, assistantTextWithUsage("Compacted older history summary.", 300, 20))
+					return
+				}
+				dispatchedAt := extractHumanPresenceV3TailAnchorDispatchedAt(msgs)
+				observedMu.Lock()
+				observedMainAnchors = append(observedMainAnchors, dispatchedAt)
+				observedMu.Unlock()
+
+				switch mainCalls.Add(1) {
+				case 1:
+					// Transient uncommitted failure -> must NOT save a receipt, so retry refreshes dispatch time.
+					writeModelError(w, r, http.StatusServiceUnavailable, "gateway_unavailable")
+				case 2:
+					// Retry of step 1 succeeds and emits a tool call (with usage calibration).
+					callMsg := &schema.AgenticMessage{
+						Role: schema.AgenticRoleTypeAssistant,
+						ContentBlocks: []*schema.ContentBlock{
+							schema.NewContentBlock(&schema.AssistantGenText{Text: "先调下工具确认状态。"}),
+							schema.NewContentBlock(&schema.FunctionToolCall{CallID: "dispatch-probe-1", Name: "clock_probe", Arguments: `{"note":"step1"}`}),
+						},
+						ResponseMeta: &schema.AgenticResponseMeta{TokenUsage: &schema.TokenUsage{PromptTokens: 1200, CompletionTokens: 30, TotalTokens: 1230}},
+					}
+					writeModelResponse(w, r, callMsg)
+				case 3:
+					// Step 2 hits context_overflow -> records recovery decision with T_step2 in runtime_context_recoveries.
+					writeModelError(w, r, http.StatusOK, "context_overflow")
+				default:
+					// Step 4 (after compaction) completes the turn.
+					writeModelResponse(w, r, assistantTextWithUsage("DONE_RECOVERED", 450, 25))
+				}
+			}))
+			defer server.Close()
+
+			client, err := newGatewayHTTPClient(nil, server.URL+modeltransport.StreamPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			gateway := &GatewayModel{
+				Store:         s,
+				Lease:         lease,
+				AgentID:       lease.AgentID,
+				Client:        client,
+				StreamURL:     server.URL + modeltransport.StreamPath,
+				ModelConfigID: func() string { return configID },
+			}
+			probe := &dispatchClockProbeTool{onRun: func() { setNow(tStep2) }}
+
+			newPipeline := func() *ContextPipeline {
+				archive := &pipelineArchiveFixture{}
+				p, pErr := NewContextPipeline(context.Background(), ContextPipelineConfig{
+					Model:             gateway,
+					Budget:            budget,
+					Backend:           archive,
+					ArchivePath:       archive.path,
+					ArchiveTranscript: archive.transcript,
+					AgentName:         "林工",
+					AgentDescription:  "靠谱后端搭档",
+					Clock:             getNow,
+				})
+				if pErr != nil {
+					t.Fatal(pErr)
+				}
+				return p
+			}
+
+			baseMessages := append([]*schema.AgenticMessage{
+				schema.UserAgenticMessage(strings.Repeat("old user history ", 350)),
+				assistantText(strings.Repeat("old assistant history ", 350)),
+			}, inputMessagesForRun(run)...)
+
+			runAgentAttempt := func(targetRun *Run) (string, error) {
+				attemptCtx := WithRun(context.Background(), targetRun)
+				p := newPipeline()
+				agent, aErr := adk.NewTypedChatModelAgent(attemptCtx, &adk.TypedChatModelAgentConfig[*schema.AgenticMessage]{
+					Name:        "dispatch_time_v3",
+					Description: "step dispatch time regression",
+					Instruction: "Trusted policy.",
+					Model:       gateway,
+					ToolsConfig: adk.ToolsConfig{ToolsNodeConfig: compose.ToolsNodeConfig{Tools: []tool.BaseTool{probe}, ExecuteSequentially: true}},
+					MaxIterations: 4,
+					Handlers: []adk.TypedChatModelAgentMiddleware[*schema.AgenticMessage]{
+						p,
+						&nativeToolReceipts{Store: s, Lease: lease},
+					},
+					ModelRetryConfig: p.RetryConfig(),
+				})
+				if aErr != nil {
+					return "", aErr
+				}
+				iter := agent.Run(attemptCtx, &adk.TypedAgentInput[*schema.AgenticMessage]{
+					Messages:        cloneAgenticMessages(baseMessages),
+					EnableStreaming: streaming,
+				})
+				var lastText string
+				for {
+					event, ok := iter.Next()
+					if !ok {
+						break
+					}
+					if event == nil {
+						continue
+					}
+					if event.Err != nil && !modelRetryObservation(event.Err) {
+						return lastText, event.Err
+					}
+					if event.Output != nil && event.Output.MessageOutput != nil {
+						msg, mErr := event.Output.MessageOutput.GetMessage()
+						if mErr != nil {
+							if !modelRetryObservation(mErr) {
+								return lastText, mErr
+							}
+							continue
+						}
+						if msg != nil && msg.Role == schema.AgenticRoleTypeAssistant {
+							lastText = agenticText(msg)
+						}
+					}
+				}
+				return lastText, nil
+			}
+
+			// Phase 1: Uncommitted transient failure at T_fail (01:00:00Z).
+			if _, err = runAgentAttempt(run); err == nil {
+				t.Fatal("expected initial uncommitted gateway_unavailable failure")
+			}
+			if count(t, s, `SELECT count(*) FROM runtime_model_calls`) != 0 || count(t, s, `SELECT count(*) FROM runtime_context_recoveries`) != 0 {
+				t.Fatal("transient failure unexpectedly persisted a model or recovery receipt")
+			}
+
+			// Phase 2: Retry 10 minutes later at T_step1 (01:10:05Z) -> tool advances clock to T_step2 (01:10:50Z) ->
+			// step 2 hits context_overflow -> summary advances clock to T_step3 (01:10:55Z) -> step 4 completes.
+			setNow(tStep1)
+			attempt2 := &Run{ID: run.ID, Attempt: run.Attempt, AgentID: run.AgentID, Inputs: run.Inputs, ContextProfile: run.ContextProfile, ContextBudget: run.ContextBudget, Front: run.Front}
+			finalText, err := runAgentAttempt(attempt2)
+			if err != nil {
+				t.Fatalf("attempt 2 failed: %v", err)
+			}
+			if !strings.Contains(finalText, "DONE_RECOVERED") {
+				t.Fatalf("unexpected final assistant text: %q", finalText)
+			}
+			observedMu.Lock()
+			gotAnchors := append([]string(nil), observedMainAnchors...)
+			observedMu.Unlock()
+			wantAnchors := []string{
+				"2026-11-12T01:00:00Z", // failed uncommitted attempt 1
+				"2026-11-12T01:10:05Z", // fresh retry of step 1 (NOT stale 01:00:00Z and NOT 2026-11-09 CreatedAt)
+				"2026-11-12T01:10:50Z", // step 2 after 45s tool execution (hits context_overflow)
+				"2026-11-12T01:10:55Z", // compacted step 4 after summary
+			}
+			if !reflect.DeepEqual(gotAnchors, wantAnchors) {
+				t.Fatalf("observed main-step dispatch timestamps = %v, want %v", gotAnchors, wantAnchors)
+			}
+			if summaryCalls.Load() != 1 || probe.calls.Load() != 1 {
+				t.Fatalf("expected 1 summary call and 1 tool call, got summary=%d tool=%d", summaryCalls.Load(), probe.calls.Load())
+			}
+			if count(t, s, `SELECT count(*) FROM runtime_context_recoveries`) != 1 || count(t, s, `SELECT count(*) FROM runtime_model_calls`) != 3 {
+				t.Fatalf("unexpected persisted receipt counts: recoveries=%d model_calls=%d",
+					count(t, s, `SELECT count(*) FROM runtime_context_recoveries`),
+					count(t, s, `SELECT count(*) FROM runtime_model_calls`),
+				)
+			}
+			if count(t, s, `SELECT count(*) FROM runtime_session_events WHERE payload::text LIKE '%TEAMIE_TURN_ANCHOR_V3%'`) != 0 {
+				t.Fatal("ephemeral V3 tail anchor leaked into runtime_session_events")
+			}
+
+			// Phase 3: Crash replay 2+ hours later (T_replay = 03:30:00Z) must reuse every persisted model & recovery receipt
+			// with zero additional upstream gateway calls, zero tool re-executions, and zero ErrReplayConflict.
+			setNow(tReplay)
+			callsBeforeReplay := totalGatewayCalls.Load()
+			replayed := &Run{ID: run.ID, Attempt: run.Attempt, AgentID: run.AgentID, Inputs: run.Inputs, ContextProfile: run.ContextProfile, ContextBudget: run.ContextBudget, Front: run.Front}
+			replayedText, err := runAgentAttempt(replayed)
+			if err != nil {
+				t.Fatalf("replay failed across later wall-clock time: %v", err)
+			}
+			if !strings.Contains(replayedText, "DONE_RECOVERED") {
+				t.Fatalf("unexpected replayed assistant text: %q", replayedText)
+			}
+			if totalGatewayCalls.Load() != callsBeforeReplay || probe.calls.Load() != 1 {
+				t.Fatalf("replay made unexpected live calls: gateway_before=%d gateway_after=%d tool_calls=%d", callsBeforeReplay, totalGatewayCalls.Load(), probe.calls.Load())
+			}
+
+			// Phase 4: Legacy pre-patch receipt compatibility (recorded == true && dispatchedAt == "") falls back to in.CreatedAt.
+			legacyStore, legacyLease, legacyRun, legacyBudget := v3ContextModelRun(t)
+			legacyRun.Inputs[0].CreatedAt = "2026-11-09T06:30:00Z"
+			legacyGateway := &GatewayModel{
+				Store:         legacyStore,
+				Lease:         legacyLease,
+				AgentID:       legacyLease.AgentID,
+				Client:        client,
+				StreamURL:     server.URL + modeltransport.StreamPath,
+				ModelConfigID: func() string { return configID },
+			}
+			legacyArchive := &pipelineArchiveFixture{}
+			legacyPipeline, err := NewContextPipeline(context.Background(), ContextPipelineConfig{
+				Model:             legacyGateway,
+				Budget:            legacyBudget,
+				Backend:           legacyArchive,
+				ArchivePath:       legacyArchive.path,
+				ArchiveTranscript: legacyArchive.transcript,
+				AgentName:         "林工",
+				AgentDescription:  "靠谱后端搭档",
+				Clock:             func() time.Time { return tReplay },
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			legacyBase := append([]*schema.AgenticMessage{schema.SystemAgenticMessage("Trusted policy.")}, inputMessagesForRun(legacyRun)...)
+			legacyAnchored := cloneAgenticMessages(legacyBase)
+			legacyAnchored[1].ContentBlocks[0].UserInputText.Text += buildHumanPresenceV3TailAnchorAt(WithRun(context.Background(), legacyRun), legacyPipeline.cfg, legacyBase, "2026-11-09T06:30:00Z")
+			legacyOpts := &model.Options{}
+			if err = legacyGateway.capRunOutput(legacyRun, legacyOpts); err != nil {
+				t.Fatal(err)
+			}
+			legacyReqBytes, err := agenticRequestForRun(legacyRun, legacyAnchored, legacyOpts, streaming)
+			if err != nil {
+				t.Fatal(err)
+			}
+			legacyResp := assistantText("LEGACY_RECEIPT_REPLAYED")
+			// Save pre-patch step metadata without dispatchedAt.
+			attachRecordedStepMetadata(legacyResp, 1, configID, requestAdmissionState{ConfigID: configID, CounterMode: "local", Known: true})
+			legacyRespBytes, err := (&schema.HumanReadableSerializer{}).Marshal(legacyResp)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = legacyStore.SaveModel(context.Background(), legacyLease, legacyRun, 1, modelRequestHash(legacyReqBytes), legacyRespBytes); err != nil {
+				t.Fatal(err)
+			}
+
+			callsBeforeLegacyReplay := totalGatewayCalls.Load()
+			legacyCtx := WithRun(context.Background(), legacyRun)
+			_, rewrittenLegacy, err := legacyPipeline.BeforeModelRewriteState(legacyCtx, &adk.TypedChatModelAgentState[*schema.AgenticMessage]{Messages: legacyBase}, nil)
+			if err != nil {
+				t.Fatalf("legacy replay BeforeModelRewriteState failed: %v", err)
+			}
+			if got := extractHumanPresenceV3TailAnchorDispatchedAt(rewrittenLegacy.Messages); got != "2026-11-09T06:30:00Z" {
+				t.Fatalf("legacy receipt did not fall back to input CreatedAt: got %q", got)
+			}
+			if streaming {
+				reader, sErr := legacyGateway.Stream(legacyCtx, rewrittenLegacy.Messages)
+				if sErr != nil {
+					t.Fatalf("legacy stream replay failed: %v", sErr)
+				}
+				msg, rErr := reader.Recv()
+				reader.Close()
+				if rErr != nil || agenticText(msg) != "LEGACY_RECEIPT_REPLAYED" {
+					t.Fatalf("unexpected legacy stream replay result: msg=%q err=%v", agenticText(msg), rErr)
+				}
+			} else {
+				msg, gErr := legacyGateway.Generate(legacyCtx, rewrittenLegacy.Messages)
+				if gErr != nil || agenticText(msg) != "LEGACY_RECEIPT_REPLAYED" {
+					t.Fatalf("unexpected legacy unary replay result: msg=%q err=%v", agenticText(msg), gErr)
+				}
+			}
+			if totalGatewayCalls.Load() != callsBeforeLegacyReplay {
+				t.Fatal("legacy receipt replay unexpectedly called live gateway")
+			}
+		})
+	}
 }
