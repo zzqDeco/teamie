@@ -64,6 +64,7 @@ func (m *GatewayModel) Stream(ctx context.Context, input []*schema.AgenticMessag
 	}
 	hash := modelRequestHash(request)
 	step = int(run.Step.Add(1))
+	run.clearPendingStepDispatchedAt(step)
 	phase = "receipt-lookup"
 	ctx = observability.WithFields(ctx, zap.Int("custom.model.step", step))
 	outputTokens := 0
@@ -94,7 +95,7 @@ func (m *GatewayModel) Stream(ctx context.Context, input []*schema.AgenticMessag
 		run.consumeAdmissionConfig(false)
 		return nil, err
 	}
-	adm, err := m.checkContextRequest(ctx, run, step, hash, request, true)
+	adm, err := m.checkContextRequest(ctx, run, step, hash, input, request, true)
 	if err != nil {
 		return nil, err
 	}
@@ -232,6 +233,7 @@ func (m *GatewayModel) Stream(ctx context.Context, input []*schema.AgenticMessag
 					if anchor := run.computeRequestUsageAnchor(step, request, message, streamConfigID); anchor != nil {
 						anchor.AdmissionConfigID = strings.TrimSpace(adm.ConfigID)
 						anchor.CounterMode = strings.TrimSpace(adm.CounterMode)
+						anchor.DispatchedAt = strings.TrimSpace(adm.DispatchedAt)
 						anchorAttached = true
 						attachUsageAnchor(outMsg, anchor)
 					}

@@ -641,18 +641,63 @@ func isValidHumanPresenceV3TailAnchor(candidate string) bool {
 		strings.HasSuffix(line2, humanPresenceV3TailAnchorLine2Suffix)
 }
 
-func stripHumanPresenceV3TailAnchor(text string) string {
+func splitHumanPresenceV3TailAnchor(text string) (string, string, bool) {
 	idx := strings.LastIndex(text, humanPresenceV3TailAnchorPrefix)
 	if idx < 0 || !isValidHumanPresenceV3TailAnchor(text[idx:]) {
-		return text
+		return text, "", false
 	}
 	prefix := text[:idx]
 	if strings.HasPrefix(text, "TEAMIE_NEW_MESSAGE\n") {
 		if !strings.HasSuffix(prefix, "\n"+v3UntrustedBodyEnd) && !strings.HasSuffix(prefix, "\n"+v3UntrustedForwardedEnd) && !strings.HasSuffix(prefix, "\n"+v3UntrustedForwardedBundleEnd) {
-			return text
+			return text, "", false
 		}
 	}
+	return prefix, text[idx:], true
+}
+
+func stripHumanPresenceV3TailAnchor(text string) string {
+	prefix, _, ok := splitHumanPresenceV3TailAnchor(text)
+	if !ok {
+		return text
+	}
 	return prefix
+}
+
+func formatStepDispatchUTC(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.UTC().Truncate(time.Second).Format(time.RFC3339)
+}
+
+func extractHumanPresenceV3TailAnchorDispatchedAt(messages []*schema.AgenticMessage) string {
+	for i := len(messages) - 1; i >= 0; i-- {
+		m := messages[i]
+		if m == nil || m.Role != schema.AgenticRoleTypeUser || hasToolResults(m) || isContextSummary(m) {
+			continue
+		}
+		_, anchor, ok := splitHumanPresenceV3TailAnchor(agenticText(m))
+		if !ok {
+			return ""
+		}
+		rest := strings.TrimPrefix(anchor, humanPresenceV3TailAnchorPrefix)
+		line1, _, ok := strings.Cut(rest, "\n")
+		if !ok {
+			return ""
+		}
+		const utcMarker = " / UTC "
+		utcIdx := strings.LastIndex(line1, utcMarker)
+		if utcIdx < 0 {
+			return ""
+		}
+		rawUTC := strings.TrimSpace(line1[utcIdx+len(utcMarker):])
+		t, err := time.Parse("2006-01-02 15:04:05Z", rawUTC)
+		if err != nil {
+			return ""
+		}
+		return t.UTC().Format(time.RFC3339)
+	}
+	return ""
 }
 
 func hasHumanPresenceV3TailAnchor(text string) bool {
@@ -813,9 +858,12 @@ func extractAgentPersonaFromMessages(cfg ContextPipelineConfig, messages []*sche
 	return sanitizeSingleLineHeaderValue(name), sanitizeSingleLineHeaderValue(utf8Prefix(desc, 120))
 }
 
-func buildHumanPresenceV3TailAnchor(ctx context.Context, cfg ContextPipelineConfig, messages []*schema.AgenticMessage) string {
-	createdAt := extractLatestDeterministicCreatedAt(ctx, messages)
-	timeFeel := formatDeterministicTurnTimeFeel(createdAt)
+func buildHumanPresenceV3TailAnchorAt(ctx context.Context, cfg ContextPipelineConfig, messages []*schema.AgenticMessage, dispatchedAt string) string {
+	ts := strings.TrimSpace(dispatchedAt)
+	if ts == "" {
+		ts = extractLatestDeterministicCreatedAt(ctx, messages)
+	}
+	timeFeel := formatDeterministicTurnTimeFeel(ts)
 	name, desc := extractAgentPersonaFromMessages(cfg, messages)
 	personaDesc := "自然真实的平级同事与朋友"
 	if desc != "" {
@@ -827,4 +875,8 @@ func buildHumanPresenceV3TailAnchor(ctx context.Context, cfg ContextPipelineConf
 		name,
 		personaDesc,
 	)
+}
+
+func buildHumanPresenceV3TailAnchor(ctx context.Context, cfg ContextPipelineConfig, messages []*schema.AgenticMessage) string {
+	return buildHumanPresenceV3TailAnchorAt(ctx, cfg, messages, "")
 }

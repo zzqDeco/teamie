@@ -25,6 +25,7 @@ type ContextPipelineConfig struct {
 	ArchiveTranscript func(context.Context, []*schema.AgenticMessage) (string, error)
 	AgentName         string
 	AgentDescription  string
+	Clock             func() time.Time
 }
 
 type contextSummarizer interface {
@@ -37,6 +38,10 @@ type modelConfigIDProvider interface {
 
 type modelAdmissionStateProvider interface {
 	CurrentModelAdmissionState(context.Context) (string, string, bool, error)
+}
+
+type modelStepDispatchProvider interface {
+	RecordedModelStepDispatchedAt(context.Context) (string, bool, error)
 }
 
 type ContextPipeline struct {
@@ -226,9 +231,47 @@ func (p *ContextPipeline) BeforeAgent(ctx context.Context, runCtx *adk.ChatModel
 	return p.summary.BeforeAgent(ctx, runCtx)
 }
 
-func (p *ContextPipeline) PrepareModelInput(ctx context.Context, messages []*schema.AgenticMessage) []*schema.AgenticMessage {
+func (p *ContextPipeline) nowUTC() time.Time {
+	if p != nil && p.cfg.Clock != nil {
+		return p.cfg.Clock().UTC()
+	}
+	return time.Now().UTC()
+}
+
+func (p *ContextPipeline) resolveStepDispatchedAt(ctx context.Context, clean []*schema.AgenticMessage) (string, error) {
+	if provider, ok := p.cfg.Model.(modelStepDispatchProvider); ok && provider != nil {
+		ts, recorded, err := provider.RecordedModelStepDispatchedAt(ctx)
+		if err != nil {
+			return "", err
+		}
+		if recorded {
+			if ts != "" {
+				return ts, nil
+			}
+			return extractLatestDeterministicCreatedAt(ctx, clean), nil
+		}
+	}
+	nextStep := 1
+	if run, err := CurrentRun(ctx); err == nil && run != nil {
+		nextStep = int(run.Step.Load()) + 1
+	}
+	state := p.usageState(ctx)
+	if ts, ok := state.pendingStepDispatchedAt(nextStep); ok {
+		return ts, nil
+	}
+	ts := formatStepDispatchUTC(p.nowUTC())
+	if ts == "" {
+		ts = extractLatestDeterministicCreatedAt(ctx, clean)
+	}
+	if ts != "" {
+		state.setPendingStepDispatchedAt(nextStep, ts)
+	}
+	return ts, nil
+}
+
+func (p *ContextPipeline) prepareModelInput(ctx context.Context, messages []*schema.AgenticMessage) ([]*schema.AgenticMessage, error) {
 	if p == nil || !p.cfg.Budget.HumanPresenceV3 || len(messages) == 0 {
-		return messages
+		return messages, nil
 	}
 	clean := stripHumanPresenceV3TailAnchors(messages)
 	targetIdx := -1
@@ -240,10 +283,14 @@ func (p *ContextPipeline) PrepareModelInput(ctx context.Context, messages []*sch
 		}
 	}
 	if targetIdx < 0 {
-		return clean
+		return clean, nil
+	}
+	dispatchedAt, err := p.resolveStepDispatchedAt(ctx, clean)
+	if err != nil {
+		return nil, err
 	}
 	out := cloneAgenticMessages(clean)
-	anchor := buildHumanPresenceV3TailAnchor(ctx, p.cfg, clean)
+	anchor := buildHumanPresenceV3TailAnchorAt(ctx, p.cfg, clean, dispatchedAt)
 	appended := false
 	for _, block := range out[targetIdx].ContentBlocks {
 		if block != nil && block.UserInputText != nil {
@@ -255,22 +302,33 @@ func (p *ContextPipeline) PrepareModelInput(ctx context.Context, messages []*sch
 	if !appended {
 		out[targetIdx] = schema.UserAgenticMessage(agenticText(out[targetIdx]) + anchor)
 	}
-	return out
+	return out, nil
 }
 
-func (p *ContextPipeline) applyTailAnchorIfFits(ctx context.Context, state *adk.TypedChatModelAgentState[*schema.AgenticMessage]) *adk.TypedChatModelAgentState[*schema.AgenticMessage] {
-	if p == nil || state == nil || !p.cfg.Budget.HumanPresenceV3 || len(state.Messages) == 0 {
-		return state
+func (p *ContextPipeline) PrepareModelInput(ctx context.Context, messages []*schema.AgenticMessage) []*schema.AgenticMessage {
+	prepared, err := p.prepareModelInput(ctx, messages)
+	if err != nil {
+		return stripHumanPresenceV3TailAnchors(messages)
 	}
-	anchored := p.PrepareModelInput(ctx, state.Messages)
+	return prepared
+}
+
+func (p *ContextPipeline) applyTailAnchorIfFits(ctx context.Context, state *adk.TypedChatModelAgentState[*schema.AgenticMessage]) (*adk.TypedChatModelAgentState[*schema.AgenticMessage], error) {
+	if p == nil || state == nil || !p.cfg.Budget.HumanPresenceV3 || len(state.Messages) == 0 {
+		return state, nil
+	}
+	anchored, err := p.prepareModelInput(ctx, state.Messages)
+	if err != nil {
+		return nil, err
+	}
 	if p.cfg.Budget.InputTokenLimit > 0 {
 		if m, err := p.measureMainContext(ctx, anchored, state.ToolInfos, state.DeferredToolInfos); err != nil || !p.cfg.Budget.fits(m) {
-			return state
+			return state, nil
 		}
 	}
 	out := *state
 	out.Messages = anchored
-	return &out
+	return &out, nil
 }
 
 func (p *ContextPipeline) BeforeModelRewriteState(ctx context.Context, state *adk.TypedChatModelAgentState[*schema.AgenticMessage], mc *adk.TypedModelContext[*schema.AgenticMessage]) (context.Context, *adk.TypedChatModelAgentState[*schema.AgenticMessage], error) {
@@ -332,7 +390,12 @@ func (p *ContextPipeline) BeforeModelRewriteState(ctx context.Context, state *ad
 	reason := p.cfg.Budget.compactionReason(m, false)
 	observability.L(ctx).Info("Context measured", append([]zap.Field{zap.String("event.action", "context-measured"), zap.Bool("custom.context.should_compact", reason != "")}, p.cfg.Budget.measurementLogFields(m, reason)...)...)
 	if !p.cfg.Budget.shouldCompact(m) {
-		return ctx, p.applyTailAnchorIfFits(rewriteCtx, reduced), nil
+		anchoredState, aErr := p.applyTailAnchorIfFits(rewriteCtx, reduced)
+		if aErr != nil {
+			usageState.clearAdmissionConfig()
+			return ctx, nil, aErr
+		}
+		return ctx, anchoredState, nil
 	}
 	msgs, err := p.compactStage(rewriteCtx, reduced.Messages, reduced.ToolInfos, false, reduced.DeferredToolInfos)
 	if err != nil {
@@ -346,7 +409,12 @@ func (p *ContextPipeline) BeforeModelRewriteState(ctx context.Context, state *ad
 		return ctx, nil, err
 	}
 	p.commitCompaction(rewriteCtx, reduced.Messages, msgs)
-	return ctx, p.applyTailAnchorIfFits(rewriteCtx, &out), nil
+	anchoredState, aErr := p.applyTailAnchorIfFits(rewriteCtx, &out)
+	if aErr != nil {
+		usageState.clearAdmissionConfig()
+		return ctx, nil, aErr
+	}
+	return ctx, anchoredState, nil
 }
 
 func (p *ContextPipeline) RetryConfig() *adk.TypedModelRetryConfig[*schema.AgenticMessage] {
@@ -407,7 +475,11 @@ func (p *ContextPipeline) RetryConfig() *adk.TypedModelRetryConfig[*schema.Agent
 		p.commitCompaction(retryCtx, cleanRetryInputs, msgs)
 		modified := msgs
 		if p.cfg.Budget.HumanPresenceV3 {
-			anchored := p.PrepareModelInput(retryCtx, msgs)
+			anchored, aErr := p.prepareModelInput(retryCtx, msgs)
+			if aErr != nil {
+				usageState.clearAdmissionConfig()
+				return &adk.TypedRetryDecision[*schema.AgenticMessage]{RewriteError: aErr}
+			}
 			if m, mErr := p.cfg.Budget.measureContext(anchored, opts.Tools, p.cfg.Budget.OutputReserveTokens, false, opts.DeferredTools); mErr == nil && p.cfg.Budget.fits(m) {
 				modified = anchored
 			}

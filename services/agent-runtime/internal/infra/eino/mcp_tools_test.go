@@ -1397,6 +1397,18 @@ func (m *stepToolRecorderModel) Stream(ctx context.Context, msgs []*schema.Agent
 	return m.inner.Stream(ctx, msgs, opts...)
 }
 
+func (m *stepToolRecorderModel) CurrentModelAdmissionState(ctx context.Context) (string, string, bool, error) {
+	return m.inner.CurrentModelAdmissionState(ctx)
+}
+
+func (m *stepToolRecorderModel) CurrentModelConfigID(ctx context.Context) (string, bool) {
+	return m.inner.CurrentModelConfigID(ctx)
+}
+
+func (m *stepToolRecorderModel) RecordedModelStepDispatchedAt(ctx context.Context) (string, bool, error) {
+	return m.inner.RecordedModelStepDispatchedAt(ctx)
+}
+
 type mcpStreamReadyWriter struct {
 	http.ResponseWriter
 	ready chan<- struct{}

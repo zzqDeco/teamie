@@ -207,7 +207,7 @@ func TestPromptTokensDeltaCalibrationAndPrefixInvalidation(t *testing.T) {
 		t.Fatal(err)
 	}
 	gw := &GatewayModel{ModelConfigID: func() string { return testModelConfigID }}
-	if _, err := gw.checkContextRequest(ctx, run, 2, modelRequestHash(rawReq), rawReq, false); err != nil {
+	if _, err := gw.checkContextRequest(ctx, run, 2, modelRequestHash(rawReq), largeCandidate, rawReq, false); err != nil {
 		t.Fatalf("checkContextRequest rejected a request that fits under calibrated PromptTokens: %v", err)
 	}
 
@@ -866,7 +866,7 @@ func TestGatewayModelConfigIDBindsAndInvalidatesPromptTokensAnchorOnModelSwitch(
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := gwModel.checkContextRequest(ctxRestartSame, runRestartSame, 2, modelRequestHash(rawLargeReq), rawLargeReq, false); err != nil {
+	if _, err := gwModel.checkContextRequest(ctxRestartSame, runRestartSame, 2, modelRequestHash(rawLargeReq), largeCandidate, rawLargeReq, false); err != nil {
 		t.Fatalf("same-model checkContextRequest rejected request fitting under Model A calibration: %v", err)
 	}
 
@@ -880,7 +880,7 @@ func TestGatewayModelConfigIDBindsAndInvalidatesPromptTokensAnchorOnModelSwitch(
 	if err != nil || mSwitchedLive.CounterMode != "local" || mSwitchedLive.AnchorPromptTokens != 0 || mSwitchedLive.EstimatedTokens <= budget.TriggerTokens {
 		t.Fatalf("live ContextPipeline continued using Model A anchor after gateway switched to Model B: %+v (%v)", mSwitchedLive, err)
 	}
-	if _, err := gwModel.checkContextRequest(ctx1, run, 99, modelRequestHash(rawLargeReq), rawLargeReq, false); err == nil {
+	if _, err := gwModel.checkContextRequest(ctx1, run, 99, modelRequestHash(rawLargeReq), largeCandidate, rawLargeReq, false); err == nil {
 		t.Fatal("checkContextRequest continued using Model A anchor after gateway switched to Model B")
 	}
 

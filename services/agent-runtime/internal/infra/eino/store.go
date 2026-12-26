@@ -211,6 +211,13 @@ func (r *Run) consumeAdmissionConfig(preserve bool) (string, string, bool) {
 	return r.usageState.consumeAdmissionConfig(preserve)
 }
 
+func (r *Run) clearPendingStepDispatchedAt(step int) {
+	if r == nil {
+		return
+	}
+	r.usageState.clearPendingStepDispatchedAt(step)
+}
+
 func (r *Run) invalidateUsageAnchor(messages []*schema.AgenticMessage) {
 	if r == nil {
 		return
@@ -283,7 +290,7 @@ func (r *Run) recordModelUsageAnchor(step int, request []byte, result *schema.Ag
 	anchor := r.computeRequestUsageAnchor(step, request, result, configID)
 	if anchor == nil {
 		if contextProfile(r) == contextProfileV1 {
-			if budget, err := ParseContextBudgetSnapshot(r.ContextBudget); err == nil && budget.Version >= 7 {
+			if budget, err := ParseContextBudgetSnapshot(r.ContextBudget); err == nil && (budget.Version >= 7 || budget.HumanPresenceV3) {
 				attachRecordedStepMetadata(result, step, configID, adm)
 			}
 		}
@@ -291,6 +298,11 @@ func (r *Run) recordModelUsageAnchor(step int, request []byte, result *schema.Ag
 	}
 	anchor.AdmissionConfigID = strings.TrimSpace(adm.ConfigID)
 	anchor.CounterMode = strings.TrimSpace(adm.CounterMode)
+	if ts := strings.TrimSpace(adm.DispatchedAt); ts != "" {
+		anchor.DispatchedAt = ts
+	} else if savedTS, ok := extractRecordedDispatchedAt(result); ok {
+		anchor.DispatchedAt = savedTS
+	}
 	attachUsageAnchor(result, anchor)
 	r.setUsageAnchor(anchor, false)
 }
@@ -649,6 +661,38 @@ func (s *Store) RecordedModelStepAdmission(ctx context.Context, r *Run, step int
 		}
 	}
 	return "", "", true, nil
+}
+
+func (s *Store) RecordedModelStepDispatchedAt(ctx context.Context, r *Run, step int) (string, bool, error) {
+	if s == nil || s.DB == nil || r == nil || r.ID == "" || step < 1 {
+		return "", false, nil
+	}
+	raw, decisionRaw, err := s.DB.GetModelStepAndRecovery(ctx, r.ID, step)
+	if err != nil {
+		return "", false, err
+	}
+	if len(raw) == 0 && len(decisionRaw) == 0 {
+		return "", false, nil
+	}
+	if len(raw) > 0 {
+		msg, decodeErr := decodeAgenticMessage(raw)
+		if decodeErr != nil {
+			return "", false, decodeErr
+		}
+		if ts, ok := extractRecordedDispatchedAt(msg); ok {
+			return ts, true, nil
+		}
+	}
+	if len(decisionRaw) > 0 {
+		var decision contextRecoveryDecision
+		if unmarshalErr := json.Unmarshal(decisionRaw, &decision); unmarshalErr != nil {
+			return "", false, unmarshalErr
+		}
+		if ts := strings.TrimSpace(decision.DispatchedAt); ts != "" {
+			return ts, true, nil
+		}
+	}
+	return "", true, nil
 }
 
 func (s *Store) RecordedModelStepConfigID(ctx context.Context, r *Run, step int) (string, bool) {
