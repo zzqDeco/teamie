@@ -63,7 +63,7 @@ func TestRuntimeV15PreservesV14ExecutionAndRejectsV14Startup(t *testing.T) {
 		t.Fatal("schema 15 migration changed old Run, input, receipt or checkpoint bytes")
 	}
 	var ledger, protocol string
-	if err = current.DB.QueryRow(ctx, `SELECT string_agg(version::text,',' ORDER BY version),current_setting('teamie.runtime_writer_schema') FROM agent_runtime_schema_migrations`).Scan(&ledger, &protocol); err != nil || ledger != "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16" || protocol != "16" {
+	if err = current.DB.QueryRow(ctx, `SELECT string_agg(version::text,',' ORDER BY version),current_setting('teamie.runtime_writer_schema') FROM agent_runtime_schema_migrations`).Scan(&ledger, &protocol); err != nil || ledger != "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17" || protocol != "17" {
 		t.Fatal("schema-14 reader was not fenced by the new ledger/protocol", ledger, protocol, err)
 	}
 	oldRun := &Run{ID: runID, toolProfile: currentToolProfile, ContextProfile: contextProfileV1, ContextBudget: canonical}
@@ -153,7 +153,7 @@ func TestRuntimeV16PreservesV15ExecutionAndRejectsV15Startup(t *testing.T) {
 		t.Fatal("schema 16 migration changed old Run, input, receipt or checkpoint bytes")
 	}
 	var ledger, protocol string
-	if err = current.DB.QueryRow(ctx, `SELECT string_agg(version::text,',' ORDER BY version),current_setting('teamie.runtime_writer_schema') FROM agent_runtime_schema_migrations`).Scan(&ledger, &protocol); err != nil || ledger != "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16" || protocol != "16" {
+	if err = current.DB.QueryRow(ctx, `SELECT string_agg(version::text,',' ORDER BY version),current_setting('teamie.runtime_writer_schema') FROM agent_runtime_schema_migrations`).Scan(&ledger, &protocol); err != nil || ledger != "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17" || protocol != "17" {
 		t.Fatal("schema-15 reader was not fenced by the new ledger/protocol", ledger, protocol, err)
 	}
 	oldRun := &Run{ID: runID, toolProfile: currentToolProfile, ContextProfile: contextProfileV1, ContextBudget: canonical}

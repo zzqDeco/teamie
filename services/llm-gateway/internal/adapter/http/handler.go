@@ -140,6 +140,7 @@ func toAdminModelConfigResp(c domain.Config, tests map[string]domain.ModelTestRe
 			IsDefault:           m.ID == c.Routing.DefaultModelID,
 			UpdatedAt:           m.UpdatedAt.UTC().Format(time.RFC3339Nano),
 			LastTest:            lastTest,
+			SupportsVision:      m.SupportsVision,
 		})
 	}
 	resp := &gatewaygen.AdminModelConfigResp{

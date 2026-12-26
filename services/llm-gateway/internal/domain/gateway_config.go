@@ -69,6 +69,7 @@ type ModelProfile struct {
 	Model               string    `json:"model"`
 	ContextWindowTokens int64     `json:"contextWindowTokens"`
 	Enabled             bool      `json:"enabled"`
+	SupportsVision      bool      `json:"supportsVision"`
 	CreatedAt           time.Time `json:"createdAt"`
 	UpdatedAt           time.Time `json:"updatedAt"`
 }
@@ -223,6 +224,7 @@ type ResolvedModel struct {
 	ProviderEnabled     bool
 	ModelEnabled        bool
 	Enabled             bool
+	SupportsVision      bool
 	UpdatedAt           time.Time
 }
 
@@ -307,6 +309,7 @@ func (c Config) ResolveModelProfile(m ModelProfile) ResolvedModel {
 		ProviderEnabled:     providerEnabled,
 		ModelEnabled:        m.Enabled,
 		Enabled:             providerEnabled && m.Enabled,
+		SupportsVision:      m.SupportsVision,
 		UpdatedAt:           updatedAt,
 	}
 }

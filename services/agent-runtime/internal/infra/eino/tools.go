@@ -317,6 +317,7 @@ type Tools struct {
 	AgentID          string
 	FlagsFile        string
 	Authorize        func(context.Context) error
+	SupportsVision   func(context.Context) bool
 	Presence         *conversationPresenceState
 }
 type Observation struct {
@@ -412,7 +413,7 @@ func (t *Tools) execute(ctx context.Context, name string, args any, fn func(cont
 		if e = json.Unmarshal(cached, &out); e != nil {
 			return nil, e
 		}
-		if (name == "im_get_message" || name == "im_list_messages" || name == "im_list_conversations" || name == "im_enter_conversation" || name == "im_list_forwarded_items") && out.OK {
+		if (name == "im_get_message" || name == "im_list_messages" || name == "im_list_conversations" || name == "im_enter_conversation" || name == "im_list_forwarded_items" || name == "im_view_image") && out.OK {
 			archive := &ContextArchive{Store: t.Store, Lease: t.Lease, IM: t.IM, Authorize: t.Authorize}
 			refs, srcErr := archive.imReceiptSourcesWithArgs(ctx, run.ID, callID, name, cached, payload)
 			if srcErr != nil {

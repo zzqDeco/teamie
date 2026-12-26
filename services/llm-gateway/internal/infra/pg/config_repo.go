@@ -16,7 +16,7 @@ import (
 )
 
 // GatewaySchemaVersion is the current durable PostgreSQL schema version for llm-gateway.
-const GatewaySchemaVersion = 8
+const GatewaySchemaVersion = 9
 
 // DefaultPingCacheTTL bounds how long repeated idle Agent Ping checks reuse an
 // unchanged configuration snapshot before re-querying PostgreSQL. Catalog,
@@ -62,6 +62,7 @@ SELECT
 	NULL::bytea AS encrypted_key,
 	0::bigint AS context_window_tokens,
 	false AS enabled,
+	false AS supports_vision,
 	r.updated_at AS created_at,
 	r.updated_at AS updated_at
 FROM (SELECT default_model_id, updated_at FROM gateway_model_routing WHERE id = true LIMIT 1) r
@@ -76,6 +77,7 @@ SELECT
 	w.encrypted_key,
 	0::bigint,
 	w.enabled,
+	false,
 	w.updated_at,
 	w.updated_at
 FROM (SELECT encrypted_key, enabled, updated_at FROM gateway_web_search_config WHERE id = true LIMIT 1) w
@@ -90,6 +92,7 @@ SELECT
 	p.encrypted_key,
 	0::bigint,
 	p.enabled,
+	false,
 	p.created_at,
 	p.updated_at
 FROM gateway_providers p
@@ -104,6 +107,7 @@ SELECT
 	NULL::bytea,
 	m.context_window_tokens,
 	m.enabled,
+	m.supports_vision,
 	m.created_at,
 	m.updated_at
 FROM gateway_models m`
@@ -309,7 +313,7 @@ func (s *PGStore) loadProviders(ctx context.Context, forUpdate bool) ([]domain.P
 }
 
 func (s *PGStore) loadModels(ctx context.Context, forUpdate bool) ([]domain.ModelProfile, error) {
-	query := `SELECT id,provider_id,display_name,description,model,context_window_tokens,enabled,created_at,updated_at FROM gateway_models ORDER BY created_at ASC, id ASC`
+	query := `SELECT id,provider_id,display_name,description,model,context_window_tokens,enabled,supports_vision,created_at,updated_at FROM gateway_models ORDER BY created_at ASC, id ASC`
 	if forUpdate {
 		query += ` FOR UPDATE`
 	}
@@ -321,7 +325,7 @@ func (s *PGStore) loadModels(ctx context.Context, forUpdate bool) ([]domain.Mode
 	var models []domain.ModelProfile
 	for rows.Next() {
 		var m domain.ModelProfile
-		if err := rows.Scan(&m.ID, &m.ProviderID, &m.DisplayName, &m.Description, &m.Model, &m.ContextWindowTokens, &m.Enabled, &m.CreatedAt, &m.UpdatedAt); err != nil {
+		if err := rows.Scan(&m.ID, &m.ProviderID, &m.DisplayName, &m.Description, &m.Model, &m.ContextWindowTokens, &m.Enabled, &m.SupportsVision, &m.CreatedAt, &m.UpdatedAt); err != nil {
 			return nil, err
 		}
 		models = append(models, m)
@@ -351,6 +355,7 @@ func (s *PGStore) Load(ctx context.Context) (domain.Config, error) {
 			cipherKey           []byte
 			contextWindowTokens int64
 			enabled             bool
+			supportsVision      bool
 			createdAt           time.Time
 			updatedAt           time.Time
 		)
@@ -364,6 +369,7 @@ func (s *PGStore) Load(ctx context.Context) (domain.Config, error) {
 			&cipherKey,
 			&contextWindowTokens,
 			&enabled,
+			&supportsVision,
 			&createdAt,
 			&updatedAt,
 		); err != nil {
@@ -402,6 +408,7 @@ func (s *PGStore) Load(ctx context.Context) (domain.Config, error) {
 				Model:               target,
 				ContextWindowTokens: contextWindowTokens,
 				Enabled:             enabled,
+				SupportsVision:      supportsVision,
 				CreatedAt:           createdAt,
 				UpdatedAt:           updatedAt,
 			})
@@ -557,7 +564,7 @@ func (s *PGStore) UpdateCatalog(ctx context.Context, change func([]domain.Provid
 			}
 		}
 		for _, m := range nextModels {
-			if _, err = s.DB.Conn(ctx).Exec(ctx, `INSERT INTO gateway_models(id,provider_id,display_name,description,model,context_window_tokens,enabled) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(id) DO UPDATE SET provider_id=EXCLUDED.provider_id,display_name=EXCLUDED.display_name,description=EXCLUDED.description,model=EXCLUDED.model,context_window_tokens=EXCLUDED.context_window_tokens,enabled=EXCLUDED.enabled,updated_at=GREATEST(now(), gateway_models.updated_at + interval '1 microsecond') WHERE (gateway_models.provider_id,gateway_models.display_name,gateway_models.description,gateway_models.model,gateway_models.context_window_tokens,gateway_models.enabled) IS DISTINCT FROM (EXCLUDED.provider_id,EXCLUDED.display_name,EXCLUDED.description,EXCLUDED.model,EXCLUDED.context_window_tokens,EXCLUDED.enabled)`, m.ID, m.ProviderID, m.DisplayName, m.Description, m.Model, m.ContextWindow(), m.Enabled); err != nil {
+			if _, err = s.DB.Conn(ctx).Exec(ctx, `INSERT INTO gateway_models(id,provider_id,display_name,description,model,context_window_tokens,enabled,supports_vision) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(id) DO UPDATE SET provider_id=EXCLUDED.provider_id,display_name=EXCLUDED.display_name,description=EXCLUDED.description,model=EXCLUDED.model,context_window_tokens=EXCLUDED.context_window_tokens,enabled=EXCLUDED.enabled,supports_vision=EXCLUDED.supports_vision,updated_at=GREATEST(now(), gateway_models.updated_at + interval '1 microsecond') WHERE (gateway_models.provider_id,gateway_models.display_name,gateway_models.description,gateway_models.model,gateway_models.context_window_tokens,gateway_models.enabled,gateway_models.supports_vision) IS DISTINCT FROM (EXCLUDED.provider_id,EXCLUDED.display_name,EXCLUDED.description,EXCLUDED.model,EXCLUDED.context_window_tokens,EXCLUDED.enabled,EXCLUDED.supports_vision)`, m.ID, m.ProviderID, m.DisplayName, m.Description, m.Model, m.ContextWindow(), m.Enabled, m.SupportsVision); err != nil {
 				return err
 			}
 		}

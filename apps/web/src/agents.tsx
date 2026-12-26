@@ -68,9 +68,11 @@ export function MyAgents({
   const resolveModelLabel = (id?: string) => {
     const trimmed = id?.trim();
     if (!trimmed) return "";
-    return (
-      catalogModels.find((item) => item.id === trimmed)?.displayName || trimmed
-    );
+    const match = catalogModels.find((item) => item.id === trimmed);
+    if (!match) return trimmed;
+    return match.supportsVision
+      ? `${match.displayName} · 支持识图`
+      : match.displayName;
   };
   const canCreate =
     !!data?.capabilities["agents.enabled"] &&

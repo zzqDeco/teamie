@@ -192,6 +192,7 @@ export function GatewayModelCard({
             </BadgePill>
           )}
           <AgentEnabledStatus enabled={item.enabled} />
+          {item.supportsVision && <BadgePill tone="info">支持识图</BadgePill>}
           {item.enabled && !provider.enabled && (
             <span className="gateway-model-paused-hint">随服务商停用</span>
           )}

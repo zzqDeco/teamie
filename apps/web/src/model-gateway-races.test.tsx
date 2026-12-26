@@ -16,7 +16,7 @@ const original: ModelGateway = {
   webSearch: { provider: "tavily", hasApiKey: false, enabled: false, configured: false },
   config: { baseUrl: "https://old.example.test/v1", model: "model-a", hasApiKey: true, enabled: true, configured: true, contextWindowTokens: 32768, updatedAt: "2026-10-29T00:00:00Z" },
   providers: [{ id: "p", displayName: "Provider", baseUrl: "https://old.example.test/v1", hasApiKey: true, enabled: true, configured: true, modelCount: 1, updatedAt: "2026-10-29T00:00:00Z" }],
-  models: [{ id: "m", providerId: "p", providerDisplayName: "Provider", providerEnabled: true, displayName: "Model", description: "", baseUrl: "https://old.example.test/v1", model: "model-a", contextWindowTokens: 32768, hasApiKey: true, enabled: true, effectiveEnabled: true, configured: true, isDefault: true, updatedAt: "2026-10-29T00:00:00Z" }],
+  models: [{ id: "m", providerId: "p", providerDisplayName: "Provider", providerEnabled: true, displayName: "Model", description: "", baseUrl: "https://old.example.test/v1", model: "model-a", contextWindowTokens: 32768, supportsVision: false, hasApiKey: true, enabled: true, effectiveEnabled: true, configured: true, isDefault: true, updatedAt: "2026-10-29T00:00:00Z" }],
 };
 
 let host: HTMLDivElement, root: Root;

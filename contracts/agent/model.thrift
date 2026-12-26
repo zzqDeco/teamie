@@ -30,4 +30,5 @@ struct PingResponse {
   3: optional bool enabled
   4: optional i64 contextWindowTokens
   5: optional string modelConfigId
+  6: optional bool supportsVision
 }

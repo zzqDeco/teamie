@@ -4,7 +4,7 @@ set -euo pipefail
 : "${POSTGRES_CONTAINER_ID:?disposable CI PostgreSQL container ID required}"
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
-pg=(docker exec -i "$POSTGRES_CONTAINER_ID" env PGOPTIONS="-c teamie.runtime_writer_schema=16")
+pg=(docker exec -i "$POSTGRES_CONTAINER_ID" env PGOPTIONS="-c teamie.runtime_writer_schema=17")
 "${pg[@]}" env TEAMIE_VERIFY_DB_CREDENTIALS=1 POSTGRES_IDENTITY_PASSWORD=ci-identity-disposable-password \
   POSTGRES_CHAT_PASSWORD=ci-chat-disposable-password POSTGRES_MARKETPLACE_PASSWORD=ci-marketplace-disposable-password \
   POSTGRES_PUSH_PASSWORD=ci-push-disposable-password \
@@ -142,7 +142,7 @@ SQL
   if [[ $suffix == agent_runtime ]]; then
     # Exercise the actual embedded forward migrations, not a synthetic ledger.
     {
-      echo "SET teamie.runtime_writer_schema='16';"
+      echo "SET teamie.runtime_writer_schema='17';"
       cat services/agent-runtime/internal/infra/pg/migrations/*.sql
     } | "${pg[@]}" psql -U postgres -d teamie_agent_runtime -v ON_ERROR_STOP=1 >/dev/null
     runtime_context_budget=$(cat ops/fixtures/runtime-context-budget-v1.json)
@@ -223,9 +223,9 @@ SQL
     "${pg[@]}" psql -U postgres -d teamie_gateway -v ON_ERROR_STOP=1 <<'SQL'
 INSERT INTO gateway_providers(id,display_name,base_url,encrypted_key,enabled)
 VALUES('restore-provider','Restore Provider','https://1.1.1.1/v1',decode('00fffe80890a0d','hex'),true);
-INSERT INTO gateway_models(id,provider_id,display_name,description,model,context_window_tokens,enabled)
-VALUES('restore-model-a','restore-provider','Model A','Primary model','gpt-restore-a',32768,true),
-      ('restore-model-b','restore-provider','Model B','Secondary model','gpt-restore-b',131072,false);
+INSERT INTO gateway_models(id,provider_id,display_name,description,model,context_window_tokens,enabled,supports_vision)
+VALUES('restore-model-a','restore-provider','Model A','Primary model','gpt-restore-a',32768,true,true),
+      ('restore-model-b','restore-provider','Model B','Secondary model','gpt-restore-b',131072,false,false);
 INSERT INTO gateway_model_tests(model_id,ok,tested_at,latency_ms,error_code,model_updated_at,provider_updated_at)
 VALUES('restore-model-a',true,'2026-11-07T00:00:00Z',42,NULL,'2026-11-07T00:00:00Z','2026-11-07T00:00:00Z'),
       ('restore-model-b',false,'2026-11-07T00:01:00Z',150,'provider_auth_failed','2026-11-07T00:00:00Z','2026-11-07T00:00:00Z');
@@ -308,7 +308,7 @@ SQL
 SELECT (SELECT string_agg(version::text,',' ORDER BY version) FROM agent_runtime_schema_migrations)||':'||r.context_profile||':'||(r.context_budget=:'frozen_budget'::jsonb)::text||':'||encode(a.content,'hex')||':'||(a.sources->0->>'eventId')||':'||a.source_event_seq||':'||c.model_step||':'||c.error_code||':'||c.streaming::text||':'||(c.decision_json=jsonb_build_object('version',1,'action','compact_prefix','budget',:'frozen_budget'::jsonb))::text FROM runtime_runs r JOIN runtime_context_artifacts a ON a.run_id=r.id JOIN runtime_context_recoveries c ON c.run_id=r.id WHERE r.id='20000000-0000-4000-8000-000000000001';
 SQL
 )
-    [[ $actual == '1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16:teamie-context-v038:true:00fffe80890a0d:42:42:2:context_overflow:true:true' ]] || { echo 'Runtime frozen policy, context archive, source references and recovery tape restore failed.' >&2; exit 1; }
+    [[ $actual == '1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17:teamie-context-v038:true:00fffe80890a0d:42:42:2:context_overflow:true:true' ]] || { echo 'Runtime frozen policy, context archive, source references and recovery tape restore failed.' >&2; exit 1; }
     actual=$("${pg[@]}" psql -U postgres -d restore_agent_runtime -At -v ON_ERROR_STOP=1 -v frozen_budget="$runtime_context_budget" <<'SQL'
 SELECT context_budget=(:'frozen_budget'::jsonb||'{"fileDelivery":true,"structuredMentions":true}'::jsonb) FROM runtime_runs WHERE input_key='restore-file-policy';
 SQL
@@ -382,8 +382,8 @@ SQL
   fi
   if [[ $suffix == gateway ]]; then
     actual=$("${pg[@]}" psql -U postgres -d restore_gateway -At -v ON_ERROR_STOP=1 -c \
-      "SELECT (SELECT string_agg(version::text,',' ORDER BY version) FROM gateway_schema_migrations)||':'||encode(p.encrypted_key,'hex')||':'||(SELECT string_agg(m.id||'='||m.model||':'||m.context_window_tokens||':'||m.enabled::text,',' ORDER BY m.id) FROM gateway_models m WHERE m.provider_id=p.id)||':'||(SELECT default_model_id FROM gateway_model_routing WHERE id=true)||':'||(SELECT encode(encrypted_key,'hex')||':'||enabled::text FROM gateway_web_search_config WHERE id=true)||':'||(SELECT string_agg(model_id||'='||ok::text||':'||coalesce(error_code,'ok')||':'||latency_ms,',' ORDER BY model_id) FROM gateway_model_tests)||':'||(SELECT provider_id||','||model_id||','||requested_model_id||','||is_fallback::text||','||call_kind||','||retry_count||','||queue_wait_ms||','||coalesce(first_token_ms::text,'null') FROM gateway_usage WHERE run_id='run-1') FROM gateway_providers p WHERE p.id='restore-provider';")
-    [[ $actual == '1,2,3,4,5,6,7,8:00fffe80890a0d:restore-model-a=gpt-restore-a:32768:true,restore-model-b=gpt-restore-b:131072:false:restore-model-a:aabbccddeeff00:true:restore-model-a=true:ok:42,restore-model-b=false:provider_auth_failed:150:restore-provider,restore-model-a,restore-model-b,true,stream,1,35,210' ]] || { echo 'Gateway provider, multi-model catalog, routing, connection test diagnostics, usage telemetry and encrypted secret restore verification failed.' >&2; exit 1; }
+      "SELECT (SELECT string_agg(version::text,',' ORDER BY version) FROM gateway_schema_migrations)||':'||encode(p.encrypted_key,'hex')||':'||(SELECT string_agg(m.id||'='||m.model||':'||m.context_window_tokens||':'||m.enabled::text||':'||m.supports_vision::text,',' ORDER BY m.id) FROM gateway_models m WHERE m.provider_id=p.id)||':'||(SELECT default_model_id FROM gateway_model_routing WHERE id=true)||':'||(SELECT encode(encrypted_key,'hex')||':'||enabled::text FROM gateway_web_search_config WHERE id=true)||':'||(SELECT string_agg(model_id||'='||ok::text||':'||coalesce(error_code,'ok')||':'||latency_ms,',' ORDER BY model_id) FROM gateway_model_tests)||':'||(SELECT provider_id||','||model_id||','||requested_model_id||','||is_fallback::text||','||call_kind||','||retry_count||','||queue_wait_ms||','||coalesce(first_token_ms::text,'null') FROM gateway_usage WHERE run_id='run-1') FROM gateway_providers p WHERE p.id='restore-provider';")
+    [[ $actual == '1,2,3,4,5,6,7,8,9:00fffe80890a0d:restore-model-a=gpt-restore-a:32768:true:true,restore-model-b=gpt-restore-b:131072:false:false:restore-model-a:aabbccddeeff00:true:restore-model-a=true:ok:42,restore-model-b=false:provider_auth_failed:150:restore-provider,restore-model-a,restore-model-b,true,stream,1,35,210' ]] || { echo 'Gateway provider, multi-model catalog, routing, connection test diagnostics, usage telemetry and encrypted secret restore verification failed.' >&2; exit 1; }
   fi
   # Ordinary owners may not connect to another service's database.
   if "${pg[@]}" env PGPASSWORD=ci-identity-disposable-password psql -h 127.0.0.1 -U teamie_identity -d teamie_gateway -c 'SELECT 1' >/dev/null 2>&1; then

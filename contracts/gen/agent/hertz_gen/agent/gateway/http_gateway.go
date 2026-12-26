@@ -361,6 +361,7 @@ type AdminModelProfileDTO struct {
 	ProviderEnabled     bool           `thrift:"providerEnabled,14,required" json:"providerEnabled"`
 	EffectiveEnabled    bool           `thrift:"effectiveEnabled,15,required" json:"effectiveEnabled"`
 	LastTest            *ModelLastTest `thrift:"lastTest,16,optional" json:"lastTest,omitempty"`
+	SupportsVision      bool           `thrift:"supportsVision,17,required" json:"supportsVision"`
 }
 
 func NewAdminModelProfileDTO() *AdminModelProfileDTO {
@@ -439,6 +440,10 @@ func (p *AdminModelProfileDTO) GetLastTest() (v *ModelLastTest) {
 	return p.LastTest
 }
 
+func (p *AdminModelProfileDTO) GetSupportsVision() (v bool) {
+	return p.SupportsVision
+}
+
 func (p *AdminModelProfileDTO) IsSetLastTest() bool {
 	return p.LastTest != nil
 }
@@ -473,6 +478,7 @@ type PublicModelOptionDTO struct {
 	Description         string `thrift:"description,3,required" json:"description"`
 	ContextWindowTokens int64  `thrift:"contextWindowTokens,4,required" json:"contextWindowTokens"`
 	IsDefault           bool   `thrift:"isDefault,5,required" json:"isDefault"`
+	SupportsVision      bool   `thrift:"supportsVision,6,required" json:"supportsVision"`
 }
 
 func NewPublicModelOptionDTO() *PublicModelOptionDTO {
@@ -500,6 +506,10 @@ func (p *PublicModelOptionDTO) GetContextWindowTokens() (v int64) {
 
 func (p *PublicModelOptionDTO) GetIsDefault() (v bool) {
 	return p.IsDefault
+}
+
+func (p *PublicModelOptionDTO) GetSupportsVision() (v bool) {
+	return p.SupportsVision
 }
 
 func (p *PublicModelOptionDTO) String() string {
@@ -975,6 +985,7 @@ type CreateAdminModelProfileReq struct {
 	Enabled             bool    `thrift:"enabled,7,required" json:"enabled"`
 	ContextWindowTokens *int64  `thrift:"contextWindowTokens,8,optional" json:"contextWindowTokens,omitempty"`
 	ProviderId          string  `thrift:"providerId,10,required" json:"providerId"`
+	SupportsVision      *bool   `thrift:"supportsVision,11,optional" json:"supportsVision,omitempty"`
 }
 
 func NewCreateAdminModelProfileReq() *CreateAdminModelProfileReq {
@@ -1032,6 +1043,15 @@ func (p *CreateAdminModelProfileReq) GetProviderId() (v string) {
 	return p.ProviderId
 }
 
+var CreateAdminModelProfileReq_SupportsVision_DEFAULT bool
+
+func (p *CreateAdminModelProfileReq) GetSupportsVision() (v bool) {
+	if !p.IsSetSupportsVision() {
+		return CreateAdminModelProfileReq_SupportsVision_DEFAULT
+	}
+	return *p.SupportsVision
+}
+
 func (p *CreateAdminModelProfileReq) IsSetID() bool {
 	return p.ID != nil
 }
@@ -1046,6 +1066,10 @@ func (p *CreateAdminModelProfileReq) IsSetDescription() bool {
 
 func (p *CreateAdminModelProfileReq) IsSetContextWindowTokens() bool {
 	return p.ContextWindowTokens != nil
+}
+
+func (p *CreateAdminModelProfileReq) IsSetSupportsVision() bool {
+	return p.SupportsVision != nil
 }
 
 func (p *CreateAdminModelProfileReq) String() string {
@@ -1063,6 +1087,7 @@ type UpdateAdminModelProfileReq struct {
 	Enabled             *bool   `thrift:"enabled,8,optional" json:"enabled,omitempty"`
 	ContextWindowTokens *int64  `thrift:"contextWindowTokens,9,optional" json:"contextWindowTokens,omitempty"`
 	ProviderId          *string `thrift:"providerId,11,optional" json:"providerId,omitempty"`
+	SupportsVision      *bool   `thrift:"supportsVision,12,optional" json:"supportsVision,omitempty"`
 }
 
 func NewUpdateAdminModelProfileReq() *UpdateAdminModelProfileReq {
@@ -1130,6 +1155,15 @@ func (p *UpdateAdminModelProfileReq) GetProviderId() (v string) {
 	return *p.ProviderId
 }
 
+var UpdateAdminModelProfileReq_SupportsVision_DEFAULT bool
+
+func (p *UpdateAdminModelProfileReq) GetSupportsVision() (v bool) {
+	if !p.IsSetSupportsVision() {
+		return UpdateAdminModelProfileReq_SupportsVision_DEFAULT
+	}
+	return *p.SupportsVision
+}
+
 func (p *UpdateAdminModelProfileReq) IsSetDisplayName() bool {
 	return p.DisplayName != nil
 }
@@ -1152,6 +1186,10 @@ func (p *UpdateAdminModelProfileReq) IsSetContextWindowTokens() bool {
 
 func (p *UpdateAdminModelProfileReq) IsSetProviderId() bool {
 	return p.ProviderId != nil
+}
+
+func (p *UpdateAdminModelProfileReq) IsSetSupportsVision() bool {
+	return p.SupportsVision != nil
 }
 
 func (p *UpdateAdminModelProfileReq) String() string {

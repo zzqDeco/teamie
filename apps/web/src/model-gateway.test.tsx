@@ -268,6 +268,7 @@ describe("model gateway settings page", () => {
           baseUrl: "https://model.example.test/v1",
           model: "gpt-4o",
           contextWindowTokens: 32768,
+          supportsVision: true,
           hasApiKey: true,
           enabled: true,
           effectiveEnabled: true,
@@ -285,6 +286,7 @@ describe("model gateway settings page", () => {
           baseUrl: "https://model.example.test/v1",
           model: "gpt-4o-mini",
           contextWindowTokens: 131072,
+          supportsVision: false,
           hasApiKey: true,
           enabled: true,
           effectiveEnabled: true,
@@ -363,6 +365,13 @@ describe("model gateway settings page", () => {
     expect(modelResults[0]!.textContent).toContain("gpt-4o · 38 ms");
     expect(modelResults[1]!.textContent).toContain("gpt-4o-mini · 24 ms");
 
+    // Vision capability badge appears only on models with supportsVision: true.
+    const modelCards = [
+      ...document.body.querySelectorAll<HTMLElement>(".gateway-model-card"),
+    ];
+    expect(modelCards[0]!.textContent).toContain("支持识图");
+    expect(modelCards[1]!.textContent).not.toContain("支持识图");
+
     // Adding a third model from the provider card pre-selects openai-main without asking for baseUrl or apiKey.
     const addModelInCard = [
       ...providerCards[0]!.querySelectorAll<HTMLButtonElement>("button"),
@@ -375,6 +384,7 @@ describe("model gateway settings page", () => {
     expect(document.querySelector('[name="profileApiKey"]')).toBeNull();
     await type('[name="profileDisplayName"]', "o3-mini");
     await type('[name="profileModel"]', "o3-mini");
+    await click(find('[name="profileSupportsVision"]'));
     await act(async () => {
       find<HTMLFormElement>(".gateway-model-profile-form").requestSubmit();
     });
@@ -383,6 +393,7 @@ describe("model gateway settings page", () => {
       displayName: "o3-mini",
       model: "o3-mini",
       enabled: true,
+      supportsVision: true,
       contextWindowTokens: 16384,
     });
 
@@ -463,6 +474,7 @@ describe("model gateway settings page", () => {
           baseUrl: "https://model.example.test/v1",
           model: "gpt-4o",
           contextWindowTokens: 32768,
+          supportsVision: true,
           hasApiKey: true,
           enabled: true,
           effectiveEnabled: true,
@@ -485,6 +497,7 @@ describe("model gateway settings page", () => {
           baseUrl: "https://model.example.test/v1",
           model: "gpt-4o-mini",
           contextWindowTokens: 131072,
+          supportsVision: false,
           hasApiKey: true,
           enabled: true,
           effectiveEnabled: true,

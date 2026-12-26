@@ -143,6 +143,10 @@ func humanPresenceV2Instruction(def *wire.AgentDefinition, budget ContextBudgetS
 		}
 	}
 	b.WriteByte('\n')
+	if budget.Vision {
+		b.WriteString(visionGuidanceText)
+		b.WriteByte('\n')
+	}
 
 	b.WriteString(humanPresenceV2Footer)
 	return b.String()

@@ -27,8 +27,8 @@ import (
 )
 
 func TestHumanPresenceV3PreservesV1AndV2ByteForByteAndNormalizesSnapshots(t *testing.T) {
-	if runtimeSchemaVersion != 16 || !strings.Contains(pg.SchemaV16SQL, "< 16") || !strings.Contains(pg.SchemaV16SQL, "VALUES(16)") {
-		t.Fatalf("expected RuntimeSchemaVersion=16 and 016_human_presence_v3.sql writer fence, got version=%d", runtimeSchemaVersion)
+	if runtimeSchemaVersion < 16 || !strings.Contains(pg.SchemaV16SQL, "< 16") || !strings.Contains(pg.SchemaV16SQL, "VALUES(16)") {
+		t.Fatalf("expected RuntimeSchemaVersion>=16 and 016_human_presence_v3.sql writer fence, got version=%d", runtimeSchemaVersion)
 	}
 	def := &wire.AgentDefinition{
 		Id:          "agent-v3-compat",

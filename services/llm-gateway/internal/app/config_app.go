@@ -62,6 +62,7 @@ type PingStatus struct {
 	Enabled             *bool
 	ContextWindowTokens *int64
 	ModelConfigID       *string
+	SupportsVision      *bool
 }
 
 // CreateModelProfileInput holds the command to create a new model profile under an existing provider.
@@ -72,6 +73,7 @@ type CreateModelProfileInput struct {
 	Description         string
 	Model               string
 	Enabled             bool
+	SupportsVision      bool
 	ContextWindowTokens *int64
 }
 
@@ -83,6 +85,7 @@ type UpdateModelProfileInput struct {
 	Description         *string
 	Model               *string
 	Enabled             *bool
+	SupportsVision      *bool
 	ContextWindowTokens *int64
 }
 
@@ -114,6 +117,7 @@ func (s *Service) Ping(ctx context.Context, serviceToken string, modelIDs ...str
 	}
 	resolved := c.ResolveModel(requestedModelID)
 	configured, enabled := resolved.Configured(), resolved.Enabled
+	supportsVision := resolved.SupportsVision
 	cw := resolved.ContextWindow()
 	var configID *string
 	if id := resolved.CountingConfigID(); id != "" {
@@ -125,6 +129,7 @@ func (s *Service) Ping(ctx context.Context, serviceToken string, modelIDs ...str
 		Enabled:             &enabled,
 		ContextWindowTokens: &cw,
 		ModelConfigID:       configID,
+		SupportsVision:      &supportsVision,
 	}
 }
 
@@ -196,6 +201,7 @@ func (s *Service) CreateModelProfile(ctx context.Context, in CreateModelProfileI
 			Model:               in.Model,
 			ContextWindowTokens: cw,
 			Enabled:             in.Enabled,
+			SupportsVision:      in.SupportsVision,
 			CreatedAt:           now,
 			UpdatedAt:           now,
 		}
@@ -294,6 +300,10 @@ func (s *Service) UpdateModelProfile(ctx context.Context, in UpdateModelProfileI
 		}
 		if in.Enabled != nil && m.Enabled != *in.Enabled {
 			m.Enabled = *in.Enabled
+			changed = true
+		}
+		if in.SupportsVision != nil && m.SupportsVision != *in.SupportsVision {
+			m.SupportsVision = *in.SupportsVision
 			changed = true
 		}
 		if changed {

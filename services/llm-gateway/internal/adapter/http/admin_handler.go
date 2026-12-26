@@ -32,6 +32,7 @@ func (a *Adapter) GetModelCatalog(ctx context.Context, _ *gatewaygen.GetModelCat
 			Description:         m.Description,
 			ContextWindowTokens: m.ContextWindow(),
 			IsDefault:           m.ID == effDefault,
+			SupportsVision:      m.SupportsVision,
 		})
 	}
 	resp := &gatewaygen.ModelCatalogResp{
@@ -134,6 +135,7 @@ func (a *Adapter) CreateAdminModelProfile(ctx context.Context, req *gatewaygen.C
 		Description:         req.GetDescription(),
 		Model:               req.Model,
 		Enabled:             req.Enabled,
+		SupportsVision:      req.GetSupportsVision(),
 		ContextWindowTokens: req.ContextWindowTokens,
 	})
 	if err != nil {
@@ -153,6 +155,7 @@ func (a *Adapter) UpdateAdminModelProfile(ctx context.Context, req *gatewaygen.U
 		Description:         req.Description,
 		Model:               req.Model,
 		Enabled:             req.Enabled,
+		SupportsVision:      req.SupportsVision,
 		ContextWindowTokens: req.ContextWindowTokens,
 	})
 	if err != nil {

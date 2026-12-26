@@ -52,6 +52,7 @@ type ContextBudgetSnapshot struct {
 	ConversationalStyle  bool   `json:"conversationalStyle,omitempty"`
 	HumanPresenceV2      bool   `json:"humanPresenceV2,omitempty"`
 	HumanPresenceV3      bool   `json:"humanPresenceV3,omitempty"`
+	Vision               bool   `json:"vision,omitempty"`
 }
 
 // MakeContextBudgetSnapshot creates a new ContextBudgetSnapshot for the current budget version.
@@ -120,6 +121,7 @@ func ParseContextBudgetSnapshot(raw json.RawMessage) (ContextBudgetSnapshot, err
 	expected.ConversationalStyle = budget.ConversationalStyle
 	expected.HumanPresenceV2 = budget.HumanPresenceV2
 	expected.HumanPresenceV3 = budget.HumanPresenceV3
+	expected.Vision = budget.Vision
 	if err != nil || budget != expected {
 		return budget, errors.New("unsupported context budget snapshot")
 	}

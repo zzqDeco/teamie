@@ -59,6 +59,9 @@ func (p Provider) nativeModel(ctx context.Context, c domain.ResolvedModel, key, 
 			return nil, nil, nil, domain.Err(400, "invalid_request", "Invalid message role")
 		}
 	}
+	if err := validateVisionBlocks(input, c.SupportsVision); err != nil {
+		return nil, nil, nil, err
+	}
 	if len(options.Tools) > domain.MaxTools || len(options.DeferredTools) > 0 || options.ToolSearchTool != nil {
 		return nil, nil, nil, domain.Err(400, "invalid_request", "Unsupported tool manifest")
 	}
@@ -292,6 +295,65 @@ func (g *providerBoundary) RoundTrip(request *http.Request) (*http.Response, err
 	response.Body = io.NopCloser(bytes.NewReader(body))
 	response.ContentLength = int64(len(body))
 	return response, nil
+}
+
+func validateImagePayload(img *schema.UserInputImage) error {
+	if img == nil {
+		return domain.Err(400, "invalid_request", "Invalid image content block")
+	}
+	if strings.TrimSpace(img.URL) != "" {
+		return domain.Err(400, "invalid_request", "External image URLs are not supported")
+	}
+	if !domain.ValidVisionMIMEType(img.MIMEType) {
+		return domain.Err(400, "invalid_request", "Unsupported image MIME type")
+	}
+	if len(img.Base64Data) == 0 || len(img.Base64Data) > domain.MaxVisionBase64Bytes {
+		return domain.Err(400, "invalid_request", "Image payload size exceeds limit")
+	}
+	return nil
+}
+
+func validateVisionBlocks(input []*schema.AgenticMessage, supportsVision bool) error {
+	imageCount := 0
+	for _, msg := range input {
+		if msg == nil {
+			continue
+		}
+		for _, block := range msg.ContentBlocks {
+			if block == nil {
+				continue
+			}
+			if block.Type == schema.ContentBlockTypeUserInputImage || block.UserInputImage != nil {
+				imageCount++
+				if imageCount > domain.MaxVisionImagesPerRequest {
+					return domain.Err(400, "invalid_request", "At most 4 images per request are supported")
+				}
+				if err := validateImagePayload(block.UserInputImage); err != nil {
+					return err
+				}
+			}
+			if block.FunctionToolResult != nil {
+				for _, part := range block.FunctionToolResult.Content {
+					if part == nil {
+						continue
+					}
+					if part.Type == schema.FunctionToolResultContentBlockTypeImage || part.Image != nil {
+						imageCount++
+						if imageCount > domain.MaxVisionImagesPerRequest {
+							return domain.Err(400, "invalid_request", "At most 4 images per request are supported")
+						}
+						if err := validateImagePayload(part.Image); err != nil {
+							return err
+						}
+					}
+				}
+			}
+		}
+	}
+	if imageCount > 0 && !supportsVision {
+		return domain.Err(400, "vision_not_supported", "Selected model does not support image inputs")
+	}
+	return nil
 }
 
 func guardUnary(body []byte, key string) error {

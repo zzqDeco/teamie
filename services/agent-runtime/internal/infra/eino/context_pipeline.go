@@ -26,6 +26,7 @@ type ContextPipelineConfig struct {
 	AgentName         string
 	AgentDescription  string
 	Clock             func() time.Time
+	LoadVisionImage   func(context.Context, *Run, string) (*savedVisionImagePayload, error)
 }
 
 type contextSummarizer interface {
@@ -273,7 +274,7 @@ func (p *ContextPipeline) prepareModelInput(ctx context.Context, messages []*sch
 	if p == nil || !p.cfg.Budget.HumanPresenceV3 || len(messages) == 0 {
 		return messages, nil
 	}
-	clean := stripHumanPresenceV3TailAnchors(messages)
+	clean := stripHumanPresenceV3TailAnchors(stripEphemeralVisionMessages(messages))
 	targetIdx := -1
 	for i := len(clean) - 1; i >= 0; i-- {
 		msg := clean[i]
@@ -313,27 +314,61 @@ func (p *ContextPipeline) PrepareModelInput(ctx context.Context, messages []*sch
 	return prepared
 }
 
+func (p *ContextPipeline) appendVisionIfFits(ctx context.Context, messages []*schema.AgenticMessage, tools, deferred []*schema.ToolInfo) ([]*schema.AgenticMessage, error) {
+	if p == nil || !p.cfg.Budget.Vision || p.cfg.LoadVisionImage == nil || len(messages) == 0 {
+		return messages, nil
+	}
+	for maxImages := maxVisionImagesPerTurn; maxImages >= 1; maxImages-- {
+		visionMsg, err := hydrateCurrentTurnVisionMessage(ctx, messages, p.cfg.LoadVisionImage, maxImages)
+		if err != nil {
+			return nil, err
+		}
+		if visionMsg == nil {
+			return messages, nil
+		}
+		candidate := append(append([]*schema.AgenticMessage(nil), messages...), visionMsg)
+		if p.cfg.Budget.InputTokenLimit <= 0 {
+			return candidate, nil
+		}
+		m, mErr := p.measureMainContext(ctx, candidate, tools, deferred)
+		if mErr == nil && p.cfg.Budget.fits(m) {
+			return candidate, nil
+		}
+	}
+	return messages, nil
+}
+
 func (p *ContextPipeline) applyTailAnchorIfFits(ctx context.Context, state *adk.TypedChatModelAgentState[*schema.AgenticMessage]) (*adk.TypedChatModelAgentState[*schema.AgenticMessage], error) {
-	if p == nil || state == nil || !p.cfg.Budget.HumanPresenceV3 || len(state.Messages) == 0 {
+	if p == nil || state == nil || len(state.Messages) == 0 {
 		return state, nil
 	}
-	anchored, err := p.prepareModelInput(ctx, state.Messages)
+	nextMessages := state.Messages
+	if p.cfg.Budget.HumanPresenceV3 {
+		anchored, err := p.prepareModelInput(ctx, nextMessages)
+		if err != nil {
+			return nil, err
+		}
+		if p.cfg.Budget.InputTokenLimit <= 0 {
+			nextMessages = anchored
+		} else if m, err := p.measureMainContext(ctx, anchored, state.ToolInfos, state.DeferredToolInfos); err == nil && p.cfg.Budget.fits(m) {
+			nextMessages = anchored
+		}
+	}
+	withVision, err := p.appendVisionIfFits(ctx, nextMessages, state.ToolInfos, state.DeferredToolInfos)
 	if err != nil {
 		return nil, err
 	}
-	if p.cfg.Budget.InputTokenLimit > 0 {
-		if m, err := p.measureMainContext(ctx, anchored, state.ToolInfos, state.DeferredToolInfos); err != nil || !p.cfg.Budget.fits(m) {
-			return state, nil
-		}
+	if len(withVision) == len(state.Messages) && !p.cfg.Budget.HumanPresenceV3 {
+		return state, nil
 	}
 	out := *state
-	out.Messages = anchored
+	out.Messages = withVision
 	return &out, nil
 }
 
 func (p *ContextPipeline) BeforeModelRewriteState(ctx context.Context, state *adk.TypedChatModelAgentState[*schema.AgenticMessage], mc *adk.TypedModelContext[*schema.AgenticMessage]) (context.Context, *adk.TypedChatModelAgentState[*schema.AgenticMessage], error) {
 	copyState := *state
-	copyState.Messages = stripHumanPresenceV3TailAnchors(state.Messages)
+	copyState.Messages = stripHumanPresenceV3TailAnchors(stripEphemeralVisionMessages(state.Messages))
 	copyState.ToolInfos = contextToolInfos(state.ToolInfos, p.cfg.Budget)
 	copyState.DeferredToolInfos = contextToolInfos(state.DeferredToolInfos, p.cfg.Budget)
 	state = &copyState
@@ -448,7 +483,7 @@ func (p *ContextPipeline) RetryConfig() *adk.TypedModelRetryConfig[*schema.Agent
 			}
 			usageState.setAdmissionConfig(configID, entryMode)
 		}
-		cleanRetryInputs := stripHumanPresenceV3TailAnchors(retry.InputMessages)
+		cleanRetryInputs := stripHumanPresenceV3TailAnchors(stripEphemeralVisionMessages(retry.InputMessages))
 		msgs, err := p.compactStage(retryCtx, cleanRetryInputs, opts.Tools, true, opts.DeferredTools)
 		if err != nil {
 			usageState.clearAdmissionConfig()
@@ -484,7 +519,21 @@ func (p *ContextPipeline) RetryConfig() *adk.TypedModelRetryConfig[*schema.Agent
 				modified = anchored
 			}
 		}
-		return &adk.TypedRetryDecision[*schema.AgenticMessage]{Retry: true, ModifiedInputMessages: modified, PersistModifiedInputMessages: true, RejectReason: "context_overflow"}
+		persistModified := true
+		if p.cfg.Budget.Vision && p.cfg.LoadVisionImage != nil {
+			withVision, vErr := p.appendVisionIfFits(retryCtx, modified, opts.Tools, opts.DeferredTools)
+			if vErr != nil {
+				usageState.clearAdmissionConfig()
+				return &adk.TypedRetryDecision[*schema.AgenticMessage]{RewriteError: vErr}
+			}
+			if len(withVision) != len(modified) {
+				modified = withVision
+				// emitContextReplacement already durably saved the compacted non-vision messages;
+				// keep PersistModifiedInputMessages false so ephemeral base64 images never enter runtime_session_events.
+				persistModified = false
+			}
+		}
+		return &adk.TypedRetryDecision[*schema.AgenticMessage]{Retry: true, ModifiedInputMessages: modified, PersistModifiedInputMessages: persistModified, RejectReason: "context_overflow"}
 	}}
 }
 
@@ -516,7 +565,7 @@ func contextUnits(messages []*schema.AgenticMessage) [][]*schema.AgenticMessage 
 }
 
 func isContextRequest(msg *schema.AgenticMessage) bool {
-	if msg == nil || msg.Role != schema.AgenticRoleTypeUser || hasToolResults(msg) || isContextSummary(msg) {
+	if msg == nil || msg.Role != schema.AgenticRoleTypeUser || hasToolResults(msg) || isContextSummary(msg) || isEphemeralVisionMessage(msg) {
 		return false
 	}
 	if msg.Extra["teamie_context_data"] == contextProfileV1 {
