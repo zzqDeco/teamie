@@ -90,7 +90,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-runner_image=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["images"].get("sandbox-runner",""))' "$current/release-manifest.json")
+runner_image=${TEAMIE_BACKUP_RUNNER_IMAGE:-$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["images"].get("sandbox-runner",""))' "$current/release-manifest.json")}
 if [[ $quiesce_agents == 1 && -n $runner_image ]]; then
   "${COMPOSE[@]}" stop --timeout 30 agent-runtime sandbox
   quiesced=1

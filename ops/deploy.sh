@@ -73,6 +73,15 @@ python3 "$manifest_tool" registry-login "$manifest"
 COMPOSE_PARALLEL_LIMIT=4 "${COMPOSE[@]}" pull --quiet
 runner_image=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["images"].get("sandbox-runner",""))' "$manifest")
 if [[ -n $runner_image ]]; then docker pull --quiet "$runner_image" >/dev/null; fi
+current_runner_image=""
+if [[ -f $current/release-manifest.json ]]; then
+  current_runner_image=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["images"].get("sandbox-runner",""))' "$current/release-manifest.json")
+  if [[ -n $current_runner_image && $current_runner_image != "$runner_image" ]] && ! docker image inspect "$current_runner_image" >/dev/null 2>&1; then
+    if [[ -n $runner_image && ${current_runner_image%%/*} == "${runner_image%%/*}" ]]; then
+      docker pull --quiet "$current_runner_image" >/dev/null
+    fi
+  fi
+fi
 # Already-pulled immutable digests do not require persisted registry credentials.
 rm -rf -- "$DOCKER_CONFIG"
 unset DOCKER_CONFIG
@@ -89,7 +98,15 @@ if [[ $tls_mode == files ]]; then
 fi
 
 if [[ -f $current/release-manifest.json ]]; then
-  TEAMIE_DEPLOY_LOCK_HELD=1 "$current/recipe/ops/backup.sh"
+  backup_runner_override=""
+  if [[ -n $current_runner_image && -n $runner_image ]] && ! docker image inspect "$current_runner_image" >/dev/null 2>&1; then
+    backup_runner_override=$runner_image
+  fi
+  if [[ -n $backup_runner_override ]]; then
+    TEAMIE_DEPLOY_LOCK_HELD=1 TEAMIE_BACKUP_RUNNER_IMAGE="$backup_runner_override" "$current/recipe/ops/backup.sh"
+  else
+    TEAMIE_DEPLOY_LOCK_HELD=1 "$current/recipe/ops/backup.sh"
+  fi
 fi
 
 restore_previous() {

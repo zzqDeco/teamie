@@ -390,6 +390,16 @@ if args[0]=="login":
         sys.exit(1)
 elif args[0]=="compose" and args[-3:]==["config","--format","json"]:
     sys.stdout.write(pathlib.Path(os.environ["FAKE_COMPOSE"]).read_text())
+elif os.environ.get("ALLOW_PULLS")=="1":
+    cfg=os.environ.get("DOCKER_CONFIG","")
+    has_auth=bool(cfg and (pathlib.Path(cfg)/"config.json").exists())
+    if args[0]=="image" and len(args)>=2 and args[1]=="inspect":
+        sys.exit(1)
+    if "pull" in args:
+        with (root/"pulls.jsonl").open("a") as f:
+            f.write(json.dumps({"args":args,"hasAuth":has_auth})+"\\n")
+        sys.exit(0)
+    sys.exit(99)
 elif "pull" in args:
     sys.exit(42)  # Stop before rollout: these tests never run a real container.
 else:
@@ -458,6 +468,50 @@ else:
             self.assertEqual(list((host / "state").glob("deploy-*")), [])
             login = json.loads((root / "login.json").read_text())
             self.assertFalse(Path(login["config"]).exists())
+
+    def test_apply_pulls_pruned_current_sandbox_runner_on_same_registry_before_deleting_auth(self):
+        for same_registry in (True, False):
+            with self.subTest(same_registry=same_registry), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                target = release(True, "v0.5.10", "a" * 40)
+                target["images"]["sandbox-runner"] = PRIVATE + "/" + NAMESPACE + "/teamie-sandbox-runner@sha256:" + "9" * 64
+                current = release(same_registry, "v0.5.8", "b" * 40)
+                current["images"]["sandbox-runner"] = (
+                    (PRIVATE + "/" + NAMESPACE + "/teamie-" if same_registry else "ghcr.io/zzqdeco/teamie-")
+                    + "sandbox-runner@sha256:" + "3" * 64
+                )
+                host, recipe, env = self.harness(root, target, current)
+                backup_stub = recipe / "ops/backup.sh"
+                backup_stub.parent.mkdir(parents=True, exist_ok=True)
+                executable(backup_stub, '''#!/usr/bin/env python3
+import json,os,pathlib,sys
+root=pathlib.Path(os.environ["CAPTURE"])
+(root/"backup.json").write_text(json.dumps({
+    "dockerConfig": os.environ.get("DOCKER_CONFIG", ""),
+    "runnerOverride": os.environ.get("TEAMIE_BACKUP_RUNNER_IMAGE", ""),
+}))
+sys.exit(43)
+''')
+                result = subprocess.run(
+                    ["bash", str(OPS / "deploy.sh"), "apply", str(recipe)],
+                    input=json.dumps(credentials()),
+                    capture_output=True, text=True,
+                    env={**env, "ALLOW_PULLS": "1"},
+                )
+                self.assertEqual(result.returncode, 43, result.stderr)
+                pulls = [json.loads(line) for line in (root / "pulls.jsonl").read_text().splitlines()]
+                self.assertTrue(all(item["hasAuth"] for item in pulls))
+                pulled_images = [item["args"][-1] for item in pulls if item["args"][0] == "pull"]
+                self.assertIn(target["images"]["sandbox-runner"], pulled_images)
+                if same_registry:
+                    self.assertIn(current["images"]["sandbox-runner"], pulled_images)
+                else:
+                    self.assertNotIn(current["images"]["sandbox-runner"], pulled_images)
+                backup_state = json.loads((root / "backup.json").read_text())
+                self.assertEqual(backup_state["dockerConfig"], "")
+                self.assertEqual(backup_state["runnerOverride"], target["images"]["sandbox-runner"])
+                login = json.loads((root / "login.json").read_text())
+                self.assertFalse(Path(login["config"]).exists())
 
 
 if __name__ == "__main__": unittest.main()
