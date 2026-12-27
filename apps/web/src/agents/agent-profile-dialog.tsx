@@ -231,6 +231,7 @@ export function AgentProfileDialog({
               <option key={item.id} value={item.id}>
                 {item.displayName}
                 {item.isDefault ? " · 默认" : ""}
+                {item.supportsVision ? " · 支持识图" : ""}
                 {item.description ? ` — ${item.description}` : ""}
               </option>
             ))}

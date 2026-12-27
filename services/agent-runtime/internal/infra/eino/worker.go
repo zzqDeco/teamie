@@ -230,6 +230,7 @@ type agentWorker struct {
 	def              *wire.AgentDefinition
 	lease            *Lease
 	contextWindow    atomic.Int64
+	supportsVision   atomic.Bool
 	imc              *IM
 	reads            *readReceiptSender
 	gatewayModel     *GatewayModel
@@ -529,6 +530,11 @@ func (w *agentWorker) tick(ctx context.Context) bool {
 	ready := err == nil && ping.Ready && ping.GetConfigured() && ping.GetEnabled()
 	if ready && ping.ContextWindowTokens != nil && ping.GetContextWindowTokens() >= 4096 {
 		w.contextWindow.Store(ping.GetContextWindowTokens())
+	}
+	if ready {
+		w.supportsVision.Store(ping.GetSupportsVision())
+	} else {
+		w.supportsVision.Store(false)
 	}
 	if !ready {
 		w.stop()

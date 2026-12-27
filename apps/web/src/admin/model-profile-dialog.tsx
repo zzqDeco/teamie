@@ -39,6 +39,9 @@ export function ModelProfileDialog({
       initial?.contextWindowTokens ?? 16384,
     ),
     [enabled, setEnabled] = useState(initial?.enabled ?? true),
+    [supportsVision, setSupportsVision] = useState(
+      initial?.supportsVision ?? false,
+    ),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [dirty, setDirty] = useState(false);
@@ -55,6 +58,7 @@ export function ModelProfileDialog({
         description,
         model,
         enabled,
+        supportsVision,
         contextWindowTokens,
       });
       if (ok) onClose();
@@ -164,6 +168,13 @@ export function ModelProfileDialog({
           title="启用该模型"
           description="启用且所属服务商可用时，用户创建 Agent 时可选择此模型。"
           onChange={setEnabled}
+        />
+        <SwitchField
+          name="profileSupportsVision"
+          checked={supportsVision}
+          title="支持图片视觉理解（多模态）"
+          description="开启后，使用此模型的 Agent 可按需通过 im_view_image 查看小组、频道和私信中的图片附件。"
+          onChange={setSupportsVision}
         />
         <div className="modal-actions">
           <ModalCloseButton>取消</ModalCloseButton>

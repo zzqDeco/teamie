@@ -72,6 +72,7 @@ struct AdminModelProfileDTO {
   14: required bool providerEnabled (api.body="providerEnabled")
   15: required bool effectiveEnabled (api.body="effectiveEnabled")
   16: optional ModelLastTest lastTest (api.body="lastTest")
+  17: required bool supportsVision (api.body="supportsVision")
 }
 
 struct GetModelCatalogReq {}
@@ -82,6 +83,7 @@ struct PublicModelOptionDTO {
   3: required string description (api.body="description")
   4: required i64 contextWindowTokens (api.body="contextWindowTokens")
   5: required bool isDefault (api.body="isDefault")
+  6: required bool supportsVision (api.body="supportsVision")
 }
 
 struct ModelCatalogResp {
@@ -145,6 +147,7 @@ struct CreateAdminModelProfileReq {
   8: optional i64 contextWindowTokens (api.body="contextWindowTokens")
   // Field 9 retired: default selection is updated through the routing API.
   10: required string providerId (api.body="providerId")
+  11: optional bool supportsVision (api.body="supportsVision")
 }
 
 struct UpdateAdminModelProfileReq {
@@ -158,6 +161,7 @@ struct UpdateAdminModelProfileReq {
   9: optional i64 contextWindowTokens (api.body="contextWindowTokens")
   // Field 10 retired: default selection is updated through the routing API.
   11: optional string providerId (api.body="providerId")
+  12: optional bool supportsVision (api.body="supportsVision")
 }
 
 struct DeleteAdminModelProfileReq {

@@ -43,6 +43,7 @@ type ContextBudgetSnapshot struct {
 	ConversationalStyle  bool   `json:"conversationalStyle,omitempty"`
 	HumanPresenceV2      bool   `json:"humanPresenceV2,omitempty"`
 	HumanPresenceV3      bool   `json:"humanPresenceV3,omitempty"`
+	Vision               bool   `json:"vision,omitempty"`
 }
 
 func DefaultContextBudgetSnapshot() ContextBudgetSnapshot {
@@ -313,6 +314,12 @@ func visibleContextBytes(messages []*schema.AgenticMessage, tools, deferred []*s
 			_ = writePart("block", string(block.Type))
 			if block.UserInputText != nil {
 				total += writePart("user_text", block.UserInputText.Text)
+			}
+			if block.UserInputImage != nil {
+				total += visionImageVisibleBytes
+				_ = writePart("user_image_mime", block.UserInputImage.MIMEType)
+				_ = writePart("user_image_detail", string(block.UserInputImage.Detail))
+				_ = writePart("user_image_hash", digest([]byte(block.UserInputImage.Base64Data)))
 			}
 			if block.AssistantGenText != nil {
 				total += writePart("assistant_text", block.AssistantGenText.Text)

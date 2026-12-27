@@ -198,6 +198,7 @@ export type ModelProfileFormValue = {
   description: string;
   model: string;
   enabled: boolean;
+  supportsVision?: boolean;
   contextWindowTokens?: number;
 };
 export function modelProfileCreateInput(
@@ -223,6 +224,9 @@ export function modelProfileCreateInput(
     ...(description ? { description } : {}),
     model,
     enabled: value.enabled,
+    ...(value.supportsVision === undefined
+      ? {}
+      : { supportsVision: value.supportsVision }),
     ...(value.contextWindowTokens === undefined
       ? {}
       : { contextWindowTokens: value.contextWindowTokens }),
@@ -243,6 +247,9 @@ export function modelProfileUpdateInput(
     description: value.description.trim(),
     model,
     enabled: value.enabled,
+    ...(value.supportsVision === undefined
+      ? {}
+      : { supportsVision: value.supportsVision }),
     ...(value.contextWindowTokens === undefined
       ? {}
       : { contextWindowTokens: value.contextWindowTokens }),

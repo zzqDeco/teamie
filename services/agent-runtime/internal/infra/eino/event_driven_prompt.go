@@ -28,6 +28,9 @@ func newRunContextBudget(window int, files, mentions bool, webSearch ...bool) (j
 	if len(webSearch) > 5 && webSearch[5] {
 		budget.HumanPresenceV3 = budget.HumanPresenceV2
 	}
+	if len(webSearch) > 6 && webSearch[6] {
+		budget.Vision = true
+	}
 	return json.Marshal(budget)
 }
 

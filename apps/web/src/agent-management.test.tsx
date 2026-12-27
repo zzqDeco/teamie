@@ -277,6 +277,7 @@ describe("independent gateway configuration commands", () => {
     const createdModel = modelProfileCreateInput({
       ...model,
       id: "gpt-4o",
+      supportsVision: true,
       contextWindowTokens: 32768,
     });
     expect(createdModel).toEqual({
@@ -285,7 +286,11 @@ describe("independent gateway configuration commands", () => {
       displayName: "A",
       model: "model-a",
       enabled: true,
+      supportsVision: true,
       contextWindowTokens: 32768,
+    });
+    expect(modelProfileUpdateInput({ ...model, supportsVision: true })).toMatchObject({
+      supportsVision: true,
     });
     expect(createdModel).not.toHaveProperty("baseUrl");
     expect(createdModel).not.toHaveProperty("apiKey");

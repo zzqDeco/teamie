@@ -148,5 +148,5 @@ func (m *GatewayModel) gatewayFailure(ctx context.Context, run *Run, step int, h
 		}
 		return &ModelError{Code: code}
 	}
-	return &ModelError{Code: code, Retry: code != "invalid_request" && code != "request_too_large" && code != "context_overflow"}
+	return &ModelError{Code: code, Retry: code != "invalid_request" && code != "request_too_large" && code != "context_overflow" && code != "vision_not_supported"}
 }

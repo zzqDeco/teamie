@@ -59,6 +59,7 @@ func (s *Server) Ping(ctx context.Context, r *agent.PingRequest) (*agent.PingRes
 		Enabled:             st.Enabled,
 		ContextWindowTokens: st.ContextWindowTokens,
 		ModelConfigId:       st.ModelConfigID,
+		SupportsVision:      st.SupportsVision,
 	}, nil
 }
 

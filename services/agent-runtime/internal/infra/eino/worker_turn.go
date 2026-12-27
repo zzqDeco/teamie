@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"time"
 
 	"github.com/cloudwego/eino/adk"
 	"github.com/cloudwego/eino/adk/middlewares/summarization"
@@ -34,6 +35,12 @@ func (w *agentWorker) makeAgent(ctx context.Context) (adk.TypedAgent[*schema.Age
 		AgentID:          w.def.Id,
 		FlagsFile:        w.engine.Config.FlagsFile,
 		Authorize:        w.authorize,
+		SupportsVision: func(checkCtx context.Context) bool {
+			pc, cancel := context.WithTimeout(checkCtx, 2*time.Second)
+			defer cancel()
+			ping, pErr := safeGatewayPing(pc, w.engine.Gateway, w.engine.Config.GatewayToken, w.def.GetModelId())
+			return pErr == nil && ping != nil && ping.Ready && ping.GetConfigured() && ping.GetEnabled() && ping.GetSupportsVision()
+		},
 	}
 	if w.engine.presenceEnabled() || run.resume != nil && run.resume.Presence != nil && run.resume.Presence.Enabled {
 		imToolBuilder.Presence = w.presence
@@ -140,6 +147,13 @@ func (w *agentWorker) makeAgent(ctx context.Context) (adk.TypedAgent[*schema.Age
 			return nil, err
 		}
 		activeTools = append(activeTools, bundleTools...)
+		if budget.Vision {
+			visionTools, err := imToolBuilder.BuildVisionTools()
+			if err != nil {
+				return nil, err
+			}
+			activeTools = append(activeTools, visionTools...)
+		}
 		if presenceActive {
 			activeTools = append(activeTools, presenceTools...)
 		} else {
@@ -150,7 +164,19 @@ func (w *agentWorker) makeAgent(ctx context.Context) (adk.TypedAgent[*schema.Age
 			agentName = w.def.Name
 			agentDesc = w.def.Description
 		}
-		pipeline, err := NewContextPipeline(ctx, ContextPipelineConfig{Model: w.gatewayModel, Budget: budget, Backend: archive, ArchivePath: archive.Path, ArchiveToolPath: archive.ArchiveToolPath, ArchiveTranscript: archive.ArchiveTranscript, AgentName: agentName, AgentDescription: agentDesc})
+		pipeline, err := NewContextPipeline(ctx, ContextPipelineConfig{
+			Model:             w.gatewayModel,
+			Budget:            budget,
+			Backend:           archive,
+			ArchivePath:       archive.Path,
+			ArchiveToolPath:   archive.ArchiveToolPath,
+			ArchiveTranscript: archive.ArchiveTranscript,
+			AgentName:         agentName,
+			AgentDescription:  agentDesc,
+			LoadVisionImage: func(loadCtx context.Context, targetRun *Run, callID string) (*savedVisionImagePayload, error) {
+				return loadVisionImageFromStore(loadCtx, w.engine.Store, targetRun, callID)
+			},
+		})
 		if err != nil {
 			return nil, err
 		}
@@ -397,7 +423,7 @@ func (w *agentWorker) prepare(ctx context.Context, items []Input, resume *checkp
 		dmEnabled := runtimeFlag(w.engine.Config.FlagsFile, "im.dm.create")
 		v2Enabled := dmEnabled && runtimeFlagDefault(w.engine.Config.FlagsFile, "agents.style.human_presence.v2", true)
 		v3Enabled := v2Enabled && runtimeFlagDefault(w.engine.Config.FlagsFile, "agents.style.human_presence.v3", true)
-		budget, err = newRunContextBudget(int(w.contextWindow.Load()), runtimeFlag(w.engine.Config.FlagsFile, "agents.files.deliver.v1"), runtimeFlag(w.engine.Config.FlagsFile, "agents.mentions.v1"), runtimeFlag(w.engine.Config.FlagsFile, "agents.web.v1"), runtimeFlag(w.engine.Config.FlagsFile, "agents.schedule.v1"), dmEnabled, runtimeFlagDefault(w.engine.Config.FlagsFile, "agents.style.conversational.v1", true), v2Enabled, v3Enabled)
+		budget, err = newRunContextBudget(int(w.contextWindow.Load()), runtimeFlag(w.engine.Config.FlagsFile, "agents.files.deliver.v1"), runtimeFlag(w.engine.Config.FlagsFile, "agents.mentions.v1"), runtimeFlag(w.engine.Config.FlagsFile, "agents.web.v1"), runtimeFlag(w.engine.Config.FlagsFile, "agents.schedule.v1"), dmEnabled, runtimeFlagDefault(w.engine.Config.FlagsFile, "agents.style.conversational.v1", true), v2Enabled, v3Enabled, w.supportsVision.Load())
 		if err != nil {
 			return nil, nil, nil, err
 		}

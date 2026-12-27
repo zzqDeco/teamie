@@ -747,6 +747,7 @@ describe("Agent and model gateway boundaries", () => {
           displayName: "DeepSeek R1",
           description: "推理模型",
           contextWindowTokens: 65536,
+          supportsVision: true,
           isDefault: true,
           baseUrl: "https://never-returned-base-url.example.test/v1",
           apiKey: "sk-never-returned-secret",
@@ -799,6 +800,7 @@ describe("Agent and model gateway boundaries", () => {
           baseUrl: "https://model.example.test/v1",
           model: "deepseek-reasoner",
           contextWindowTokens: 65536,
+          supportsVision: true,
           hasApiKey: true,
           enabled: true,
           effectiveEnabled: true,
@@ -838,6 +840,7 @@ describe("Agent and model gateway boundaries", () => {
           displayName: "DeepSeek R1",
           description: "推理模型",
           contextWindowTokens: 65536,
+          supportsVision: true,
           isDefault: true,
         },
       ],
@@ -865,6 +868,7 @@ describe("Agent and model gateway boundaries", () => {
     expect(JSON.stringify(created)).not.toContain("sk-never-returned-secret");
     expect(created.models?.[0]?.id).toBe("deepseek-r1");
     expect(created.models?.[0]?.providerId).toBe("deepseek-prov");
+    expect(created.models?.[0]?.supportsVision).toBe(true);
     await client.updateModelProvider("deepseek-prov", { enabled: false });
     await client.deleteModelProvider("deepseek-prov");
     expect(fetch.mock.calls[0][0]).toBe("/api/v1/model-gateway/catalog");

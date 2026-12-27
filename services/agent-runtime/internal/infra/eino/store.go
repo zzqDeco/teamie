@@ -248,7 +248,7 @@ func (r *Run) computeRequestUsageAnchor(step int, request []byte, result *schema
 	if json.Unmarshal(request, &envelope) != nil || (&schema.HumanReadableSerializer{}).Unmarshal(envelope.Messages, &messages) != nil || json.Unmarshal(envelope.Options, &opts) != nil {
 		return nil
 	}
-	if isSummaryModelOptions(&opts) || len(messages) == 0 {
+	if isSummaryModelOptions(&opts) || len(messages) == 0 || hasEphemeralVisionMessages(messages) {
 		return nil
 	}
 	visibleBytes, prefixHash, err := visibleContextBytes(stripHumanPresenceV3TailAnchors(messages), opts.Tools, opts.DeferredTools, opts.Stop, opts.AgenticToolChoice)

@@ -119,3 +119,7 @@ IF NOT EXISTS (SELECT 1 FROM gateway_schema_migrations WHERE version=8) THEN
     INSERT INTO gateway_schema_migrations(version) VALUES(8);
 END IF;
 END $$;
+
+-- Add per-model vision capability flag (Schema 9). Existing models default to false.
+ALTER TABLE gateway_models ADD COLUMN IF NOT EXISTS supports_vision BOOLEAN NOT NULL DEFAULT false;
+INSERT INTO gateway_schema_migrations(version) VALUES(9) ON CONFLICT DO NOTHING;

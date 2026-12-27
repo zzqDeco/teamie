@@ -636,6 +636,28 @@ class AgentManifestTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "lower database schema"):
             manifest.check_transition(prev, curr)
 
+    def test_v4_vision_schema_upgrade_and_rollback_guard(self):
+        prev = self.modern()
+        prev["manifestVersion"] = 4
+        prev["version"] = "v0.5.10"
+        prev["source"]["ref"] = "refs/heads/release/v0.5.10"
+        prev["schema"] = {"identity": 4, "chat": 15, "marketplace": 1, "push": 1, "agent_control": 3, "agent_runtime": 16, "gateway": 8}
+        prev["images"]["marketplace"] = "ghcr.io/zzqdeco/teamie-marketplace@sha256:" + "2" * 64
+        prev["images"]["push"] = "ghcr.io/zzqdeco/teamie-push@sha256:" + "3" * 64
+        curr = copy.deepcopy(prev)
+        curr["version"] = "v0.5.11"
+        curr["source"]["ref"] = "refs/heads/release/v0.5.11"
+        curr["schema"] = dict(manifest.SCHEMA_V4)
+        self.assertEqual(curr["schema"]["agent_runtime"], 17)
+        self.assertEqual(curr["schema"]["gateway"], 9)
+        manifest.validate(prev)
+        manifest.validate(curr)
+        manifest.check_transition(curr, prev, prev)
+        with self.assertRaisesRegex(ValueError, "identical schema versions"):
+            manifest.check_transition(prev, curr, rollback=True)
+        with self.assertRaisesRegex(ValueError, "lower database schema"):
+            manifest.check_transition(prev, curr)
+
 
 class ProductionConfigTest(unittest.TestCase):
     def setUp(self):

@@ -17,7 +17,7 @@ const contextIMArgumentsKey = "context-im-arguments-v1"
 
 func contextIMTool(name string) bool {
 	switch name {
-	case "im_get_message", "im_list_messages", "im_list_conversations", "im_list_forwarded_items", "im_send_message", "im_get_attachment", "im_upload_file", "im_list_workspace_members", "im_open_direct_conversation", "im_create_group_conversation", "im_add_conversation_members", "im_retract_message", "im_enter_conversation", "schedule_create", "schedule_update", "schedule_list", "schedule_cancel":
+	case "im_get_message", "im_list_messages", "im_list_conversations", "im_list_forwarded_items", "im_send_message", "im_get_attachment", "im_view_image", "im_upload_file", "im_list_workspace_members", "im_open_direct_conversation", "im_create_group_conversation", "im_add_conversation_members", "im_retract_message", "im_enter_conversation", "schedule_create", "schedule_update", "schedule_list", "schedule_cancel":
 		return true
 	}
 	return false
@@ -245,6 +245,19 @@ func (a *ContextArchive) imReceiptSourcesWithArgs(ctx context.Context, runID, ca
 		}
 		var source getAttachmentArgs
 		if json.Unmarshal(args, &source) != nil || !validUUID(source.MessageID) || !validUUID(source.AttachmentID) {
+			return nil, errContextUnavailable
+		}
+		refs = append(refs, InputSource{ConversationID: source.ConversationID, MessageID: source.MessageID, AttachmentIDs: []string{source.AttachmentID}})
+	case "im_view_image":
+		args, err := a.imArgumentsOrFallback(ctx, runID, call, name, fallbackArgs)
+		if postgres.IsNoRows(err) {
+			return nil, errContextUnavailable
+		}
+		if err != nil {
+			return nil, err
+		}
+		var source viewImageArgs
+		if json.Unmarshal(args, &source) != nil || !validUUID(source.ConversationID) || !validUUID(source.MessageID) || !validUUID(source.AttachmentID) {
 			return nil, errContextUnavailable
 		}
 		refs = append(refs, InputSource{ConversationID: source.ConversationID, MessageID: source.MessageID, AttachmentIDs: []string{source.AttachmentID}})

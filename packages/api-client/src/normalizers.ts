@@ -113,6 +113,7 @@ export function publicAdminModelProfile(
     baseUrl: model.baseUrl,
     model: model.model,
     contextWindowTokens: model.contextWindowTokens,
+    supportsVision: Boolean(model.supportsVision),
     hasApiKey: model.hasApiKey,
     enabled: model.enabled,
     effectiveEnabled: model.effectiveEnabled,
@@ -142,6 +143,7 @@ export function publicModelCatalog(value: ModelCatalog): ModelCatalog {
       description: item.description,
       contextWindowTokens: item.contextWindowTokens,
       isDefault: item.isDefault,
+      supportsVision: Boolean(item.supportsVision),
     })),
     ...(value.defaultModelId ? { defaultModelId: value.defaultModelId } : {}),
   };

@@ -49,7 +49,7 @@ func (p *ContextPipeline) currentInputSet(ctx context.Context, messages []*schem
 		}
 	}
 	for _, message := range messages {
-		if message == nil || message.Role != schema.AgenticRoleTypeUser || hasToolResults(message) || isContextSummary(message) || message.Extra["teamie_context_data"] == contextProfileV1 {
+		if message == nil || message.Role != schema.AgenticRoleTypeUser || hasToolResults(message) || isContextSummary(message) || isEphemeralVisionMessage(message) || message.Extra["teamie_context_data"] == contextProfileV1 {
 			continue
 		}
 		text := stripHumanPresenceV3TailAnchor(agenticText(message))

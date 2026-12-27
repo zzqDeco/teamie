@@ -862,3 +862,77 @@ func TestLoadForPingCoalescesIdleReadsAndInvalidatesImmediatelyOnWrites(t *testi
 		t.Fatalf("UpdateWebSearch did not immediately invalidate Ping cache: %+v (%v)", afterWeb.WebSearch, err)
 	}
 }
+
+func TestSchema8To9MigrationPreservesModelsAndPersistsSupportsVision(t *testing.T) {
+	if pg.GatewaySchemaVersion != 9 {
+		t.Fatalf("expected GatewaySchemaVersion = 9, got %d", pg.GatewaySchemaVersion)
+	}
+	ctx := context.Background()
+	baseDSN := testdb.URL(t)
+	_, schemaDSN := newIsolatedSchemaDSN(t, baseDSN, "gateway_mig_v8_v9")
+
+	conn, err := pgx.Connect(ctx, schemaDSN)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+
+	if _, err := conn.Exec(ctx, schemaV6OnlySQL+`
+CREATE TABLE gateway_model_tests(
+	model_id TEXT PRIMARY KEY REFERENCES gateway_models(id) ON DELETE CASCADE,
+	ok BOOLEAN NOT NULL,
+	tested_at TIMESTAMPTZ NOT NULL,
+	latency_ms BIGINT CHECK (latency_ms IS NULL OR latency_ms >= 0),
+	error_code TEXT,
+	model_updated_at TIMESTAMPTZ NOT NULL,
+	provider_updated_at TIMESTAMPTZ NOT NULL
+);
+INSERT INTO gateway_schema_migrations(version) VALUES (7);
+ALTER TABLE gateway_usage ADD COLUMN IF NOT EXISTS provider_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE gateway_usage ADD COLUMN IF NOT EXISTS requested_model_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE gateway_usage ADD COLUMN IF NOT EXISTS is_fallback BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE gateway_usage ADD COLUMN IF NOT EXISTS call_kind TEXT NOT NULL DEFAULT 'unary';
+ALTER TABLE gateway_usage ADD COLUMN IF NOT EXISTS retry_count INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE gateway_usage ADD COLUMN IF NOT EXISTS queue_wait_ms BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE gateway_usage ADD COLUMN IF NOT EXISTS first_token_ms BIGINT;
+INSERT INTO gateway_schema_migrations(version) VALUES (8);
+INSERT INTO gateway_model_routing(id, default_model_id) VALUES (true, 'legacy-model');
+INSERT INTO gateway_web_search_config(id) VALUES (true);
+INSERT INTO gateway_providers(id, display_name, base_url, encrypted_key, enabled)
+VALUES ('prov-1', 'OpenAI Primary', 'https://1.1.1.1/v1', 'enc'::bytea, true);
+INSERT INTO gateway_models(id, provider_id, display_name, description, model, context_window_tokens, enabled)
+VALUES ('legacy-model', 'prov-1', 'Legacy Text', '', 'gpt-legacy', 32768, true);
+`); err != nil {
+		t.Fatalf("seed v8 schema: %v", err)
+	}
+
+	store, err := pg.Open(ctx, schemaDSN)
+	if err != nil {
+		t.Fatalf("open & migrate v8->v9: %v", err)
+	}
+	defer store.DB.Close()
+
+	cfg, err := store.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy, ok := cfg.ModelByID("legacy-model")
+	if !ok || legacy.SupportsVision {
+		t.Fatalf("expected migrated legacy-model to preserve SupportsVision=false, got %+v ok=%v", legacy, ok)
+	}
+	updated, err := store.UpdateCatalog(ctx, func(providers []domain.ProviderProfile, models []domain.ModelProfile) ([]domain.ProviderProfile, []domain.ModelProfile, error) {
+		for i := range models {
+			if models[i].ID == "legacy-model" {
+				models[i].SupportsVision = true
+			}
+		}
+		return providers, models, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, ok := updated.ModelByID("legacy-model")
+	if !ok || !after.SupportsVision {
+		t.Fatalf("expected updated legacy-model to persist SupportsVision=true, got %+v ok=%v", after, ok)
+	}
+}

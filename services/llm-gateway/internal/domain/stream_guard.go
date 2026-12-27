@@ -14,7 +14,34 @@ type StreamGuardPolicy struct{}
 
 // MaxTools bounds declarations while allowing Runtime's complete tool set.
 // The transport byte and context token budgets remain independent limits.
-const MaxTools = 128
+const (
+	MaxTools                  = 128
+	MaxVisionImagesPerRequest = 4
+	MaxVisionBase64Bytes      = 2 << 20
+)
+
+// ValidVisionMIMEType reports whether mime is an allowed image MIME type for model vision input.
+func ValidVisionMIMEType(mime string) bool {
+	switch strings.ToLower(strings.TrimSpace(mime)) {
+	case "image/png", "image/jpeg", "image/webp", "image/gif":
+		return true
+	}
+	return false
+}
+
+func isAllowedVisionDataURL(rawURL string) bool {
+	for _, prefix := range []string{
+		"data:image/png;base64,",
+		"data:image/jpeg;base64,",
+		"data:image/webp;base64,",
+		"data:image/gif;base64,",
+	} {
+		if strings.HasPrefix(rawURL, prefix) && len(rawURL) > len(prefix) && len(rawURL)-len(prefix) <= MaxVisionBase64Bytes {
+			return true
+		}
+	}
+	return false
+}
 
 // CredentialResponseError returns the canonical error when a provider leaks its credential.
 func CredentialResponseError() error {
@@ -67,6 +94,27 @@ func NormalizeModeWithOutputLimit(raw, model string, streaming bool, outputLimit
 		case "system", "developer", "user", "assistant", "tool":
 		default:
 			return nil, Err(400, "invalid_request", "Unsupported message role")
+		}
+		if rawContent, ok := msg["content"]; ok {
+			trimmed := strings.TrimSpace(string(rawContent))
+			if strings.HasPrefix(trimmed, "[") {
+				var parts []struct {
+					Type     string `json:"type"`
+					ImageURL *struct {
+						URL string `json:"url"`
+					} `json:"image_url"`
+				}
+				if json.Unmarshal(rawContent, &parts) != nil {
+					return nil, Err(400, "invalid_request", "Invalid multipart message content")
+				}
+				for _, part := range parts {
+					if part.Type == "image_url" {
+						if part.ImageURL == nil || !isAllowedVisionDataURL(part.ImageURL.URL) {
+							return nil, Err(400, "invalid_request", "Only bounded data:image base64 URLs are allowed")
+						}
+					}
+				}
+			}
 		}
 	}
 	var stream bool

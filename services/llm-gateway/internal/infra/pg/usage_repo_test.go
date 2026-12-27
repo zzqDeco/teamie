@@ -12,8 +12,8 @@ import (
 )
 
 func TestSchema7To8MigrationAndUsageAnalyticsSQL(t *testing.T) {
-	if pg.GatewaySchemaVersion != 8 {
-		t.Fatalf("expected GatewaySchemaVersion = 8, got %d", pg.GatewaySchemaVersion)
+	if pg.GatewaySchemaVersion < 8 {
+		t.Fatalf("expected GatewaySchemaVersion >= 8, got %d", pg.GatewaySchemaVersion)
 	}
 	ctx := context.Background()
 	baseDSN := testdb.URL(t)

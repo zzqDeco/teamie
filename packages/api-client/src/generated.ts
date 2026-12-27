@@ -1360,6 +1360,7 @@ export interface AdminModelProfileDTO {
   providerEnabled: boolean;
   effectiveEnabled: boolean;
   lastTest?: ModelLastTest;
+  supportsVision: boolean;
 }
 
 export type GetModelCatalogReq = Record<string, never>;
@@ -1370,6 +1371,7 @@ export interface PublicModelOptionDTO {
   description: string;
   contextWindowTokens: number;
   isDefault: boolean;
+  supportsVision: boolean;
 }
 
 export interface ModelCatalogResp {
@@ -1430,6 +1432,7 @@ export interface CreateAdminModelProfileReq {
   enabled: boolean;
   contextWindowTokens?: number;
   providerId: string;
+  supportsVision?: boolean;
 }
 
 export interface UpdateAdminModelProfileReq {
@@ -1440,6 +1443,7 @@ export interface UpdateAdminModelProfileReq {
   enabled?: boolean;
   contextWindowTokens?: number;
   providerId?: string;
+  supportsVision?: boolean;
 }
 
 export interface DeleteAdminModelProfileReq {

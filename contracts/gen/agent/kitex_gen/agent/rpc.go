@@ -282,6 +282,7 @@ type PingResponse struct {
 	Enabled             *bool   `thrift:"enabled,3,optional" frugal:"3,optional,bool" json:"enabled,omitempty"`
 	ContextWindowTokens *int64  `thrift:"contextWindowTokens,4,optional" frugal:"4,optional,i64" json:"contextWindowTokens,omitempty"`
 	ModelConfigId       *string `thrift:"modelConfigId,5,optional" frugal:"5,optional,string" json:"modelConfigId,omitempty"`
+	SupportsVision      *bool   `thrift:"supportsVision,6,optional" frugal:"6,optional,bool" json:"supportsVision,omitempty"`
 }
 
 func NewPingResponse() *PingResponse {
@@ -330,6 +331,15 @@ func (p *PingResponse) GetModelConfigId() (v string) {
 	}
 	return *p.ModelConfigId
 }
+
+var PingResponse_SupportsVision_DEFAULT bool
+
+func (p *PingResponse) GetSupportsVision() (v bool) {
+	if !p.IsSetSupportsVision() {
+		return PingResponse_SupportsVision_DEFAULT
+	}
+	return *p.SupportsVision
+}
 func (p *PingResponse) SetReady(val bool) {
 	p.Ready = val
 }
@@ -344,6 +354,9 @@ func (p *PingResponse) SetContextWindowTokens(val *int64) {
 }
 func (p *PingResponse) SetModelConfigId(val *string) {
 	p.ModelConfigId = val
+}
+func (p *PingResponse) SetSupportsVision(val *bool) {
+	p.SupportsVision = val
 }
 
 func (p *PingResponse) IsSetConfigured() bool {
@@ -362,6 +375,10 @@ func (p *PingResponse) IsSetModelConfigId() bool {
 	return p.ModelConfigId != nil
 }
 
+func (p *PingResponse) IsSetSupportsVision() bool {
+	return p.SupportsVision != nil
+}
+
 func (p *PingResponse) String() string {
 	if p == nil {
 		return "<nil>"
@@ -375,6 +392,7 @@ var fieldIDToName_PingResponse = map[int16]string{
 	3: "enabled",
 	4: "contextWindowTokens",
 	5: "modelConfigId",
+	6: "supportsVision",
 }
 
 type AgentListRequest struct {
