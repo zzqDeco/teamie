@@ -123,7 +123,7 @@ PY
     TEAMIE_TARGET_MANIFEST="$current/release-manifest.json" \
       TEAMIE_CURRENT_MANIFEST="$manifest" \
       TEAMIE_COMPOSE_JSON="$scratch/restore-compose.json" \
-      rollout || echo 'Automatic image restoration failed; production needs operator attention.' >&2
+      rollout && { [[ -z $current_runner_image ]] || pin_sandbox_runner_image "$current_runner_image"; } || echo 'Automatic image restoration failed; production needs operator attention.' >&2
   else
     echo 'Rollout failed. Current manifest remains unchanged; schema compatibility prevents automatic image restoration.' >&2
   fi
@@ -134,6 +134,7 @@ if [[ -f $current/release-manifest.json ]]; then
   current_manifest="$current/release-manifest.json"
 fi
 if ! TEAMIE_TARGET_MANIFEST="$manifest" TEAMIE_CURRENT_MANIFEST="$current_manifest" TEAMIE_COMPOSE_JSON="$scratch/compose.json" rollout; then restore_previous; exit 1; fi
+if [[ -n $runner_image ]]; then pin_sandbox_runner_image "$runner_image" || { restore_previous; exit 1; }; fi
 # Check the migration ledgers against release metadata before considering rollback safe.
 for database in $(python3 -c 'import json,sys; print(" ".join(json.load(open(sys.argv[1]))["schema"]))' "$manifest"); do
   expected_schema=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["schema"][sys.argv[2]])' "$manifest" "$database")

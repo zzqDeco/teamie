@@ -25,6 +25,24 @@ cleanup_canary_containers() {
   fi
 }
 
+pin_sandbox_runner_image() {
+  local image=${1:-}
+  [[ -n $image ]] || return 0
+  command -v docker >/dev/null 2>&1 || return 0
+  local current_image
+  current_image=$(docker inspect --format '{{.Config.Image}}' teamie-sandbox-runner-pin 2>/dev/null || true)
+  if [[ $current_image == "$image" ]]; then
+    return 0
+  fi
+  docker rm -f teamie-sandbox-runner-pin >/dev/null 2>&1 || true
+  docker create --name teamie-sandbox-runner-pin \
+    --label io.teamie.runner-pin=true \
+    --network none \
+    --read-only \
+    --entrypoint /bin/true \
+    "$image" >/dev/null
+}
+
 wait_canary_healthy() {
   local container=$1 timeout_secs=${2:-120}
   local poll_secs=${TEAMIE_CANARY_POLL_SECONDS:-0.2}

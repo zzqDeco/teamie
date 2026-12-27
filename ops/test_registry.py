@@ -513,5 +513,65 @@ sys.exit(43)
                 login = json.loads((root / "login.json").read_text())
                 self.assertFalse(Path(login["config"]).exists())
 
+    def test_pin_sandbox_runner_image_creates_skips_and_replaces_anchor(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            bin_dir = root / "bin"
+            bin_dir.mkdir()
+            state_file = root / "pin.txt"
+            log_file = root / "docker.jsonl"
+            executable(bin_dir / "docker", '''#!/usr/bin/env python3
+import json, os, pathlib, sys
+log = pathlib.Path(os.environ["PIN_LOG"])
+state = pathlib.Path(os.environ["PIN_STATE"])
+args = sys.argv[1:]
+with log.open("a") as f:
+    f.write(json.dumps(args) + "\\n")
+if args[:3] == ["inspect", "--format", "{{.Config.Image}}"] and args[3] == "teamie-sandbox-runner-pin":
+    if state.exists():
+        print(state.read_text().strip())
+        sys.exit(0)
+    sys.exit(1)
+if args[:3] == ["rm", "-f", "teamie-sandbox-runner-pin"]:
+    if state.exists():
+        state.unlink()
+    sys.exit(0)
+if args[0] == "create":
+    state.write_text(args[-1])
+    print("fake-pin-id")
+    sys.exit(0)
+sys.exit(99)
+''')
+            env = {
+                **os.environ,
+                "PATH": str(bin_dir) + os.pathsep + os.environ["PATH"],
+                "PIN_LOG": str(log_file),
+                "PIN_STATE": str(state_file),
+            }
+            img1 = PRIVATE + "/" + NAMESPACE + "/teamie-sandbox-runner@sha256:" + "1" * 64
+            img2 = PRIVATE + "/" + NAMESPACE + "/teamie-sandbox-runner@sha256:" + "2" * 64
+            common = str(OPS / "common.sh")
+            res = subprocess.run(
+                ["bash", "-c", 'source "$COMMON"; pin_sandbox_runner_image "$IMG1"; pin_sandbox_runner_image "$IMG1"; pin_sandbox_runner_image "$IMG2"'],
+                env={**env, "COMMON": common, "IMG1": img1, "IMG2": img2},
+                capture_output=True, text=True,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            calls = [json.loads(line) for line in log_file.read_text().splitlines()]
+            creates = [c for c in calls if c[0] == "create"]
+            removes = [c for c in calls if c[:3] == ["rm", "-f", "teamie-sandbox-runner-pin"]]
+            self.assertEqual(len(creates), 2)
+            self.assertEqual(len(removes), 2)
+            self.assertEqual(creates[0], [
+                "create", "--name", "teamie-sandbox-runner-pin",
+                "--label", "io.teamie.runner-pin=true",
+                "--network", "none",
+                "--read-only",
+                "--entrypoint", "/bin/true",
+                img1,
+            ])
+            self.assertEqual(creates[1][-1], img2)
+            self.assertEqual(state_file.read_text().strip(), img2)
+
 
 if __name__ == "__main__": unittest.main()
