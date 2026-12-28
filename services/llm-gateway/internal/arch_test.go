@@ -50,8 +50,11 @@ func TestCleanDDDArchitecture(t *testing.T) {
 		}
 	}
 
-	// 1. domain must only import Go standard library packages.
+	// 1. domain must only import Go standard library packages plus pure-stdlib teamie/pkg/netguard.
 	checkDir("domain", func(file, imp string) {
+		if imp == "teamie/pkg/netguard" {
+			return
+		}
 		if strings.Contains(imp, ".") || strings.HasPrefix(imp, "teamie/") {
 			t.Errorf("domain layer violation in %s: forbidden non-stdlib import %q", file, imp)
 		}

@@ -27,6 +27,14 @@ type StreamApp struct {
 // HubService is an alias for StreamApp.
 type HubService = StreamApp
 
+// Ready reports local Realtime process readiness without cascading downstream RPC failures.
+func (s *StreamApp) Ready(ctx context.Context) error {
+	if s == nil {
+		return domain.ErrRealtimeUnavailable()
+	}
+	return ctx.Err()
+}
+
 // CheckDependencies verifies Identity and Chat readiness.
 func (s *StreamApp) CheckDependencies(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)

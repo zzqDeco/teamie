@@ -442,7 +442,7 @@ func (a *Adapter) GetWorkspacePresence(ctx context.Context, req *realtimegen.Get
 func (a *Adapter) Routes() http.Handler {
 	m := http.NewServeMux()
 	httpadapter.RegisterHealthRoutes(m, func(r *http.Request) error {
-		return a.hubService().CheckDependencies(r.Context())
+		return a.hubService().Ready(r.Context())
 	})
 	realtimegen.RegisterRealtimeWSServiceRoutes(m, realtimegen.RealtimeWSServiceRouteHandlers{
 		ConnectWS:            a.handleWS,

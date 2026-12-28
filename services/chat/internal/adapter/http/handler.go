@@ -619,9 +619,7 @@ func (cr chatResponder) WrapRoute(route chatgen.RouteSpec, next http.HandlerFunc
 // generated chatgen.RegisterChatHTTPServer stateless interface bindings and DTOs.
 func (a *Adapter) Routes() http.Handler {
 	m := http.NewServeMux()
-	httpx.Operations(m, func(r *http.Request) error {
-		return a.App.CheckDependencies(r.Context())
-	})
+	httpx.OperationsContext(m, a.App.Ping)
 
 	withAuth := func(next func(w http.ResponseWriter, r *http.Request, ctx context.Context, s httpx.Session) error) http.HandlerFunc {
 		return httpx.Auth(a.Auth, a.Origin, func(w http.ResponseWriter, r *http.Request, s httpx.Session) error {

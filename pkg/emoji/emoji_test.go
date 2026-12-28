@@ -1,4 +1,4 @@
-package domain
+package emoji
 
 import (
 	"bufio"
@@ -8,8 +8,8 @@ import (
 	"testing"
 )
 
-func TestReactionEmojiMatchesPinnedUnicodeData(t *testing.T) {
-	file, err := os.Open("../../../../tools/unicode-emoji/data/17.0.0/emoji-test.txt")
+func TestEmojiMatchesPinnedUnicodeData(t *testing.T) {
+	file, err := os.Open("../../tools/unicode-emoji/data/17.0.0/emoji-test.txt")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +35,7 @@ func TestReactionEmojiMatchesPinnedUnicodeData(t *testing.T) {
 			sequence.WriteRune(rune(codepoint))
 		}
 		value := sequence.String()
-		if got := ValidateReactionEmoji(value) == nil; got != (status == "fully-qualified") {
+		if got := IsFullyQualified(value); got != (status == "fully-qualified") {
 			t.Fatalf("status=%s codepoints=%s accepted=%v", status, points, got)
 		}
 		if status == "fully-qualified" {
@@ -45,20 +45,20 @@ func TestReactionEmojiMatchesPinnedUnicodeData(t *testing.T) {
 	if err := scanner.Err(); err != nil {
 		t.Fatal(err)
 	}
-	if accepted != 3944 || reactionEmojiVersion != "17.0" {
-		t.Fatalf("incomplete pinned data: %s / %d", reactionEmojiVersion, accepted)
+	if accepted != 3944 || Version != "17.0" {
+		t.Fatalf("incomplete pinned data: %s / %d", Version, accepted)
 	}
 }
 
-func TestReactionEmojiRejectsUnsupportedSequences(t *testing.T) {
+func TestEmojiRejectsUnsupportedSequences(t *testing.T) {
 	for _, value := range []string{"♜️", "👍‍🔥", "🔥🏻", "🇦🇦", "❤", "1⃣", "🏻", "👍️", "👍👎", "", "ok", "\xff", strings.Repeat("👍", 17), "🏴\U000e0067\U000e0062\U000e0061\U000e0061\U000e0061\U000e007f"} {
-		if ValidateReactionEmoji(value) == nil {
+		if IsFullyQualified(value) {
 			t.Errorf("accepted unsupported sequence %q", value)
 		}
 	}
 	for _, value := range []string{"🟢", "🟦", "❤️", "👍🏽", "👨‍💻", "1️⃣", "🇨🇳", "🏴\U000e0067\U000e0062\U000e0065\U000e006e\U000e0067\U000e007f"} {
-		if err := ValidateReactionEmoji(value); err != nil {
-			t.Errorf("rejected fully-qualified sequence %q: %v", value, err)
+		if !IsFullyQualified(value) {
+			t.Errorf("rejected fully-qualified sequence %q", value)
 		}
 	}
 }

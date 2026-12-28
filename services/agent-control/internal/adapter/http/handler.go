@@ -351,7 +351,9 @@ func (a *Adapter) Routes() http.Handler {
 		Write(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 	m.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
-		if a.App == nil || a.App.Ready(r.Context()) != nil {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		if a.App == nil || a.App.Ping(ctx) != nil {
 			Write(w, http.StatusServiceUnavailable, map[string]string{"status": "unavailable"})
 			return
 		}

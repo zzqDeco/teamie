@@ -78,6 +78,14 @@ func (s *Service) requirePublicHTTPS() bool {
 	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(s.AppOrigin)), "https://")
 }
 
+// Ping verifies local Marketplace PostgreSQL store readiness without cascading upstream RPC failures.
+func (s *Service) Ping(ctx context.Context) error {
+	if s.Tx != nil {
+		return s.Tx.Ping(ctx)
+	}
+	return nil
+}
+
 // CheckDependencies verifies PostgreSQL, Identity RPC, and Chat RPC readiness.
 func (s *Service) CheckDependencies(ctx context.Context) error {
 	if s.Tx != nil {

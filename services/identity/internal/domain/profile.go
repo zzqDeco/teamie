@@ -1,11 +1,12 @@
 package domain
 
 import (
-	"slices"
 	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	pkgemoji "teamie/pkg/emoji"
 )
 
 const (
@@ -44,10 +45,7 @@ func ValidateStatusEmoji(emoji string) error {
 	if emoji == "" {
 		return nil
 	}
-	if len(emoji) > 64 || !utf8.ValidString(emoji) {
-		return ErrInvalidStatus()
-	}
-	if _, ok := slices.BinarySearch(reactionEmojiSequences, emoji); !ok {
+	if !pkgemoji.IsFullyQualified(emoji) {
 		return ErrInvalidStatus()
 	}
 	return nil

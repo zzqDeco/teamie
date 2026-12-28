@@ -677,12 +677,15 @@ def main():
                     sys.stderr.write(f"insecure canary env file mode: {oct(mode)}\n")
                     return 1
                 i += 2
-            elif a in ("--restart", "--network-alias", "--user", "--memory-swap", "--pids-limit",
-                       "--security-opt", "--cap-drop", "--cap-add", "--tmpfs", "--volume",
-                       "--log-driver", "--log-opt", "--health-cmd", "--health-interval",
-                       "--health-timeout", "--health-retries", "--health-start-period", "--entrypoint"):
+            elif a in ("--restart", "--network-alias", "--user", "--workdir", "--memory-swap",
+                       "--memory-reservation", "--shm-size", "--pids-limit", "--cpus",
+                       "--cpuset-cpus", "--cpu-shares", "--cpu-quota", "--cpu-period",
+                       "--security-opt", "--cap-drop", "--cap-add", "--sysctl", "--ulimit",
+                       "--tmpfs", "--volume", "--log-driver", "--log-opt", "--health-cmd",
+                       "--health-interval", "--health-timeout", "--health-retries",
+                       "--health-start-period", "--entrypoint"):
                 i += 2
-            elif a in ("--init", "--read-only"):
+            elif a in ("--init", "--read-only", "--no-healthcheck"):
                 i += 1
             else:
                 image = a

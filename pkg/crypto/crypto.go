@@ -90,6 +90,13 @@ func ValidServiceKey(expected, provided string) bool {
 	return expected != "" && provided != "" && subtle.ConstantTimeCompare([]byte(expected), []byte(provided)) == 1
 }
 
+var (
+	// ErrInvalidMasterKey is returned when an AES-256-GCM master key is not 64 hex characters.
+	ErrInvalidMasterKey = errors.New("master key must be 64 hexadecimal characters")
+	// ErrInvalidCiphertext is returned when encrypted bytes are malformed or truncated.
+	ErrInvalidCiphertext = errors.New("invalid encrypted ciphertext")
+)
+
 // AESGCMCipher encrypts and decrypts credentials using AES-256-GCM with associated data.
 type AESGCMCipher struct {
 	aead cipher.AEAD
@@ -100,7 +107,7 @@ type AESGCMCipher struct {
 func NewAESGCMCipher(masterHex string, aad string) (AESGCMCipher, error) {
 	key, err := hex.DecodeString(masterHex)
 	if err != nil || len(key) != 32 {
-		return AESGCMCipher{}, errors.New("GATEWAY_MASTER_KEY must be 64 hexadecimal characters")
+		return AESGCMCipher{}, ErrInvalidMasterKey
 	}
 	block, err := aes.NewCipher(key)
 	if err != nil {
@@ -132,7 +139,7 @@ func (c AESGCMCipher) Decrypt(ciphertext []byte) (string, error) {
 	}
 	n := c.aead.NonceSize()
 	if len(ciphertext) < n {
-		return "", errors.New("invalid encrypted model credential")
+		return "", ErrInvalidCiphertext
 	}
 	plain, err := c.aead.Open(nil, ciphertext[:n], ciphertext[n:], c.aad)
 	return string(plain), err

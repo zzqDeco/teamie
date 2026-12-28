@@ -36,12 +36,21 @@ func TestUnsupportedCapabilitiesRemainOffAndBadReloadFailsClosed(t *testing.T) {
 
 func TestPrivateContextFlagDoesNotBecomeBrowserCapability(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "flags.json")
-	if err := os.WriteFile(path, []byte(`{"revision":"context-engineering-v1","flags":{"agents.enabled":true,"agents.context.v1":true}}`), 0600); err != nil {
+	if err := os.WriteFile(path, []byte(`{"revision":"context-engineering-v1","flags":{"agents.enabled":true,"agents.context.v1":true,"agents.runtime.v3":true,"agents.tasks.execute":true}}`), 0600); err != nil {
 		t.Fatal(err)
 	}
-	loaded := (Flags{Path: path}).Load()
-	if _, exists := loaded.Flags["agents.context.v1"]; exists {
-		t.Fatal("private context execution flag entered public capabilities")
+	f := Flags{Path: path}
+	loaded := f.Load()
+	for _, priv := range []string{"agents.context.v1", "agents.runtime.v3", "agents.tasks.execute"} {
+		if _, exists := loaded.Flags[priv]; exists {
+			t.Fatalf("private execution flag %q entered public browser capabilities", priv)
+		}
+	}
+	if !f.Enabled("agents.runtime.v3") || !f.Enabled("agents.tasks.execute") {
+		t.Fatal("internal execution flags must remain queryable via Enabled()")
+	}
+	if (Flags{}).Enabled("agents.runtime.v3") || (Flags{}).Enabled("agents.tasks.execute") {
+		t.Fatal("internal execution flags must default to false when no flag file is configured")
 	}
 	if !loaded.Flags["agents.enabled"] {
 		t.Fatal("filtering private flags changed the ordinary Agent capability")

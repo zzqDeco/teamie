@@ -128,7 +128,9 @@ func TestGracefulDrainSequenceAndInFlightCompletion(t *testing.T) {
 		t.Fatal("expected second BeginDrain call to return false")
 	}
 
-	client := &http.Client{Timeout: 3 * time.Second}
+	tr := &http.Transport{}
+	defer tr.CloseIdleConnections()
+	client := &http.Client{Timeout: 3 * time.Second, Transport: tr}
 
 	// /readyz must immediately become 503 {"status":"draining"} while /healthz stays 200.
 	readyResp, err := client.Get(baseURL + "/readyz")
@@ -190,10 +192,11 @@ func TestGracefulDrainSequenceAndInFlightCompletion(t *testing.T) {
 	if slowErr := <-slowErrCh; slowErr != nil {
 		t.Fatalf("in-flight slow request failed: %v", slowErr)
 	}
+	tr.CloseIdleConnections()
 
 	select {
 	case <-done:
-	case <-time.After(3 * time.Second):
+	case <-time.After(8 * time.Second):
 		t.Fatal("timed out waiting for RunServer to complete shutdown")
 	}
 

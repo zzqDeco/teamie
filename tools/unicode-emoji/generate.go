@@ -18,7 +18,7 @@ const sourceSHA256 = "1d8a944f88d7952f7ef7c5167fef3c67995bcae24543949710231b03a2
 
 func main() {
 	input := flag.String("data", "tools/unicode-emoji/data/17.0.0/emoji-test.txt", "vendored Unicode data")
-	output := flag.String("out", "services/chat/internal/domain/reaction_emoji_generated.go", "generated Go allowlist")
+	output := flag.String("out", "pkg/emoji/emoji_generated.go", "generated Go allowlist")
 	check := flag.Bool("check", false, "verify the checked-in output without writing")
 	flag.Parse()
 	if err := run(*input, *output, *check); err != nil {
@@ -69,9 +69,10 @@ func run(input, output string, check bool) error {
 	fmt.Fprintln(&source, "// Unicode Emoji 17.0, fully-qualified sequences only.")
 	fmt.Fprintf(&source, "// Source SHA-256: %s\n", sourceSHA256)
 	fmt.Fprintln(&source, "// Unicode data license: tools/unicode-emoji/data/LICENSE.txt.")
-	fmt.Fprintln(&source, "package domain")
-	fmt.Fprintln(&source, "const reactionEmojiVersion = \"17.0\"")
-	fmt.Fprintln(&source, "var reactionEmojiSequences = []string{")
+	fmt.Fprintln(&source, "package emoji")
+	fmt.Fprintln(&source, "// Version is the pinned Unicode Emoji standard version for sequences.")
+	fmt.Fprintln(&source, "const Version = \"17.0\"")
+	fmt.Fprintln(&source, "var sequences = []string{")
 	for _, sequence := range sequences {
 		fmt.Fprintf(&source, "%s,\n", strconv.QuoteToASCII(sequence))
 	}

@@ -19,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	"go.uber.org/zap"
+	"teamie/pkg/netguard"
 	"teamie/pkg/observability"
 	"teamie/services/marketplace/internal/domain"
 )
@@ -50,53 +51,22 @@ func (v *Verifier) timeout() time.Duration {
 	return 12 * time.Second
 }
 
-func (v *Verifier) resolveHost(ctx context.Context, host string) ([]netip.Addr, error) {
-	if v != nil && v.Resolver != nil {
-		return v.Resolver(ctx, host)
-	}
-	if ip, err := netip.ParseAddr(host); err == nil {
-		return []netip.Addr{ip.Unmap()}, nil
-	}
-	addrs, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]netip.Addr, 0, len(addrs))
-	for _, a := range addrs {
-		out = append(out, a.Unmap())
-	}
-	return out, nil
-}
-
 func (v *Verifier) buildTransport() *http.Transport {
-	dialer := &net.Dialer{
-		Timeout:   5 * time.Second,
-		KeepAlive: -1,
+	var resolver func(ctx context.Context, host string) ([]netip.Addr, error)
+	if v != nil {
+		resolver = v.Resolver
 	}
 	return &http.Transport{
 		DisableKeepAlives:     true,
 		ForceAttemptHTTP2:     true,
 		TLSHandshakeTimeout:   5 * time.Second,
 		ResponseHeaderTimeout: 8 * time.Second,
-		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-			if !v.RequirePublicHTTPS {
-				return dialer.DialContext(ctx, network, addr)
-			}
-			host, port, err := net.SplitHostPort(addr)
-			if err != nil {
-				return nil, err
-			}
-			ips, err := v.resolveHost(ctx, host)
-			if err != nil || len(ips) == 0 {
-				return nil, fmt.Errorf("failed to resolve endpoint host")
-			}
-			for _, ip := range ips {
-				if !domain.IsPublicTargetIP(ip) {
-					return nil, fmt.Errorf("endpoint resolved to non-public IP address")
-				}
-			}
-			return dialer.DialContext(ctx, network, net.JoinHostPort(ips[0].String(), port))
-		},
+		DialContext: netguard.NewPinnedDialContext(netguard.DialConfig{
+			AllowPrivate: v == nil || !v.RequirePublicHTTPS,
+			DialTimeout:  5 * time.Second,
+			KeepAlive:    -1,
+			Resolver:     resolver,
+		}),
 	}
 }
 
@@ -179,11 +149,9 @@ func (v *Verifier) VerifyEndpoints(ctx context.Context, input domain.VerifyEndpo
 
 	// Stage 3: mcp_auth (must reject unauthenticated AND forged-signature tokens with 401 or 403)
 	mcpClient := &http.Client{
-		Transport: tr,
-		Timeout:   8 * time.Second,
-		CheckRedirect: func(*http.Request, []*http.Request) error {
-			return http.ErrUseLastResponse
-		},
+		Transport:     tr,
+		Timeout:       8 * time.Second,
+		CheckRedirect: netguard.NoRedirects,
 	}
 	authCheck := v.probeMCPAuth(probeCtx, mcpClient, input, started)
 	report.Checks = append(report.Checks, authCheck)

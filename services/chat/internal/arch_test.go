@@ -44,8 +44,11 @@ func TestChatCleanDDDLayerBoundaries(t *testing.T) {
 		}
 	}
 
-	// 1. Domain layer must be 100% pure Go standard library (zero external or framework imports).
+	// 1. Domain layer must be pure Go standard library plus pure-stdlib shared value objects (teamie/pkg/emoji).
 	for _, imp := range collectImports(t, "domain") {
+		if imp == "teamie/pkg/emoji" {
+			continue
+		}
 		if strings.Contains(imp, ".") || strings.HasPrefix(imp, "teamie/") {
 			t.Fatalf("domain layer must not import external or non-stdlib package %q", imp)
 		}

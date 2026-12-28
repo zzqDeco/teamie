@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	pkgemoji "teamie/pkg/emoji"
 )
 
 type Mention struct {
@@ -80,10 +82,7 @@ type Message struct {
 // ValidateReactionEmoji accepts exactly one fully-qualified Unicode Emoji 17.0
 // sequence. Generation, validation and tests use only the pinned offline data.
 func ValidateReactionEmoji(emoji string) error {
-	if emoji == "" || len(emoji) > 64 || !utf8.ValidString(emoji) {
-		return ErrInvalidReaction()
-	}
-	if _, ok := slices.BinarySearch(reactionEmojiSequences, emoji); !ok {
+	if !pkgemoji.IsFullyQualified(emoji) {
 		return ErrInvalidReaction()
 	}
 	return nil

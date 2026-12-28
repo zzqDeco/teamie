@@ -1292,7 +1292,7 @@ func TestIdentityLookupFailureDoesNotLoseSecretsOrCommittedWrites(t *testing.T) 
 		t.Fatalf("RotateAdminMarketplaceAppSecret failed under Identity.Users outage: hasSecret=%v changed=%v err=%v", adminSec2 != "", adminSec2 != adminSec1, err)
 	}
 
-	// 4. Readiness check still fails closed when Identity.Ping fails!
+	// 4. Explicit CheckDependencies checks upstream Identity.Ping, while local Ping / /readyz stays ready.
 	svcDown := &app.Service{
 		Tx:          repo,
 		Marketplace: repo,
@@ -1301,5 +1301,15 @@ func TestIdentityLookupFailureDoesNotLoseSecretsOrCommittedWrites(t *testing.T) 
 	}
 	if err := svcDown.CheckDependencies(ctx); err == nil {
 		t.Fatal("expected CheckDependencies to fail closed when Identity.Ping fails")
+	}
+	if err := svcDown.Ping(ctx); err != nil {
+		t.Fatalf("expected local Ping to remain ready during Identity outage, got %v", err)
+	}
+	readyHandler := (&httpadapter.Adapter{App: svcDown, Origin: "https://app.example.com"}).Routes()
+	readyReq := httptest.NewRequest(http.MethodGet, "/readyz", nil)
+	readyRec := httptest.NewRecorder()
+	readyHandler.ServeHTTP(readyRec, readyReq)
+	if readyRec.Code != http.StatusOK {
+		t.Fatalf("expected /readyz 200 during Identity outage, got %d", readyRec.Code)
 	}
 }
