@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"go.uber.org/zap"
+	"slices"
 	"strings"
 	"teamie/pkg/observability"
 	"time"
@@ -407,7 +408,7 @@ func (p *ContextPipeline) BeforeModelRewriteState(ctx context.Context, state *ad
 			}
 		}
 	}
-	r, err := p.reducer(rewriteCtx, names, state.DeferredToolInfos)
+	r, obs, err := p.reducerWithObservation(rewriteCtx, names, state.DeferredToolInfos)
 	if err != nil {
 		usageState.clearAdmissionConfig()
 		return ctx, nil, err
@@ -417,10 +418,18 @@ func (p *ContextPipeline) BeforeModelRewriteState(ctx context.Context, state *ad
 		usageState.clearAdmissionConfig()
 		return ctx, nil, err
 	}
-	m, err := p.measureMainContext(rewriteCtx, reduced.Messages, reduced.ToolInfos, reduced.DeferredToolInfos)
-	if err != nil {
-		usageState.clearAdmissionConfig()
-		return ctx, nil, err
+	var m ContextMeasurement
+	if p.cfg.Budget.Version >= 7 && obs != nil && obs.hasFirst && !obs.didClear &&
+		slices.Equal(reduced.Messages, state.Messages) &&
+		slices.Equal(reduced.ToolInfos, state.ToolInfos) &&
+		slices.Equal(reduced.DeferredToolInfos, state.DeferredToolInfos) {
+		m = obs.firstMeasurement
+	} else {
+		m, err = p.measureMainContext(rewriteCtx, reduced.Messages, reduced.ToolInfos, reduced.DeferredToolInfos)
+		if err != nil {
+			usageState.clearAdmissionConfig()
+			return ctx, nil, err
+		}
 	}
 	reason := p.cfg.Budget.compactionReason(m, false)
 	observability.L(ctx).Info("Context measured", append([]zap.Field{zap.String("event.action", "context-measured"), zap.Bool("custom.context.should_compact", reason != "")}, p.cfg.Budget.measurementLogFields(m, reason)...)...)

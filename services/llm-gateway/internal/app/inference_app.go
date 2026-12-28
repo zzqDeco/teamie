@@ -26,6 +26,7 @@ type CallOutcome struct {
 	HasCatalogTarget  bool
 	TestedAt          time.Time
 	LatencyMS         *int64
+	UsageRecordError  error
 }
 
 // StreamOutcome records the diagnostic telemetry of a streaming model call.
@@ -37,6 +38,7 @@ type StreamOutcome struct {
 	TransportBytes     int
 	Failure            error
 	TerminalWriteError error
+	UsageRecordError   error
 }
 
 func failedChatResult(err error, configID string) domain.ChatCallResult {
@@ -65,6 +67,7 @@ func (s *Service) CallChat(ctx context.Context, owner, agentID, sessionID, runID
 	if err != nil {
 		return fail(err, "")
 	}
+	s.recordObservedConfig(settings)
 	var c domain.ResolvedModel
 	if StrictModelSelection(ctx) {
 		reqID := RequestedModelID(ctx)
@@ -279,8 +282,9 @@ func (s *Service) CallChat(ctx context.Context, owner, agentID, sessionID, runID
 		LatencyMS:        time.Since(start).Milliseconds(),
 		QueueWaitMS:      queueWait.Milliseconds(),
 	}); auditErr != nil {
-		outcome.Phase = "usage-persist"
-		return fail(domain.ErrWithCause(503, "usage_unavailable", "Model usage could not be recorded", auditErr), configID)
+		// Never discard a completed paid inference result or overwrite an upstream
+		// error solely because best-effort usage persistence failed.
+		outcome.UsageRecordError = auditErr
 	}
 	return outcome
 }
@@ -322,6 +326,7 @@ func (s *Service) StreamChat(ctx context.Context, owner, agentID, sessionID, run
 	if err != nil {
 		return terminal(err)
 	}
+	s.recordObservedConfig(settings)
 	var c domain.ResolvedModel
 	if StrictModelSelection(ctx) {
 		exact, ok := settings.ResolveExactModel(RequestedModelID(ctx))
@@ -490,8 +495,9 @@ func (s *Service) StreamChat(ctx context.Context, owner, agentID, sessionID, run
 		QueueWaitMS:      queueWait.Milliseconds(),
 		FirstTokenMS:     firstTokenMS,
 	}); auditErr != nil {
-		outcome.Phase = "usage-persist"
-		return terminal(domain.ErrWithCause(503, "usage_unavailable", "Model usage could not be recorded", auditErr))
+		// Never discard a completed paid stream or overwrite a provider error when
+		// best-effort usage auditing fails after stream completion.
+		outcome.UsageRecordError = auditErr
 	}
 	if err == nil {
 		outcome.Phase = "terminal-write"

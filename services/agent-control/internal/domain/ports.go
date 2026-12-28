@@ -23,6 +23,8 @@ type AgentRepository interface {
 	ListOwned(ctx context.Context, ownerID string) ([]Agent, error)
 	ListWorkspaceAgents(ctx context.Context, workspaceID string, participantIDs []string) ([]Agent, error)
 	ListAll(ctx context.Context) ([]Agent, error)
+	ListPendingReconcile(ctx context.Context, policyEnabled bool) ([]Agent, error)
+	ListWorkspaceAssigned(ctx context.Context) ([]Agent, error)
 	GetByID(ctx context.Context, id string) (Agent, bool, error)
 	UpdatePolicyEnabled(ctx context.Context, id string, policyEnabled bool) error
 	UpdateWorkspaces(ctx context.Context, id string, workspaceIDs []string) error

@@ -138,7 +138,12 @@ func (b ContextBudgetSnapshot) measureSummaryContext(messages []*schema.AgenticM
 	if err != nil {
 		return ContextMeasurement{}, err
 	}
-	return measureContextRequest(request)
+	visibleBytes, _, err := visibleContextBytes(messages, opts.Tools, opts.DeferredTools, opts.Stop, opts.AgenticToolChoice)
+	if err != nil {
+		return ContextMeasurement{}, err
+	}
+	tokens := estimateVisibleTokensV7(visibleBytes)
+	return ContextMeasurement{EstimatedTokens: tokens, LocalTokens: tokens, CounterMode: "local", TransportBytes: len(request)}, nil
 }
 
 func (b ContextBudgetSnapshot) measureContextRequest(request []byte) (ContextMeasurement, error) {
@@ -390,13 +395,54 @@ func measureLegacyContext(messages []*schema.AgenticMessage, tools []*schema.Too
 	return measureLegacyContextRequest(request)
 }
 
+func visibleMessageBytes(message *schema.AgenticMessage) int {
+	if message == nil {
+		return 0
+	}
+	total := 16 + len(string(message.Role))
+	for _, block := range message.ContentBlocks {
+		if block == nil {
+			continue
+		}
+		if block.UserInputText != nil {
+			total += len(block.UserInputText.Text)
+		}
+		if block.UserInputImage != nil {
+			total += visionImageVisibleBytes
+		}
+		if block.AssistantGenText != nil {
+			total += len(block.AssistantGenText.Text)
+		}
+		if block.Reasoning != nil {
+			total += len(block.Reasoning.Text)
+		}
+		if block.FunctionToolCall != nil {
+			total += 16 + len(block.FunctionToolCall.CallID) + len(block.FunctionToolCall.Name) + len(block.FunctionToolCall.Arguments)
+		}
+		if block.FunctionToolResult != nil {
+			total += 16 + len(block.FunctionToolResult.CallID) + len(block.FunctionToolResult.Name)
+			for _, part := range block.FunctionToolResult.Content {
+				if part != nil && part.Text != nil {
+					total += len(part.Text.Text)
+				}
+			}
+		}
+	}
+	return total
+}
+
 func measureContextWithDeferred(messages []*schema.AgenticMessage, tools, deferred []*schema.ToolInfo, output int, streaming bool, outputLimits ...int) (ContextMeasurement, error) {
 	opts := &model.Options{MaxTokens: &output, Tools: tools, DeferredTools: deferred, AgenticToolChoice: &schema.AgenticToolChoice{Type: schema.ToolChoiceAllowed}}
 	request, err := agenticRequest(messages, opts, streaming, outputLimits...)
 	if err != nil {
 		return ContextMeasurement{}, err
 	}
-	return measureContextRequest(request)
+	visibleBytes, _, err := visibleContextBytes(messages, opts.Tools, opts.DeferredTools, opts.Stop, opts.AgenticToolChoice)
+	if err != nil {
+		return ContextMeasurement{}, err
+	}
+	tokens := estimateVisibleTokensV7(visibleBytes)
+	return ContextMeasurement{EstimatedTokens: tokens, LocalTokens: tokens, CounterMode: "local", TransportBytes: len(request)}, nil
 }
 
 func measureContext(messages []*schema.AgenticMessage, tools []*schema.ToolInfo, output int, streaming bool, outputLimits ...int) (ContextMeasurement, error) {

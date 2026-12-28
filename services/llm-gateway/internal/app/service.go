@@ -119,6 +119,8 @@ type Service struct {
 	canceled            map[string]time.Time
 	recentBroadcasts    map[string]time.Time
 	watcherStop         chan struct{}
+	hasLastObserved     bool
+	lastObservedCfg     domain.Config
 	pool                providerPoolConfig
 	providers           map[string]*providerGate
 }
@@ -241,6 +243,28 @@ func (s *Service) maybeStopActiveWatcherLocked() {
 	}
 }
 
+func (s *Service) recordObservedConfig(c domain.Config) {
+	s.mu.Lock()
+	s.lastObservedCfg = c.Clone()
+	s.hasLastObserved = true
+	s.mu.Unlock()
+}
+
+func (s *Service) updateObservedConfig(c domain.Config) (changed bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.hasLastObserved {
+		s.lastObservedCfg = c.Clone()
+		s.hasLastObserved = true
+		return false
+	}
+	if s.lastObservedCfg.Equal(c) {
+		return false
+	}
+	s.lastObservedCfg = c.Clone()
+	return true
+}
+
 func (s *Service) runActiveWatcher(stopCh <-chan struct{}, interval time.Duration) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
@@ -250,7 +274,7 @@ func (s *Service) runActiveWatcher(stopCh <-chan struct{}, interval time.Duratio
 			return
 		case <-ticker.C:
 			rCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-			_ = s.ReconcileConfig(rCtx, "")
+			_ = s.reconcileActiveWatcher(rCtx)
 			cancel()
 		}
 	}

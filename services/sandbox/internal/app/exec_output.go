@@ -209,8 +209,18 @@ func (s *Service) OutputUsedLocked() (int64, error) {
 	return total, nil
 }
 
-// AppendOutputLocked appends and fsyncs a spool record under TaskMu.
+// AppendOutputLocked appends and fsyncs a single spool record under TaskMu.
 func (s *Service) AppendOutputLocked(key string, t *taskReceipt, r spoolRecord) error {
+	return s.AppendOutputBatchLocked(key, t, nil, []spoolRecord{r})
+}
+
+// AppendOutputBatchLocked appends a batch of spool records with a single WriteAt,
+// single spool fsync, and single atomic task-receipt write under TaskMu while
+// preserving per-record wire framing and exact shared-quota header accounting.
+func (s *Service) AppendOutputBatchLocked(key string, t *taskReceipt, existingFile *os.File, records []spoolRecord) error {
+	if len(records) == 0 {
+		return nil
+	}
 	if t.OutputStatus == "limited" {
 		return errOutputLimit
 	}
@@ -218,63 +228,106 @@ func (s *Service) AppendOutputLocked(key string, t *taskReceipt, r spoolRecord) 
 	if e != nil && !errors.Is(e, errOutputLimit) {
 		return e
 	}
-	keep := int64(len(r.Data))
-	remaining := DurableOutputLimit - t.OutputBytes
-	overhead := int64(10 + len(r.Timestamp))
-	shared := SharedOutputLimit - used - overhead
-	if shared < remaining {
-		remaining = shared
-	}
-	if t.OutputFrames >= maxOutputFrames {
-		remaining = 0
-	}
 	if !diskAvailable(s.StateRoot) {
 		return errors.New("output disk unavailable")
 	}
-	if remaining < 0 {
-		remaining = 0
-	}
-	limited := keep > remaining
-	if limited {
-		keep = remaining
-	}
-	if keep > 0 {
-		r.Data = r.Data[:keep]
-		wire := encodeSpool(r)
-		f, e := s.openSpool(key, os.O_CREATE|os.O_RDWR)
-		if e != nil {
-			return e
+
+	var (
+		wireBatch     []byte
+		addedBytes    int64
+		addedFrames   int
+		limited       bool
+		previewUsed   = len(t.Result.Stdout) + len(t.Result.Stderr)
+		stdoutPreview strings.Builder
+		stderrPreview strings.Builder
+		curBytes      = t.OutputBytes
+		curFrames     = t.OutputFrames
+	)
+
+	for _, r := range records {
+		keep := int64(len(r.Data))
+		remaining := DurableOutputLimit - curBytes
+		overhead := int64(10 + len(r.Timestamp))
+		shared := SharedOutputLimit - used - overhead
+		if shared < remaining {
+			remaining = shared
 		}
-		i, e := f.Stat()
+		if curFrames >= maxOutputFrames {
+			remaining = 0
+		}
+		if remaining < 0 {
+			remaining = 0
+		}
+		if keep > remaining {
+			keep = remaining
+			limited = true
+		}
+		if keep > 0 {
+			rec := r
+			rec.Data = r.Data[:keep]
+			wire := encodeSpool(rec)
+			wireBatch = append(wireBatch, wire...)
+			used += int64(len(wire))
+			curBytes += keep
+			curFrames++
+			addedBytes += keep
+			addedFrames++
+			preview := OutputLimit - previewUsed
+			if preview > len(rec.Data) {
+				preview = len(rec.Data)
+			}
+			if preview > 0 {
+				previewUsed += preview
+				if rec.Stream == 1 {
+					stdoutPreview.Write(rec.Data[:preview])
+				} else {
+					stderrPreview.Write(rec.Data[:preview])
+				}
+			}
+		}
+		if limited {
+			break
+		}
+	}
+
+	if len(wireBatch) > 0 {
+		f := existingFile
+		closeFile := false
+		if f == nil {
+			f, e = s.openSpool(key, os.O_CREATE|os.O_RDWR)
+			if e != nil {
+				return e
+			}
+			closeFile = true
+		}
+		i, statErr := f.Stat()
+		e = statErr
 		if e == nil && i.Size() != t.OutputFileBytes {
 			e = errors.New("output spool offset changed")
 		}
 		if e == nil {
-			_, e = f.WriteAt(wire, t.OutputFileBytes)
+			_, e = f.WriteAt(wireBatch, t.OutputFileBytes)
 		}
 		if e == nil {
 			e = f.Sync()
 		}
-		ce := f.Close()
-		if e == nil {
-			e = ce
+		if closeFile {
+			ce := f.Close()
+			if e == nil {
+				e = ce
+			}
 		}
 		if e != nil {
 			return e
 		}
-		t.OutputFileBytes += int64(len(wire))
-		t.OutputBytes += keep
-		t.OutputFrames++
-		preview := OutputLimit - len(t.Result.Stdout) - len(t.Result.Stderr)
-		if preview > len(r.Data) {
-			preview = len(r.Data)
+		t.OutputFileBytes += int64(len(wireBatch))
+		t.OutputBytes += addedBytes
+		t.OutputFrames += addedFrames
+		if stdoutPreview.Len() > 0 {
+			t.Result.Stdout += stdoutPreview.String()
 		}
-		if preview > 0 {
-			if r.Stream == 1 {
-				t.Result.Stdout += string(r.Data[:preview])
-			} else {
-				t.Result.Stderr += string(r.Data[:preview])
-			}
+		if stderrPreview.Len() > 0 {
+			t.Result.Stderr += stderrPreview.String()
 		}
 	}
 	if limited {

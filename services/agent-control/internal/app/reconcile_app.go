@@ -111,28 +111,76 @@ func (s *Service) Reconcile(ctx context.Context, id string) (failure error) {
 	return domain.ErrControlUnavailable("Agent permissions are still changing")
 }
 
-// Run periodically reconciles all Agents until ctx is canceled.
+// Run periodically reconciles Agents with pending local changes every second and
+// checks workspace-assigned Agents for external IM membership drift every 5 seconds
+// without acquiring DB write locks on already-converged Agents.
 func (s *Service) Run(ctx context.Context) {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
+	var tick uint64
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			agents, err := s.Agents.ListAll(ctx)
-			if err != nil {
+			tick++
+			s.reconcileTick(ctx, tick%5 == 0)
+		}
+	}
+}
+
+func (s *Service) reconcileTick(ctx context.Context, checkExternalDrift bool) {
+	policy := s.flagEnabled("agents.enabled")
+	pending, err := s.Agents.ListPendingReconcile(ctx, policy)
+	if err == nil {
+		for _, a := range pending {
+			if ctx.Err() != nil {
+				return
+			}
+			call, cancel := context.WithTimeout(ctx, 20*time.Second)
+			_ = s.Reconcile(call, a.ID)
+			cancel()
+		}
+	}
+	if !checkExternalDrift || ctx.Err() != nil {
+		return
+	}
+	assigned, err := s.Agents.ListWorkspaceAssigned(ctx)
+	if err != nil || len(assigned) == 0 {
+		return
+	}
+	ownerWorkspacesCache := make(map[string][]string, len(assigned))
+	for _, a := range assigned {
+		if ctx.Err() != nil {
+			return
+		}
+		if a.PolicyEnabled != policy {
+			call, cancel := context.WithTimeout(ctx, 20*time.Second)
+			_ = s.Reconcile(call, a.ID)
+			cancel()
+			continue
+		}
+		call, cancel := context.WithTimeout(ctx, 20*time.Second)
+		ownerWS, cached := ownerWorkspacesCache[a.OwnerID]
+		if !cached {
+			var ownerErr error
+			ownerWS, ownerErr = s.IM.GetWorkspaces(call, a.OwnerID)
+			if ownerErr != nil {
+				cancel()
 				continue
 			}
-			for _, a := range agents {
-				if ctx.Err() != nil {
-					return
-				}
-				call, cancel := context.WithTimeout(ctx, 20*time.Second)
-				_ = s.Reconcile(call, a.ID)
-				cancel()
-			}
+			ownerWorkspacesCache[a.OwnerID] = ownerWS
 		}
+		actualWS, actualErr := s.IM.GetWorkspaces(call, a.ID)
+		if actualErr != nil {
+			cancel()
+			continue
+		}
+		selected := domain.Intersect(domain.Intersect(a.WorkspaceIDs, ownerWS), actualWS)
+		if !domain.Same(selected, a.WorkspaceIDs) {
+			_ = s.Reconcile(call, a.ID)
+		}
+		cancel()
 	}
 }
 
