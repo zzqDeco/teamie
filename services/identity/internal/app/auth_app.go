@@ -82,34 +82,57 @@ func (s *Service) Logout(ctx context.Context, token string) error {
 }
 
 // ChangePassword rotates a human account's password, revoking all sessions and
-// active password reset links under the user-before-session lock order.
+// active password reset links under the user-before-session lock order while
+// executing expensive bcrypt verification and hashing outside the DB transaction.
 func (s *Service) ChangePassword(ctx context.Context, userID, sessionToken, currentPassword, newPassword string) error {
 	if len(sessionToken) != 64 {
 		return domain.ErrUnauthenticatedSignIn()
 	}
+	snapshotHash, found, err := s.Users.GetActiveHumanPasswordHash(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return domain.ErrSessionExpiredOrRevoked()
+	}
+	sess, sessFound, err := s.Sessions.FindActiveHumanSession(ctx, s.Tokens.HashToken(sessionToken))
+	if err != nil {
+		return err
+	}
+	if !sessFound || sess.User.ID != userID {
+		return domain.ErrSessionExpiredOrRevoked()
+	}
+	if err = domain.ValidatePassword(newPassword); err != nil {
+		return err
+	}
+	if len(currentPassword) > 72 || s.Passwords.Compare(snapshotHash, currentPassword) != nil {
+		return domain.ErrInvalidCurrentPassword()
+	}
+	if currentPassword == newPassword || s.Passwords.Compare(snapshotHash, newPassword) == nil {
+		return domain.ErrPasswordUnchanged()
+	}
+	nextHash, err := s.Passwords.Hash(newPassword)
+	if err != nil {
+		return err
+	}
 	return s.Tx.WithinTx(ctx, func(txCtx context.Context) error {
-		hash, found, err := s.Users.LockHumanForUpdate(txCtx, userID)
-		if err != nil {
-			return err
+		currentHash, userFound, lockErr := s.Users.LockHumanForUpdate(txCtx, userID)
+		if lockErr != nil {
+			return lockErr
 		}
-		if !found {
+		if !userFound {
 			return domain.ErrSessionExpiredOrRevoked()
 		}
 		if err = s.validHumanSession(txCtx, userID, sessionToken); err != nil {
 			return err
 		}
-		if err = domain.ValidatePassword(newPassword); err != nil {
-			return err
-		}
-		if len(currentPassword) > 72 || s.Passwords.Compare(hash, currentPassword) != nil {
-			return domain.ErrInvalidCurrentPassword()
-		}
-		if currentPassword == newPassword || s.Passwords.Compare(hash, newPassword) == nil {
-			return domain.ErrPasswordUnchanged()
-		}
-		nextHash, err := s.Passwords.Hash(newPassword)
-		if err != nil {
-			return err
+		if currentHash != snapshotHash {
+			if len(currentPassword) > 72 || s.Passwords.Compare(currentHash, currentPassword) != nil {
+				return domain.ErrInvalidCurrentPassword()
+			}
+			if currentPassword == newPassword || s.Passwords.Compare(currentHash, newPassword) == nil {
+				return domain.ErrPasswordUnchanged()
+			}
 		}
 		if err = s.Users.UpdatePasswordHash(txCtx, userID, nextHash); err != nil {
 			return err

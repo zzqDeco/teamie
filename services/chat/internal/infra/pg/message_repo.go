@@ -3,8 +3,11 @@ package pg
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"time"
+	"unicode/utf8"
 
+	"github.com/jackc/pgx/v5"
 	"teamie/pkg/postgres"
 	"teamie/services/chat/internal/domain"
 )
@@ -152,13 +155,38 @@ func (r *Repository) UpdateMessageBodyAndMentions(ctx context.Context, messageID
 }
 
 func (r *Repository) QueryMessageHistory(ctx context.Context, conversationID string, before, around int64, query string, limit int, filesOnly bool) ([]domain.Message, bool, error) {
-	filter := "($3::text='' OR (retracted_at IS NULL AND (strpos(lower(body),lower($3))>0 OR strpos(lower(COALESCE(forwarded->>'body','')),lower($3))>0 OR strpos(lower(COALESCE(forwarded_bundle->>'title','')),lower($3))>0 OR EXISTS(SELECT 1 FROM forwarded_bundle_items fbi WHERE fbi.message_id=messages.id AND (strpos(lower(fbi.body),lower($3))>0 OR strpos(lower(COALESCE(fbi.nested_forwarded->>'body','')),lower($3))>0)))))"
-	if filesOnly {
-		// Direct attachments, single-forward copies, and merged-forward copies
-		// are all published target-conversation rows in attachments.
-		filter = "(retracted_at IS NULL AND (jsonb_array_length(attachments||COALESCE(forwarded->'attachments','[]'::jsonb))>0 OR COALESCE((forwarded_bundle->>'attachmentCount')::bigint,0)>0) AND ($3::text='' OR EXISTS (SELECT 1 FROM jsonb_array_elements(attachments||COALESCE(forwarded->'attachments','[]'::jsonb)) AS file WHERE strpos(lower(file->>'filename'),lower($3))>0) OR EXISTS (SELECT 1 FROM attachments a WHERE a.message_id=messages.id AND a.conversation_id=$1 AND strpos(lower(a.filename),lower($3))>0)))"
+	var (
+		rows pgx.Rows
+		err  error
+	)
+	switch {
+	case !filesOnly && query == "":
+		rows, err = r.DB.Conn(ctx).Query(ctx,
+			"SELECT "+messageColumns+" FROM messages WHERE conversation_id=$1 AND ($2::bigint=0 OR seq<$2) AND ($3::bigint=0 OR seq BETWEEN GREATEST(1,$3-($4::bigint/2)) AND $3+(($4::bigint-1)/2)) ORDER BY seq DESC LIMIT $5",
+			conversationID, before, around, limit, limit+1,
+		)
+	case !filesOnly && query != "":
+		lowerQ := strings.ToLower(query)
+		likePattern := escapeLikePattern(lowerQ)
+		filter := "retracted_at IS NULL AND " + messageTextMatchSQL("messages", "$3", utf8.RuneCountInString(lowerQ) >= 3)
+		rows, err = r.DB.Conn(ctx).Query(ctx,
+			"SELECT "+messageColumns+" FROM messages WHERE conversation_id=$1 AND ($2::bigint=0 OR seq<$2) AND "+filter+" AND ($4::bigint=0 OR seq BETWEEN GREATEST(1,$4-($5::bigint/2)) AND $4+(($5::bigint-1)/2)) ORDER BY seq DESC LIMIT $6",
+			conversationID, before, likePattern, around, limit, limit+1,
+		)
+	case filesOnly && query == "":
+		filter := "retracted_at IS NULL AND (jsonb_array_length(attachments||COALESCE(forwarded->'attachments','[]'::jsonb))>0 OR COALESCE((forwarded_bundle->>'attachmentCount')::bigint,0)>0)"
+		rows, err = r.DB.Conn(ctx).Query(ctx,
+			"SELECT "+messageColumns+" FROM messages WHERE conversation_id=$1 AND ($2::bigint=0 OR seq<$2) AND "+filter+" AND ($3::bigint=0 OR seq BETWEEN GREATEST(1,$3-($4::bigint/2)) AND $3+(($4::bigint-1)/2)) ORDER BY seq DESC LIMIT $5",
+			conversationID, before, around, limit, limit+1,
+		)
+	default:
+		likePattern := escapeLikePattern(strings.ToLower(query))
+		filter := "retracted_at IS NULL AND (jsonb_array_length(attachments||COALESCE(forwarded->'attachments','[]'::jsonb))>0 OR COALESCE((forwarded_bundle->>'attachmentCount')::bigint,0)>0) AND (EXISTS (SELECT 1 FROM jsonb_array_elements(attachments||COALESCE(forwarded->'attachments','[]'::jsonb)) AS file WHERE lower(file->>'filename') LIKE $3 ESCAPE '\\') OR EXISTS (SELECT 1 FROM attachments a WHERE a.message_id=messages.id AND a.message_id IS NOT NULL AND a.conversation_id=$1 AND lower(a.filename) LIKE $3 ESCAPE '\\'))"
+		rows, err = r.DB.Conn(ctx).Query(ctx,
+			"SELECT "+messageColumns+" FROM messages WHERE conversation_id=$1 AND ($2::bigint=0 OR seq<$2) AND "+filter+" AND ($4::bigint=0 OR seq BETWEEN GREATEST(1,$4-($5::bigint/2)) AND $4+(($5::bigint-1)/2)) ORDER BY seq DESC LIMIT $6",
+			conversationID, before, likePattern, around, limit, limit+1,
+		)
 	}
-	rows, err := r.DB.Conn(ctx).Query(ctx, "SELECT "+messageColumns+" FROM messages WHERE conversation_id=$1 AND ($2::bigint=0 OR seq<$2) AND "+filter+" AND ($4::bigint=0 OR seq BETWEEN GREATEST(1,$4-($5::bigint/2)) AND $4+(($5::bigint-1)/2)) ORDER BY seq DESC LIMIT $6", conversationID, before, query, around, limit, limit+1)
 	if err != nil {
 		return nil, false, err
 	}
@@ -188,6 +216,9 @@ func (r *Repository) QueryMessageHistory(ctx context.Context, conversationID str
 }
 
 func (r *Repository) SearchWorkspaceCandidateIDs(ctx context.Context, userID, workspaceID, query string, before any, cursorID string, limit int) ([]string, error) {
+	lowerQ := strings.ToLower(query)
+	likePattern := escapeLikePattern(lowerQ)
+	textPred := messageTextMatchSQL("m", "$3", utf8.RuneCountInString(lowerQ) >= 3)
 	rows, err := r.DB.Conn(ctx).Query(ctx, `
 SELECT m.id
 FROM messages m
@@ -195,10 +226,10 @@ JOIN conversations c ON c.id=m.conversation_id
 JOIN workspace_members wm ON wm.workspace_id=c.workspace_id AND wm.user_id=$1
 WHERE c.workspace_id=$2 AND m.retracted_at IS NULL
   AND (c.type='channel' OR EXISTS(SELECT 1 FROM conversation_members cm WHERE cm.conversation_id=c.id AND cm.user_id=$1))
-  AND (strpos(lower(m.body),lower($3))>0 OR strpos(lower(COALESCE(m.forwarded->>'body','')),lower($3))>0 OR strpos(lower(COALESCE(m.forwarded_bundle->>'title','')),lower($3))>0 OR EXISTS(SELECT 1 FROM forwarded_bundle_items fbi WHERE fbi.message_id=m.id AND (strpos(lower(fbi.body),lower($3))>0 OR strpos(lower(COALESCE(fbi.nested_forwarded->>'body','')),lower($3))>0)))
+  AND `+textPred+`
   AND ($4::timestamptz IS NULL OR (m.created_at,m.id)<($4,$5::text))
 ORDER BY m.created_at DESC,m.id DESC LIMIT $6
-`, userID, workspaceID, query, before, cursorID, limit)
+`, userID, workspaceID, likePattern, before, cursorID, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -236,6 +267,9 @@ func (r *Repository) LockSearchConversationsForShare(ctx context.Context, userID
 }
 
 func (r *Repository) QueryVerifiedWorkspaceSearchItems(ctx context.Context, userID, query string, before any, cursorID string, limit int, candidateMessageIDs, conversationIDs []string) ([]domain.WorkspaceSearchItem, error) {
+	lowerQ := strings.ToLower(query)
+	likePattern := escapeLikePattern(lowerQ)
+	textPred := messageTextMatchSQL("m", "$2", utf8.RuneCountInString(lowerQ) >= 3)
 	var rawItems []byte
 	err := r.DB.Conn(ctx).QueryRow(ctx, `
 WITH page AS (
@@ -245,7 +279,7 @@ WITH page AS (
  JOIN workspace_members wm ON wm.workspace_id=c.workspace_id AND wm.user_id=$1
  WHERE m.id=ANY($6::text[]) AND c.id=ANY($7::text[]) AND m.retracted_at IS NULL
    AND (c.type='channel' OR EXISTS(SELECT 1 FROM conversation_members cm WHERE cm.conversation_id=c.id AND cm.user_id=$1))
-   AND (strpos(lower(m.body),lower($2))>0 OR strpos(lower(COALESCE(m.forwarded->>'body','')),lower($2))>0 OR strpos(lower(COALESCE(m.forwarded_bundle->>'title','')),lower($2))>0 OR EXISTS(SELECT 1 FROM forwarded_bundle_items fbi WHERE fbi.message_id=m.id AND (strpos(lower(fbi.body),lower($2))>0 OR strpos(lower(COALESCE(fbi.nested_forwarded->>'body','')),lower($2))>0)))
+   AND `+textPred+`
    AND ($3::timestamptz IS NULL OR (m.created_at,m.id)<($3,$4::text))
  ORDER BY m.created_at DESC,m.id DESC LIMIT $5
 )
@@ -254,7 +288,7 @@ SELECT COALESCE((SELECT jsonb_agg(jsonb_build_object(
   'conversation',jsonb_build_object('id',c.id,'workspaceId',c.workspace_id,'name',c.name,'type',c.type)
 ) ORDER BY p.created_at DESC,p.id DESC)
 FROM page p JOIN messages m ON m.id=p.id JOIN conversations c ON c.id=m.conversation_id),'[]'::jsonb)
-`, userID, query, before, cursorID, limit, candidateMessageIDs, conversationIDs).Scan(&rawItems)
+`, userID, likePattern, before, cursorID, limit, candidateMessageIDs, conversationIDs).Scan(&rawItems)
 	if err != nil {
 		return nil, err
 	}

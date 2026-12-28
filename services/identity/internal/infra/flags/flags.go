@@ -13,5 +13,5 @@ func New(f httpx.Flags) Adapter {
 }
 
 func (a Adapter) PasswordResetEnabled() bool {
-	return a.Flags.Load().Flags["auth.password_reset"]
+	return a.Flags.Enabled("auth.password_reset")
 }

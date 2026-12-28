@@ -23,9 +23,10 @@ SQL
   if [[ $suffix == identity ]]; then
     cat services/identity/internal/infra/pg/migrations/001_identity.sql services/identity/internal/infra/pg/migrations/002_principals.sql \
       services/identity/internal/infra/pg/migrations/003_password_resets.sql \
-      services/identity/internal/infra/pg/migrations/004_avatars_and_status.sql | "${pg[@]}" psql -U postgres -d teamie_identity -v ON_ERROR_STOP=1 >/dev/null
+      services/identity/internal/infra/pg/migrations/004_avatars_and_status.sql \
+      services/identity/internal/infra/pg/migrations/005_session_and_search_indexes.sql | "${pg[@]}" psql -U postgres -d teamie_identity -v ON_ERROR_STOP=1 >/dev/null
     "${pg[@]}" psql -U postgres -d teamie_identity -v ON_ERROR_STOP=1 <<'SQL'
-INSERT INTO identity_schema_migrations(version) VALUES(2),(3),(4) ON CONFLICT DO NOTHING;
+INSERT INTO identity_schema_migrations(version) VALUES(2),(3),(4),(5) ON CONFLICT DO NOTHING;
 INSERT INTO identity_users(id,email,display_name,kind,password_hash,platform_role,avatar_version,status_emoji,status_text,status_expires_at,availability)
 VALUES('restore-owner','restore@example.test','Restore owner','human','fixture-password-hash','admin','0123456789abcdef','💻','Deep work',now()+interval '2 hours','dnd');
 INSERT INTO identity_user_avatars(user_id,version,media_type,content)
@@ -68,8 +69,9 @@ SQL
     "${pg[@]}" psql -U postgres -d teamie_chat -v ON_ERROR_STOP=1 < services/chat/internal/infra/pg/migrations/013_group_deletion.sql >/dev/null
     "${pg[@]}" psql -U postgres -d teamie_chat -v ON_ERROR_STOP=1 < services/chat/internal/infra/pg/migrations/014_search_and_gallery_indexes.sql >/dev/null
     "${pg[@]}" psql -U postgres -d teamie_chat -v ON_ERROR_STOP=1 < services/chat/internal/infra/pg/migrations/015_im_management_pins_batch_forward.sql >/dev/null
+    "${pg[@]}" psql -U postgres -d teamie_chat -v ON_ERROR_STOP=1 < services/chat/internal/infra/pg/migrations/016_im_perf_indexes.sql >/dev/null
     "${pg[@]}" psql -U postgres -d teamie_chat -v ON_ERROR_STOP=1 <<'SQL'
-INSERT INTO chat_schema_migrations(version) VALUES(10),(11),(12),(13),(14),(15) ON CONFLICT DO NOTHING;
+INSERT INTO chat_schema_migrations(version) VALUES(10),(11),(12),(13),(14),(15),(16) ON CONFLICT DO NOTHING;
 INSERT INTO platform_announcements(id,title,body,author_id,author_name) VALUES('restore-announcement','Teamie v0.4.6','### 更新说明\n- 新增平台公告','owner','Owner');
 INSERT INTO platform_announcement_reads(user_id,read_seq) VALUES('owner',1);
 INSERT INTO conversations(id,workspace_id,type,name,topic) VALUES('restore-conversation','restore-workspace','channel','general','General release updates');
@@ -250,7 +252,7 @@ SQL
   if [[ $suffix == identity ]]; then
     actual=$("${pg[@]}" psql -U postgres -d restore_identity -At -v ON_ERROR_STOP=1 -c \
       "SELECT (SELECT string_agg(version::text,',' ORDER BY version) FROM identity_schema_migrations)||':'||(SELECT count(applied_at) FROM identity_schema_migrations)||':'||u.platform_role||':'||u.password_hash||':'||u.avatar_version||':'||u.status_emoji||':'||u.status_text||':'||u.availability||':'||(SELECT encode(content,'hex') FROM identity_user_avatars WHERE user_id=u.id AND version=u.avatar_version AND media_type='image/png')||':'||(SELECT count(*) FROM identity_sessions WHERE user_id=u.id)||':'||(SELECT count(*) FROM registration_invites WHERE created_by=u.id)||':'||(SELECT count(*) FROM identity_password_resets WHERE user_id=u.id AND used_at IS NULL AND revoked_at IS NULL AND token_hash=repeat('1',64))||':'||(SELECT count(*) FROM identity_password_resets WHERE user_id=u.id AND used_at IS NOT NULL AND revoked_at IS NULL AND token_hash=repeat('2',64))||':'||(SELECT count(*) FROM identity_password_resets WHERE user_id=u.id AND used_at IS NULL AND revoked_at IS NOT NULL AND token_hash=repeat('3',64) AND created_by IS NULL) FROM identity_users u WHERE u.id='restore-owner';")
-    [[ $actual == '1,2,3,4:4:admin:fixture-password-hash:0123456789abcdef:💻:Deep work:dnd:89504e470d0a1a0a:1:1:1:1:1' ]] || { echo 'Identity account, avatar, status, session, invitation and password reset restore verification failed.' >&2; exit 1; }
+    [[ $actual == '1,2,3,4,5:5:admin:fixture-password-hash:0123456789abcdef:💻:Deep work:dnd:89504e470d0a1a0a:1:1:1:1:1' ]] || { echo 'Identity account, avatar, status, session, invitation and password reset restore verification failed.' >&2; exit 1; }
   fi
   if [[ $suffix == chat ]]; then
     actual=$("${pg[@]}" psql -U postgres -d restore_chat -At -v ON_ERROR_STOP=1 -c \
@@ -258,7 +260,7 @@ SQL
     [[ $actual == '00fffe80890a0d:binary.restore.bin:restore-attachment:restore-attachment' ]] || { echo 'Chat attachment binary restore verification failed.' >&2; exit 1; }
     actual=$("${pg[@]}" psql -U postgres -d restore_chat -At -v ON_ERROR_STOP=1 -c \
       "SELECT (SELECT string_agg(version::text,',' ORDER BY version) FROM chat_schema_migrations)||':'||(SELECT attachment_id FROM attachment_uploads WHERE uploader_id='owner' AND upload_key='restore-upload')||':'||(SELECT count(*) FROM attachment_uploads WHERE upload_key='restore-removed' AND attachment_id IS NULL)||':'||(SELECT count(*) FROM attachment_uploads WHERE upload_key='restore-deleted-group-upload' AND conversation_id='restore-deleted-group' AND attachment_id IS NULL)||':'||(to_regclass('public.marketplace_apps') IS NULL)::text;")
-    [[ $actual == '1,2,3,4,5,6,7,8,9,10,11,12,13,14,15:restore-attachment:1:1:true' ]] || { echo 'Chat upload receipts, tombstones and retired marketplace cleanup verification failed.' >&2; exit 1; }
+    [[ $actual == '1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16:restore-attachment:1:1:true' ]] || { echo 'Chat upload receipts, tombstones and retired marketplace cleanup verification failed.' >&2; exit 1; }
     actual=$("${pg[@]}" psql -U postgres -d restore_chat -At -v ON_ERROR_STOP=1 -c \
       "SELECT (SELECT owner_id FROM workspaces WHERE id='restore-workspace')||':'||(SELECT topic FROM conversations WHERE id='restore-conversation')||':'||(SELECT (archived_at IS NOT NULL)::text||','||archived_by FROM conversations WHERE id='restore-archived-channel')||':'||(SELECT count(*) FROM user_pinned_conversations WHERE user_id='owner' AND conversation_id='restore-conversation')||':'||(SELECT (forwarded_bundle->>'itemCount')||','||cardinality(forward_bundle_source_message_ids) FROM messages WHERE id='restore-bundle-message')||':'||(SELECT body FROM forwarded_bundle_items WHERE message_id='restore-bundle-message' AND item_index=0);")
     [[ $actual == 'owner:General release updates:true,owner:1:1,1:Bundle line' ]] || { echo 'Chat schema 15 management, pinned conversations and forwarded bundle restore failed.' >&2; exit 1; }

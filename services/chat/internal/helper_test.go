@@ -500,6 +500,10 @@ func (s *Store) prunePublishedOutbox(ctx context.Context) (int64, error) {
 	return s.App(nil, "").PrunePublishedOutbox(ctx)
 }
 
+func (s *Store) pruneExpiredSyncEvents(ctx context.Context) (int64, error) {
+	return s.App(nil, "").PruneExpiredSyncEvents(ctx)
+}
+
 type outboxPublisher = redisinfra.Publisher
 
 func (s *Store) publishOne(ctx context.Context, rdb outboxPublisher) (bool, error) {

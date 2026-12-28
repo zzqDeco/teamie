@@ -110,7 +110,7 @@ func (s *Service) LookupAttachmentUpload(ctx context.Context, userID, conversati
 	}
 	var out domain.Attachment
 	err := s.Tx.WithinTx(ctx, func(txCtx context.Context) error {
-		if _, err := s.Conversations.LockConversation(txCtx, conversationID, userID); err != nil {
+		if err := s.lockConversationRead(txCtx, userID, conversationID); err != nil {
 			return err
 		}
 		old, found, err := s.Attachments.FindAttachmentUpload(txCtx, userID, key)
@@ -154,7 +154,7 @@ func (s *Service) DownloadAttachment(ctx context.Context, userID, conversationID
 	var a domain.Attachment
 	var content []byte
 	err := s.Tx.WithinTx(ctx, func(txCtx context.Context) error {
-		if _, err := s.Conversations.LockConversation(txCtx, conversationID, userID); err != nil {
+		if err := s.lockConversationRead(txCtx, userID, conversationID); err != nil {
 			return err
 		}
 		var getErr error
@@ -179,7 +179,14 @@ func (s *Service) DownloadAttachmentThumbnail(ctx context.Context, userID, conve
 	return mediaType, content, sha256, err
 }
 
-// DeleteAllExpiredPendingAttachments removes expired unlinked attachments.
+// DeleteAllExpiredPendingAttachments removes expired unlinked attachments
+// and prunes a bounded batch of expired sync_events strictly below sync_heads.
 func (s *Service) DeleteAllExpiredPendingAttachments(ctx context.Context) error {
-	return s.Attachments.DeleteAllExpiredPending(ctx)
+	err := s.Attachments.DeleteAllExpiredPending(ctx)
+	if s.Conversations != nil {
+		if _, pruneErr := s.Conversations.PruneExpiredSyncEvents(ctx); err == nil && pruneErr != nil {
+			err = pruneErr
+		}
+	}
+	return err
 }

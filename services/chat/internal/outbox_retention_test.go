@@ -3,6 +3,7 @@ package chat
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -174,5 +175,50 @@ func TestOutboxAcknowledgedPublishWithRollbackRetainsPending(t *testing.T) {
 	}
 	if err := s.DB.QueryRow(ctx, "SELECT count(*) FROM outbox").Scan(&pending); err != nil || pending != 0 {
 		t.Fatal("successful retry did not remove its payload", pending, err)
+	}
+}
+
+func TestSyncEventsRetentionPrunesOldBelowHeadAndAdvancesCursorCleanly(t *testing.T) {
+	ctx := context.Background()
+	s, _, channel, owner, _ := setup(t)
+
+	// Send 3 messages so owner has multiple durable sync events.
+	for i := 0; i < 3; i++ {
+		if _, _, err := s.Send(ctx, owner, channel.ID, fmt.Sprintf("ret-%d", i), "retention message", nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	head, err := s.Head(ctx, owner.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Age all of owner's existing sync_events past 30 days.
+	if _, err := s.DB.Exec(ctx, "UPDATE sync_events SET created_at=now()-interval '45 days' WHERE user_id=$1", owner.ID); err != nil {
+		t.Fatal(err)
+	}
+	// Prune must delete expired events strictly below sync_heads.last_id while preserving the head event itself.
+	deleted, err := s.pruneExpiredSyncEvents(ctx)
+	if err != nil || deleted == 0 {
+		t.Fatalf("expected expired sync_events below head to be pruned, deleted=%d err=%v", deleted, err)
+	}
+	var remaining int
+	if err := s.DB.QueryRow(ctx, "SELECT count(*) FROM sync_events WHERE user_id=$1", owner.ID).Scan(&remaining); err != nil || remaining != 1 {
+		t.Fatalf("expected head event to be retained, remaining=%d err=%v", remaining, err)
+	}
+
+	// Syncing from cursor 0 after pruning must still advance cleanly to head with hasMore=false.
+	events, next, more, err := s.Sync(ctx, owner.ID, "0", 10)
+	if err != nil || more || next != head || len(events) != 1 {
+		t.Fatalf("expected clean sync advance after pruning: events=%d next=%s head=%s more=%v err=%v", len(events), next, head, more, err)
+	}
+
+	// Even if a tail row at head were missing/filtered, Sync must advance next to head and set hasMore=false.
+	if _, err := s.DB.Exec(ctx, "DELETE FROM sync_events WHERE user_id=$1", owner.ID); err != nil {
+		t.Fatal(err)
+	}
+	events, next, more, err = s.Sync(ctx, owner.ID, "0", 10)
+	if err != nil || more || next != head || len(events) != 0 {
+		t.Fatalf("expected empty sync tail to advance cursor to head without looping: events=%d next=%s head=%s more=%v err=%v", len(events), next, head, more, err)
 	}
 }

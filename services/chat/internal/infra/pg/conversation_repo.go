@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"teamie/pkg/postgres"
 	"teamie/services/chat/internal/domain"
 )
@@ -27,6 +28,125 @@ func (r *Repository) ListAuthorizedConversationIDs(ctx context.Context, userID, 
 		ids = append(ids, id)
 	}
 	return ids, rows.Err()
+}
+
+func (r *Repository) ListAuthorizedConversations(ctx context.Context, userID, workspaceID string) ([]domain.Conversation, error) {
+	conn := r.DB.Conn(ctx)
+	var (
+		rows pgx.Rows
+		err  error
+	)
+	if workspaceID == "" {
+		rows, err = conn.Query(ctx, `SELECT c.id,c.workspace_id,c.type,c.name,c.topic,c.archived_at,COALESCE(c.archived_by,''),c.last_seq,COALESCE(r.seq,0),COALESCE(r.manual_unread_seq,0),c.updated_at,COALESCE(c.created_by,''),wm.role,COALESCE(nl.level,'all'),upc.pinned_at
+			FROM conversations c
+			JOIN workspace_members wm ON wm.workspace_id=c.workspace_id AND wm.user_id=$1
+			LEFT JOIN read_cursors r ON r.conversation_id=c.id AND r.user_id=$1
+			LEFT JOIN conversation_notification_levels nl ON nl.conversation_id=c.id AND nl.user_id=$1
+			LEFT JOIN user_pinned_conversations upc ON upc.conversation_id=c.id AND upc.user_id=$1
+			WHERE (c.type='channel' OR EXISTS(SELECT 1 FROM conversation_members cm WHERE cm.conversation_id=c.id AND cm.user_id=$1))
+			ORDER BY c.updated_at,c.id`, userID)
+	} else {
+		rows, err = conn.Query(ctx, `SELECT c.id,c.workspace_id,c.type,c.name,c.topic,c.archived_at,COALESCE(c.archived_by,''),c.last_seq,COALESCE(r.seq,0),COALESCE(r.manual_unread_seq,0),c.updated_at,COALESCE(c.created_by,''),wm.role,COALESCE(nl.level,'all'),upc.pinned_at
+			FROM conversations c
+			JOIN workspace_members wm ON wm.workspace_id=c.workspace_id AND wm.user_id=$1
+			LEFT JOIN read_cursors r ON r.conversation_id=c.id AND r.user_id=$1
+			LEFT JOIN conversation_notification_levels nl ON nl.conversation_id=c.id AND nl.user_id=$1
+			LEFT JOIN user_pinned_conversations upc ON upc.conversation_id=c.id AND upc.user_id=$1
+			WHERE c.workspace_id=$2 AND (c.type='channel' OR EXISTS(SELECT 1 FROM conversation_members cm WHERE cm.conversation_id=c.id AND cm.user_id=$1))
+			ORDER BY c.updated_at,c.id`, userID, workspaceID)
+	}
+	if err != nil {
+		return nil, err
+	}
+	convs := []domain.Conversation{}
+	channelWorkspaces := map[string]struct{}{}
+	nonChannelIDs := []string{}
+	for rows.Next() {
+		var c domain.Conversation
+		var role string
+		if err = rows.Scan(&c.ID, &c.WorkspaceID, &c.Type, &c.Name, &c.Topic, &c.ArchivedAt, &c.ArchivedBy, &c.LastSeq, &c.ReadSeq, &c.ManualUnreadSeq, &c.UpdatedAt, &c.CreatedBy, &role, &c.NotificationLevel, &c.PinnedAt); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		c.CanManageMembers = c.Type == "group" && (c.CreatedBy == userID || role == "owner")
+		c.MemberIDs = []string{}
+		if c.Type == "channel" {
+			channelWorkspaces[c.WorkspaceID] = struct{}{}
+		} else {
+			nonChannelIDs = append(nonChannelIDs, c.ID)
+		}
+		convs = append(convs, c)
+	}
+	if err = rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	rows.Close()
+	if len(convs) == 0 {
+		return convs, nil
+	}
+
+	wsMembers := map[string][]string{}
+	if len(channelWorkspaces) > 0 {
+		wsIDs := make([]string, 0, len(channelWorkspaces))
+		for id := range channelWorkspaces {
+			wsIDs = append(wsIDs, id)
+		}
+		wsRows, wsErr := conn.Query(ctx, `SELECT workspace_id,user_id FROM workspace_members WHERE workspace_id=ANY($1::text[]) ORDER BY workspace_id,user_id`, wsIDs)
+		if wsErr != nil {
+			return nil, wsErr
+		}
+		for wsRows.Next() {
+			var wsID, uid string
+			if wsErr = wsRows.Scan(&wsID, &uid); wsErr != nil {
+				wsRows.Close()
+				return nil, wsErr
+			}
+			wsMembers[wsID] = append(wsMembers[wsID], uid)
+		}
+		if wsErr = wsRows.Err(); wsErr != nil {
+			wsRows.Close()
+			return nil, wsErr
+		}
+		wsRows.Close()
+	}
+
+	convMembers := map[string][]string{}
+	if len(nonChannelIDs) > 0 {
+		cmRows, cmErr := conn.Query(ctx, `SELECT cm.conversation_id,wm.user_id
+			FROM conversation_members cm
+			JOIN conversations c ON c.id=cm.conversation_id
+			JOIN workspace_members wm ON wm.workspace_id=c.workspace_id AND wm.user_id=cm.user_id
+			WHERE cm.conversation_id=ANY($1::text[])
+			ORDER BY cm.conversation_id,wm.user_id`, nonChannelIDs)
+		if cmErr != nil {
+			return nil, cmErr
+		}
+		for cmRows.Next() {
+			var convID, uid string
+			if cmErr = cmRows.Scan(&convID, &uid); cmErr != nil {
+				cmRows.Close()
+				return nil, cmErr
+			}
+			convMembers[convID] = append(convMembers[convID], uid)
+		}
+		if cmErr = cmRows.Err(); cmErr != nil {
+			cmRows.Close()
+			return nil, cmErr
+		}
+		cmRows.Close()
+	}
+
+	for i := range convs {
+		if convs[i].Type == "channel" {
+			if m := wsMembers[convs[i].WorkspaceID]; len(m) > 0 {
+				convs[i].MemberIDs = append([]string(nil), m...)
+			}
+		} else if m := convMembers[convs[i].ID]; len(m) > 0 {
+			convs[i].MemberIDs = m
+		}
+	}
+	return convs, nil
 }
 
 func (r *Repository) ConversationAccess(ctx context.Context, conversationID, userID string) (domain.Conversation, error) {
@@ -407,9 +527,55 @@ func (r *Repository) Fanout(ctx context.Context, ids []string, event domain.Even
 	}
 	rows.Close()
 
+	type recipientConvState struct {
+		role              string
+		readSeq           int64
+		manualUnreadSeq   int64
+		notificationLevel string
+		pinnedAt          *time.Time
+	}
+	var baseConv domain.Conversation
+	var recipientStates map[string]recipientConvState
 	baseConvID := ""
 	if event.Conversation != nil {
 		baseConvID = event.Conversation.ID
+		err = conn.QueryRow(ctx, `SELECT id,workspace_id,type,name,topic,archived_at,COALESCE(archived_by,''),last_seq,updated_at,COALESCE(created_by,'') FROM conversations WHERE id=$1`, baseConvID).Scan(
+			&baseConv.ID, &baseConv.WorkspaceID, &baseConv.Type, &baseConv.Name, &baseConv.Topic, &baseConv.ArchivedAt, &baseConv.ArchivedBy, &baseConv.LastSeq, &baseConv.UpdatedAt, &baseConv.CreatedBy,
+		)
+		if err != nil {
+			return notFound(err)
+		}
+		baseConv.MemberIDs, err = r.ConversationRecipients(ctx, baseConv)
+		if err != nil {
+			return err
+		}
+		stateRows, stateErr := conn.Query(ctx, `SELECT wm.user_id,wm.role,COALESCE(r.seq,0),COALESCE(r.manual_unread_seq,0),COALESCE(nl.level,'all'),upc.pinned_at
+			FROM workspace_members wm
+			LEFT JOIN read_cursors r ON r.conversation_id=$1 AND r.user_id=wm.user_id
+			LEFT JOIN conversation_notification_levels nl ON nl.conversation_id=$1 AND nl.user_id=wm.user_id
+			LEFT JOIN user_pinned_conversations upc ON upc.conversation_id=$1 AND upc.user_id=wm.user_id
+			WHERE wm.workspace_id=$2 AND wm.user_id=ANY($3::text[])
+			  AND ($4='channel' OR EXISTS(SELECT 1 FROM conversation_members cm WHERE cm.conversation_id=$1 AND cm.user_id=wm.user_id))`,
+			baseConv.ID, baseConv.WorkspaceID, unique, baseConv.Type,
+		)
+		if stateErr != nil {
+			return stateErr
+		}
+		recipientStates = make(map[string]recipientConvState, len(unique))
+		for stateRows.Next() {
+			var uid string
+			var st recipientConvState
+			if stateErr = stateRows.Scan(&uid, &st.role, &st.readSeq, &st.manualUnreadSeq, &st.notificationLevel, &st.pinnedAt); stateErr != nil {
+				stateRows.Close()
+				return stateErr
+			}
+			recipientStates[uid] = st
+		}
+		if stateErr = stateRows.Err(); stateErr != nil {
+			stateRows.Close()
+			return stateErr
+		}
+		stateRows.Close()
 	}
 	eventIDs := make([]int64, len(unique))
 	payloads := make([]string, len(unique))
@@ -417,10 +583,16 @@ func (r *Repository) Fanout(ctx context.Context, ids []string, event domain.Even
 		cursor := cursors[id]
 		ev := event
 		if baseConvID != "" {
-			c, err := r.ConversationAccess(ctx, baseConvID, id)
-			if err != nil {
-				return err
+			st, ok := recipientStates[id]
+			if !ok {
+				return domain.ErrNotFound()
 			}
+			c := baseConv
+			c.ReadSeq = st.readSeq
+			c.ManualUnreadSeq = st.manualUnreadSeq
+			c.NotificationLevel = st.notificationLevel
+			c.PinnedAt = st.pinnedAt
+			c.CanManageMembers = c.Type == "group" && (c.CreatedBy == id || st.role == "owner")
 			ev.Conversation = &c
 		}
 		ev.ID = strconv.FormatInt(cursor, 10)
@@ -450,7 +622,9 @@ func (r *Repository) QuerySyncEvents(ctx context.Context, userID string, afterID
 	defer rows.Close()
 	out := []domain.Event{}
 	n := afterID
+	scanned := 0
 	for rows.Next() {
+		scanned++
 		var id int64
 		var b []byte
 		var allowed bool
@@ -485,5 +659,30 @@ func (r *Repository) QuerySyncEvents(ctx context.Context, userID string, afterID
 		}
 		out = append(out, ev)
 	}
-	return out, n, rows.Err()
+	if err = rows.Err(); err != nil {
+		return nil, afterID, err
+	}
+	if scanned < limit && n < upToID {
+		n = upToID
+	}
+	return out, n, nil
+}
+
+// PruneExpiredSyncEvents removes a bounded batch of sync_events older than 30 days
+// strictly below each user's current sync_heads.last_id so head watermarks remain intact.
+func (r *Repository) PruneExpiredSyncEvents(ctx context.Context) (int64, error) {
+	tag, err := r.DB.Conn(ctx).Exec(ctx, `WITH expired AS (
+		SELECT e.user_id,e.id
+		FROM sync_events e
+		JOIN sync_heads h ON h.user_id=e.user_id
+		WHERE e.created_at<now()-interval '30 days'
+		  AND e.id<h.last_id
+		ORDER BY e.created_at
+		LIMIT 1000
+		FOR UPDATE OF e SKIP LOCKED
+	)
+	DELETE FROM sync_events s
+	USING expired x
+	WHERE s.user_id=x.user_id AND s.id=x.id`)
+	return tag.RowsAffected(), err
 }

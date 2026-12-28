@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"teamie/pkg/postgres"
 	"teamie/services/identity/internal/domain"
 )
@@ -121,6 +122,35 @@ func (r *Repository) LockUsersForAdminReset(ctx context.Context, adminID, target
 	return adminFound, adminEnabled, adminKind, adminRole, targetFound, nil
 }
 
+func (r *Repository) GetPrincipalAuthState(ctx context.Context, userID string) (found, active bool, kind, role string, err error) {
+	err = r.DB.Conn(ctx).QueryRow(ctx,
+		"SELECT kind,platform_role,(enabled AND deleted_at IS NULL) FROM identity_users WHERE id=$1",
+		userID,
+	).Scan(&kind, &role, &active)
+	if postgres.IsNoRows(err) {
+		return false, false, "", "", nil
+	}
+	if err != nil {
+		return false, false, "", "", err
+	}
+	return true, active, kind, role, nil
+}
+
+func (r *Repository) GetActiveHumanPasswordHash(ctx context.Context, userID string) (string, bool, error) {
+	var currentHash string
+	err := r.DB.Conn(ctx).QueryRow(ctx,
+		"SELECT password_hash FROM identity_users WHERE id=$1 AND kind='human' AND enabled AND deleted_at IS NULL",
+		userID,
+	).Scan(&currentHash)
+	if postgres.IsNoRows(err) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return currentHash, true, nil
+}
+
 func (r *Repository) GetActiveHumanPlatformRole(ctx context.Context, userID string) (string, bool, error) {
 	var role string
 	err := r.DB.Conn(ctx).QueryRow(ctx,
@@ -236,6 +266,24 @@ func (r *Repository) GetAvatar(ctx context.Context, userID string) (domain.UserA
 	return av, true, nil
 }
 
+func (r *Repository) GetAvatarVersion(ctx context.Context, userID string) (string, bool, error) {
+	var version string
+	err := r.DB.Conn(ctx).QueryRow(ctx,
+		`SELECT u.avatar_version
+		 FROM identity_users u
+		 WHERE u.id=$1 AND u.avatar_version<>'' AND u.enabled AND u.deleted_at IS NULL
+		   AND EXISTS(SELECT 1 FROM identity_user_avatars a WHERE a.user_id=u.id)`,
+		userID,
+	).Scan(&version)
+	if postgres.IsNoRows(err) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return version, true, nil
+}
+
 func (r *Repository) UpdatePasswordHash(ctx context.Context, userID, passwordHash string) error {
 	_, err := r.DB.Conn(ctx).Exec(ctx, "UPDATE identity_users SET password_hash=$2 WHERE id=$1", userID, passwordHash)
 	return err
@@ -278,10 +326,20 @@ func (r *Repository) FindByIDsWithActive(ctx context.Context, ids []string) ([]d
 
 func (r *Repository) ListAdminHumans(ctx context.Context, afterID, query, likePattern string, limit int) ([]domain.User, error) {
 	users := []domain.User{}
-	rows, err := r.DB.Conn(ctx).Query(ctx, `SELECT id,email,display_name,kind,platform_role,created_at,avatar_version,status_emoji,status_text,status_expires_at,availability
-		FROM identity_users WHERE kind='human' AND enabled AND deleted_at IS NULL AND id>$1
-		AND ($2='' OR email ILIKE $3 ESCAPE '\' OR display_name ILIKE $3 ESCAPE '\')
-		ORDER BY id LIMIT $4`, afterID, query, likePattern, limit)
+	var (
+		rows pgx.Rows
+		err  error
+	)
+	if query == "" {
+		rows, err = r.DB.Conn(ctx).Query(ctx, `SELECT id,email,display_name,kind,platform_role,created_at,avatar_version,status_emoji,status_text,status_expires_at,availability
+			FROM identity_users WHERE kind='human' AND enabled AND deleted_at IS NULL AND id>$1
+			ORDER BY id LIMIT $2`, afterID, limit)
+	} else {
+		rows, err = r.DB.Conn(ctx).Query(ctx, `SELECT id,email,display_name,kind,platform_role,created_at,avatar_version,status_emoji,status_text,status_expires_at,availability
+			FROM identity_users WHERE kind='human' AND enabled AND deleted_at IS NULL AND id>$1
+			AND (email ILIKE $2 ESCAPE '\' OR display_name ILIKE $2 ESCAPE '\')
+			ORDER BY id LIMIT $3`, afterID, likePattern, limit)
+	}
 	if err != nil {
 		return nil, err
 	}

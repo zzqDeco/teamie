@@ -13,5 +13,5 @@ func New(f httpx.Flags) Provider {
 }
 
 func (p Provider) Enabled(key string) bool {
-	return p.Flags.Load().Flags[key]
+	return p.Flags.Enabled(key)
 }

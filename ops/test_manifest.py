@@ -1218,8 +1218,25 @@ class PushManifestV4Test(unittest.TestCase):
     def test_v4_identity_4_avatar_status_forward_upgrade_and_rollback_guard(self):
         previous = self._v4_manifest("v0.5.4", "a")
         previous["schema"]["identity"] = 3
+        previous["schema"]["chat"] = 15
         current = self._v4_manifest("v0.5.5", "b")
+        current["schema"]["identity"] = 4
+        current["schema"]["chat"] = 15
         self.assertEqual(current["schema"]["identity"], 4)
+        manifest.validate(previous)
+        manifest.validate(current)
+        manifest.check_transition(current, previous, previous)
+        self.assertFalse(manifest.online_compatible(current, previous))
+        with self.assertRaises(ValueError):
+            manifest.check_transition(previous, current, rollback=True)
+
+    def test_v4_identity_5_chat_16_perf_indexes_forward_upgrade_and_rollback_guard(self):
+        previous = self._v4_manifest("v0.5.9", "a")
+        previous["schema"]["identity"] = 4
+        previous["schema"]["chat"] = 15
+        current = self._v4_manifest("v0.5.10", "b")
+        self.assertEqual(current["schema"]["identity"], 5)
+        self.assertEqual(current["schema"]["chat"], 16)
         manifest.validate(previous)
         manifest.validate(current)
         manifest.check_transition(current, previous, previous)
