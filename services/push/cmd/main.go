@@ -80,8 +80,14 @@ func main() {
 		observability.Fatal("Service initialization failed", err)
 	}
 
-	requirePublicHTTPS := strings.EqualFold(httpx.Env("COOKIE_SECURE", ""), "true") ||
+	requirePublicHTTPS := strings.EqualFold(httpx.Env("COOKIE_SECURE", "true"), "true") ||
 		strings.HasPrefix(strings.ToLower(strings.TrimSpace(origin)), "https://")
+
+	sender := &webpush.Sender{
+		RequirePublicHTTPS: requirePublicHTTPS,
+		Timeout:            8 * time.Second,
+	}
+	defer sender.Close()
 
 	repo := pg.New(postgres.New(pool))
 	appSvc := &app.Service{
@@ -92,10 +98,7 @@ func main() {
 		Flags:              flags.New(cfgFlags),
 		VAPID:              vapidCfg,
 		RequirePublicHTTPS: &requirePublicHTTPS,
-		Sender: &webpush.Sender{
-			RequirePublicHTTPS: requirePublicHTTPS,
-			Timeout:            8 * time.Second,
-		},
+		Sender:             sender,
 	}
 
 	rdb := goredis.NewClient(&goredis.Options{Addr: httpx.Env("REDIS_ADDR", "redis:6379")})
@@ -120,7 +123,6 @@ func main() {
 	httpx.ServeLifecycle(
 		httpx.Env("HTTP_ADDR", ":8089"),
 		httpHandler,
-		httpx.OnDrainStart(cancel),
 		httpx.OnShutdown(func(context.Context) {
 			cancel()
 		}),

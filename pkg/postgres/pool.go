@@ -73,13 +73,6 @@ func buildPoolConfig(connString string, opts ...Option) (*pgxpool.Config, error)
 	if !hasConnSetting(connString, "pool_max_conn_idle_time") {
 		cfg.MaxConnIdleTime = time.Minute
 	}
-	if raw := strings.TrimSpace(os.Getenv("PGPOOL_MAX_CONNS")); raw != "" {
-		n, parseErr := strconv.ParseInt(raw, 10, 32)
-		if parseErr != nil || n <= 0 {
-			return nil, fmt.Errorf("invalid PGPOOL_MAX_CONNS %q", raw)
-		}
-		cfg.MaxConns = int32(n)
-	}
 	cfg.ConnConfig.RuntimeParams["timezone"] = "UTC"
 	cfg.ConnConfig.ConnectTimeout = 5 * time.Second
 	cfg.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
@@ -93,6 +86,15 @@ func buildPoolConfig(connString string, opts ...Option) (*pgxpool.Config, error)
 	for _, opt := range opts {
 		if opt != nil {
 			opt(cfg)
+		}
+	}
+	if raw := strings.TrimSpace(os.Getenv("PGPOOL_MAX_CONNS")); raw != "" {
+		n, parseErr := strconv.ParseInt(raw, 10, 32)
+		if parseErr != nil || n <= 0 {
+			return nil, fmt.Errorf("invalid PGPOOL_MAX_CONNS %q", raw)
+		}
+		if !hasConnSetting(connString, "pool_max_conns") {
+			cfg.MaxConns = int32(n)
 		}
 	}
 	if cfg.MinConns > cfg.MaxConns {

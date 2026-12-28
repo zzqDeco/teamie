@@ -268,4 +268,98 @@ func TestSender_EndToEndEncryptionVAPIDRedirectAndGone(t *testing.T) {
 	if err == nil || res.Reason != "transport_error" {
 		t.Fatalf("expected SSRF dial failure for private IP resolution, got res=%+v err=%v", res, err)
 	}
+	ssrfSender.Close()
+}
+
+func TestSender_ReusesTransportAndCachesVAPIDHeader(t *testing.T) {
+	uaPriv, err := ecdh.P256().GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	authSecret := make([]byte, 16)
+	_, _ = rand.Read(authSecret)
+
+	vapidPriv, err := ecdh.P256().GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	vapidCfg := domain.VAPIDConfig{
+		PublicKey:  base64.RawURLEncoding.EncodeToString(vapidPriv.PublicKey().Bytes()),
+		PrivateKey: base64.RawURLEncoding.EncodeToString(vapidPriv.Bytes()),
+		Subject:    "mailto:push@teamie.example",
+	}
+
+	var authHeaders []string
+	var remoteAddrs []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		authHeaders = append(authHeaders, r.Header.Get("Authorization"))
+		remoteAddrs = append(remoteAddrs, r.RemoteAddr)
+		_, _ = io.Copy(io.Discard, r.Body)
+		w.WriteHeader(http.StatusCreated)
+	}))
+	defer srv.Close()
+
+	now := time.Date(2026, 12, 28, 12, 0, 0, 0, time.UTC)
+	sender := &Sender{
+		RequirePublicHTTPS: false,
+		Now:                func() time.Time { return now },
+	}
+	defer sender.Close()
+
+	sub := domain.PushSubscription{
+		ID:           "sub-reuse",
+		UserID:       "u1",
+		EndpointHash: domain.HashString(srv.URL + "/push/1"),
+		Endpoint:     srv.URL + "/push/1",
+		P256DH:       base64.RawURLEncoding.EncodeToString(uaPriv.PublicKey().Bytes()),
+		Auth:         base64.RawURLEncoding.EncodeToString(authSecret),
+	}
+	payload := domain.PushWakePayload{
+		Type:           "message.wake",
+		WorkspaceID:    "w1",
+		ConversationID: "c1",
+		MessageID:      "m1",
+		URL:            "/app/w/w1/c/c1",
+	}
+
+	res1, err := sender.Send(context.Background(), sub, vapidCfg, payload)
+	if err != nil || res1.StatusCode != http.StatusCreated {
+		t.Fatalf("first send failed: res=%+v err=%v", res1, err)
+	}
+	firstClient := sender.client
+	firstTransport := sender.transport
+	if firstClient == nil || firstTransport == nil {
+		t.Fatal("expected lazily initialized shared HTTP client and transport")
+	}
+
+	// Second send 1 hour later reuses the same HTTP transport, keep-alive connection, and VAPID header.
+	now = now.Add(time.Hour)
+	res2, err := sender.Send(context.Background(), sub, vapidCfg, payload)
+	if err != nil || res2.StatusCode != http.StatusCreated {
+		t.Fatalf("second send failed: res=%+v err=%v", res2, err)
+	}
+	if sender.client != firstClient || sender.transport != firstTransport {
+		t.Fatal("expected sender to reuse HTTP client and transport across requests")
+	}
+	if authHeaders[0] != authHeaders[1] {
+		t.Fatalf("expected cached VAPID header within 6h TTL, got %q vs %q", authHeaders[0], authHeaders[1])
+	}
+	if remoteAddrs[0] != remoteAddrs[1] {
+		t.Fatalf("expected HTTP keep-alive connection reuse, got client addrs %q vs %q", remoteAddrs[0], remoteAddrs[1])
+	}
+
+	// After 6h TTL elapses, VAPID header is rotated while transport remains shared.
+	now = now.Add(vapidCacheTTL)
+	res3, err := sender.Send(context.Background(), sub, vapidCfg, payload)
+	if err != nil || res3.StatusCode != http.StatusCreated {
+		t.Fatalf("third send failed: res=%+v err=%v", res3, err)
+	}
+	if authHeaders[2] == authHeaders[1] {
+		t.Fatal("expected VAPID header to rotate after cache TTL elapsed")
+	}
+
+	sender.Close()
+	if sender.client != nil || sender.transport != nil || sender.vapidCache != nil {
+		t.Fatal("expected Close to clear cached client, transport, and VAPID cache")
+	}
 }

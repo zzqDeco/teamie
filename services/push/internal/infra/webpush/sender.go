@@ -23,6 +23,7 @@ import (
 	"net/http"
 	"net/netip"
 	"strconv"
+	"sync"
 	"time"
 
 	"go.uber.org/zap"
@@ -34,8 +35,22 @@ const (
 	defaultRecordSize  uint32 = 4096
 	defaultTTLSeconds         = 86400
 	defaultVAPIDExpiry        = 12 * time.Hour
+	vapidCacheTTL             = 6 * time.Hour
+	maxVAPIDCacheSize         = 64
 	maxRelayDrainBytes        = 4096
 )
+
+type vapidCacheKey struct {
+	audience string
+	subject  string
+	pubKey   string
+	privHash [32]byte
+}
+
+type vapidCacheEntry struct {
+	header    string
+	expiresAt time.Time
+}
 
 // Sender implements domain.WebPushSender with RFC 8291/8292 crypto and DNS-pinned SSRF protection.
 type Sender struct {
@@ -44,6 +59,27 @@ type Sender struct {
 	Resolver           func(ctx context.Context, host string) ([]netip.Addr, error)
 	Now                func() time.Time
 	HTTPClient         *http.Client // Optional override for unit tests with custom TLS roots
+
+	mu         sync.Mutex
+	client     *http.Client
+	transport  *http.Transport
+	vapidCache map[vapidCacheKey]vapidCacheEntry
+}
+
+// Close releases any idle connections held by the sender's shared HTTP transport.
+func (s *Sender) Close() {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	tr := s.transport
+	s.transport = nil
+	s.client = nil
+	s.vapidCache = nil
+	s.mu.Unlock()
+	if tr != nil {
+		tr.CloseIdleConnections()
+	}
 }
 
 func (s *Sender) now() time.Time {
@@ -78,21 +114,21 @@ func (s *Sender) resolveHost(ctx context.Context, host string) ([]netip.Addr, er
 	return out, nil
 }
 
-func (s *Sender) httpClient() *http.Client {
-	if s != nil && s.HTTPClient != nil {
-		return s.HTTPClient
-	}
+func (s *Sender) buildHTTPClient() (*http.Client, *http.Transport) {
 	dialer := &net.Dialer{
 		Timeout:   5 * time.Second,
-		KeepAlive: -1,
+		KeepAlive: 30 * time.Second,
 	}
 	tr := &http.Transport{
-		DisableKeepAlives:     true,
+		DisableKeepAlives:     false,
 		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          32,
+		MaxIdleConnsPerHost:   8,
+		IdleConnTimeout:       60 * time.Second,
 		TLSHandshakeTimeout:   5 * time.Second,
 		ResponseHeaderTimeout: 6 * time.Second,
 		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-			if !s.RequirePublicHTTPS {
+			if s == nil || !s.RequirePublicHTTPS {
 				return dialer.DialContext(ctx, network, addr)
 			}
 			host, port, err := net.SplitHostPort(addr)
@@ -117,7 +153,72 @@ func (s *Sender) httpClient() *http.Client {
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
 		},
+	}, tr
+}
+
+func (s *Sender) httpClient() *http.Client {
+	if s == nil {
+		c, _ := s.buildHTTPClient()
+		return c
 	}
+	if s.HTTPClient != nil {
+		return s.HTTPClient
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.client != nil {
+		return s.client
+	}
+	s.client, s.transport = s.buildHTTPClient()
+	return s.client
+}
+
+func (s *Sender) vapidAuthorization(endpoint string, vapid domain.VAPIDConfig, now time.Time) (string, error) {
+	if s == nil {
+		return BuildVAPIDAuthorization(endpoint, vapid, now)
+	}
+	aud, err := domain.CanonicalAudience(endpoint)
+	if err != nil {
+		return "", err
+	}
+	key := vapidCacheKey{
+		audience: aud,
+		subject:  vapid.Subject,
+		pubKey:   vapid.PublicKey,
+		privHash: sha256.Sum256([]byte(vapid.PrivateKey)),
+	}
+	s.mu.Lock()
+	if entry, ok := s.vapidCache[key]; ok && now.Before(entry.expiresAt) {
+		s.mu.Unlock()
+		return entry.header, nil
+	}
+	s.mu.Unlock()
+
+	header, err := BuildVAPIDAuthorization(endpoint, vapid, now)
+	if err != nil {
+		return "", err
+	}
+
+	s.mu.Lock()
+	if s.vapidCache == nil {
+		s.vapidCache = make(map[vapidCacheKey]vapidCacheEntry)
+	}
+	if len(s.vapidCache) >= maxVAPIDCacheSize {
+		for k, v := range s.vapidCache {
+			if !now.Before(v.expiresAt) {
+				delete(s.vapidCache, k)
+			}
+		}
+		if len(s.vapidCache) >= maxVAPIDCacheSize {
+			s.vapidCache = make(map[vapidCacheKey]vapidCacheEntry)
+		}
+	}
+	s.vapidCache[key] = vapidCacheEntry{
+		header:    header,
+		expiresAt: now.Add(vapidCacheTTL),
+	}
+	s.mu.Unlock()
+	return header, nil
 }
 
 // Send encrypts payload per RFC 8291 (aes128gcm), signs a VAPID ES256 header per RFC 8292,
@@ -135,7 +236,7 @@ func (s *Sender) Send(ctx context.Context, sub domain.PushSubscription, vapid do
 	if err != nil {
 		return domain.DeliveryResult{Reason: "encrypt_failed"}, err
 	}
-	authHeader, err := BuildVAPIDAuthorization(sub.Endpoint, vapid, s.now())
+	authHeader, err := s.vapidAuthorization(sub.Endpoint, vapid, s.now())
 	if err != nil {
 		return domain.DeliveryResult{Reason: "vapid_sign_failed"}, err
 	}

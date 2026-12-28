@@ -24,6 +24,7 @@ func TestValidateEndpointURL(t *testing.T) {
 		"https://fcm.googleapis.com/fcm/send/abc123",
 		"https://updates.push.services.mozilla.com/wpush/v2/gAAAAAB",
 		"https://web.push.apple.com/QBb123",
+		"https://app-canary.example.com/push/abc",
 	}
 	for _, raw := range valid {
 		norm, host, err := domain.ValidateEndpointURL(raw, true)
@@ -50,8 +51,11 @@ func TestValidateEndpointURL(t *testing.T) {
 		"https://chat:8082/internal",
 		"https://postgres:5432/",
 		"https://push:8089/",
+		"https://chat-canary:8082/",
+		"https://push-canary:8089/",
 		"https://foo.internal/push",
 		"https://bar.local/push",
+		"https://baz.home.arpa/push",
 	}
 	for _, raw := range invalid {
 		if _, _, err := domain.ValidateEndpointURL(raw, true); err == nil {
