@@ -11,12 +11,6 @@ import (
 	"teamie/services/agent-runtime/internal/domain"
 )
 
-func init() {
-	domain.DefaultRuntimeRepository = func(ctx context.Context, url string) (domain.RuntimeRepository, error) {
-		return OpenRepository(ctx, url)
-	}
-}
-
 // OpenPool opens the Agent Runtime's dedicated PostgreSQL connection pool with
 // UTC normalization, 5s connect timeout, MaxConns=4, MinConns=0, and the writer schema guard setting.
 func OpenPool(ctx context.Context, url, writerSchemaSetting string, schemaVersion int) (*pgxpool.Pool, error) {

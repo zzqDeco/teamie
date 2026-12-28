@@ -215,20 +215,6 @@ type ScheduleCoordinator interface {
 	ResolveRunSources(ctx context.Context, agentID, runID string) ([]InputSource, error)
 }
 
-// DefaultScheduleCoordinator is registered by the application layer to construct a ScheduleCoordinator
-// over outbound repository and gateway ports.
-var DefaultScheduleCoordinator func(
-	tx TxManager,
-	sessions SessionRepository,
-	schedules ScheduleRepository,
-	archive ArchiveRepository,
-	receipts ToolReceiptRepository,
-	im IMGateway,
-) ScheduleCoordinator
-
-// DefaultRuntimeRepository is registered by the PostgreSQL infrastructure package to open a RuntimeRepository.
-var DefaultRuntimeRepository func(ctx context.Context, url string) (RuntimeRepository, error)
-
 // ExecTag abstracts a SQL command execution tag without importing driver packages.
 type ExecTag interface {
 	RowsAffected() int64
@@ -566,6 +552,9 @@ type RuntimeRepository interface {
 		agentID, taskID, notificationID, status, createdAt string,
 		extractSources func(rawInputs []byte) ([]InputSource, bool, error),
 	) (seq, parentRunID string, inserted bool, err error)
+	PersistPlatformAnnouncementInputs(ctx context.Context, lease *Lease, candidates []Input) ([]Input, error)
+	PersistUnreadDigestInput(ctx context.Context, lease *Lease, notificationID, body, createdAt string, sources []InputSource) (bool, error)
+	PersistAppNotificationInput(ctx context.Context, lease *Lease, workspaceID, conversationID, notificationID, body, createdAt string) (bool, error)
 	ListIncompleteAgentTaskIDs(ctx context.Context, agentID string) ([]string, error)
 	ListIncompleteRunTaskIDs(ctx context.Context, agentID, runID string) ([]string, error)
 }

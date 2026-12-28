@@ -8,27 +8,39 @@ import (
 	wire "teamie/contracts/gen/agent/kitex_gen/agent"
 )
 
+type runContextBudgetOptions struct {
+	FileDelivery        bool
+	StructuredMentions  bool
+	WebSearch           bool
+	ScheduledWakeups    bool
+	DirectMessages      bool
+	ConversationalStyle bool
+	HumanPresenceV2     bool
+	HumanPresenceV3     bool
+	Vision              bool
+}
+
 // Only the new-Run admission path selects this guidance. Missing/false in a
 // persisted snapshot keeps every previous prompt and tool description intact.
-func newRunContextBudget(window int, files, mentions bool, webSearch ...bool) (json.RawMessage, error) {
+func newRunContextBudget(window int, opts runContextBudgetOptions) (json.RawMessage, error) {
 	budget, err := makeContextBudgetSnapshot(window)
 	if err != nil {
 		return nil, err
 	}
-	budget.FileDelivery = files
-	budget.StructuredMentions = mentions
+	budget.FileDelivery = opts.FileDelivery
+	budget.StructuredMentions = opts.StructuredMentions
 	budget.EventDrivenInputs = true
-	budget.WebSearch = len(webSearch) > 0 && webSearch[0]
-	budget.ScheduledWakeups = len(webSearch) > 1 && webSearch[1]
-	budget.DirectMessages = len(webSearch) > 2 && webSearch[2]
-	budget.ConversationalStyle = len(webSearch) > 3 && webSearch[3]
-	if len(webSearch) > 4 && webSearch[4] {
+	budget.WebSearch = opts.WebSearch
+	budget.ScheduledWakeups = opts.ScheduledWakeups
+	budget.DirectMessages = opts.DirectMessages
+	budget.ConversationalStyle = opts.ConversationalStyle
+	if opts.HumanPresenceV2 {
 		budget.HumanPresenceV2 = budget.DirectMessages && budget.ConversationalStyle
 	}
-	if len(webSearch) > 5 && webSearch[5] {
+	if opts.HumanPresenceV3 {
 		budget.HumanPresenceV3 = budget.HumanPresenceV2
 	}
-	if len(webSearch) > 6 && webSearch[6] {
+	if opts.Vision {
 		budget.Vision = true
 	}
 	return json.Marshal(budget)

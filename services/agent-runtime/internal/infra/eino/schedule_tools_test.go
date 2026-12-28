@@ -156,7 +156,7 @@ func TestScheduleToolsDrainCoalescingAndContextProvenance(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	budgetBytes, err := newRunContextBudget(128000, true, true, true, true)
+	budgetBytes, err := newRunContextBudget(128000, runContextBudgetOptions{FileDelivery: true, StructuredMentions: true, WebSearch: true, ScheduledWakeups: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -361,7 +361,7 @@ func TestScheduleQuotaEnforcement(t *testing.T) {
 	if err = s.Ingest(ctx, lease, "201", []Input{inMsg}); err != nil {
 		t.Fatal(err)
 	}
-	budgetBytes, err := newRunContextBudget(128000, true, true, true, true)
+	budgetBytes, err := newRunContextBudget(128000, runContextBudgetOptions{FileDelivery: true, StructuredMentions: true, WebSearch: true, ScheduledWakeups: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -548,7 +548,7 @@ func TestScheduleToolsWithNativeToolReceiptsAndSourceAuthorization(t *testing.T)
 	if err = s.Ingest(ctx, lease, "301", []Input{inMsg}); err != nil {
 		t.Fatal(err)
 	}
-	budgetBytes, err := newRunContextBudget(128000, true, true, true, true)
+	budgetBytes, err := newRunContextBudget(128000, runContextBudgetOptions{FileDelivery: true, StructuredMentions: true, WebSearch: true, ScheduledWakeups: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -774,7 +774,7 @@ func review59StartScheduleRun(t *testing.T, s *Store, l *Lease, in Input) *Run {
 	if err := s.Ingest(ctx, l, in.EventID, []Input{in}); err != nil {
 		t.Fatal(err)
 	}
-	budget, err := newRunContextBudget(128000, false, false, false, true)
+	budget, err := newRunContextBudget(128000, runContextBudgetOptions{ScheduledWakeups: true})
 	if err != nil {
 		t.Fatal(err)
 	}

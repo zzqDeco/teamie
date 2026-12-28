@@ -322,7 +322,7 @@ func TestWorkerPresenceRestoreRetriesBeforeStartingIngestion(t *testing.T) {
 	}
 	// 1. Persistent failure until worker cancellation must never overwrite the checkpoint.
 	flaky.failRemains.Store(1000)
-	e.Store = &Store{DB: flaky, Coordinator: baseStore.Coordinator}
+	e.Store = newTestStore(flaky)
 	cancel1, done1 := startFixtureWorker(t, e, f)
 	waitFor(t, func() bool { return flaky.calls.Load() >= 2 })
 	cancel1()
@@ -406,7 +406,7 @@ func (m *memCheckpointDB) SetCheckpoint(_ context.Context, _ *domain.Lease, _ st
 func TestApplyReplayPresenceAndRestoreRetryUnit(t *testing.T) {
 	ctx := context.Background()
 	mem := &memCheckpointDB{}
-	store := &Store{DB: mem}
+	store := newTestStore(mem)
 	lease := &Lease{AgentID: uuid.NewString(), Owner: "unit", Fence: 1}
 	ws, a, b, d := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
 

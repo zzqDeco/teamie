@@ -133,7 +133,7 @@ func TestRuntimeSchemaUpgradePreservesDataAndRejectsV037Startup(t *testing.T) {
 			if _, err := raw.Exec(ctx, `INSERT INTO runtime_model_calls(run_id,step,request_hash,response) VALUES($1,1,'immutable-request-hash',$2)`, run, []byte("immutable-model-response")); err != nil {
 				t.Fatal(err)
 			}
-			current, err := Open(ctx, dsn)
+			current, err := openTestStore(ctx, dsn)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -175,7 +175,7 @@ func TestRuntimeSchemaUpgradePreservesDataAndRejectsV037Startup(t *testing.T) {
 			if after := runtimeFenceSnapshot(t, raw); after != before {
 				t.Fatal("rejected v037 startup changed schema, ledger or durable data")
 			}
-			restarted, err := Open(ctx, dsn)
+			restarted, err := openTestStore(ctx, dsn)
 			if err != nil {
 				t.Fatal("current image could not restart after rejecting v037", err)
 			}
@@ -202,7 +202,7 @@ func TestRuntimeOpenRejectsInvalidLedgerBeforeReplacingGuard(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			dsn, raw := runtimeMigrationDatabase(t)
 			ctx := context.Background()
-			current, err := Open(ctx, dsn)
+			current, err := openTestStore(ctx, dsn)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -221,7 +221,7 @@ func TestRuntimeOpenRejectsInvalidLedgerBeforeReplacingGuard(t *testing.T) {
 			}
 			current.DB.Close()
 			before := runtimeFenceSnapshot(t, raw)
-			rejected, err := Open(ctx, dsn)
+			rejected, err := openTestStore(ctx, dsn)
 			if rejected != nil {
 				rejected.DB.Close()
 			}
@@ -255,7 +255,7 @@ func TestRuntimeV4PreservesFrozenV1RunAndRejectsV3Startup(t *testing.T) {
 	if _, err = raw.Exec(ctx, `INSERT INTO runtime_model_calls(run_id,step,request_hash,response) VALUES($1,1,'original-v1-hash','original-v1-response')`, run); err != nil {
 		t.Fatal(err)
 	}
-	current, err := Open(ctx, dsn)
+	current, err := openTestStore(ctx, dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -303,7 +303,7 @@ func TestRuntimeV6PreservesFrozenV3AndRejectsV5Startup(t *testing.T) {
 	if _, err = raw.Exec(ctx, `INSERT INTO runtime_model_calls(run_id,step,request_hash,response) VALUES($1,1,'original-v3-hash','original-v3-response')`, run); err != nil {
 		t.Fatal(err)
 	}
-	current, err := Open(ctx, dsn)
+	current, err := openTestStore(ctx, dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -346,7 +346,7 @@ func TestRuntimeV7PreservesFrozenV4AndRejectsV6Startup(t *testing.T) {
 	if _, err = raw.Exec(ctx, `INSERT INTO runtime_model_calls(run_id,step,request_hash,response) VALUES($1,1,'original-v4-hash','original-v4-response')`, run); err != nil {
 		t.Fatal(err)
 	}
-	current, err := Open(ctx, dsn)
+	current, err := openTestStore(ctx, dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -389,7 +389,7 @@ func TestRuntimeV8PreservesFrozenV5AndRejectsV7Startup(t *testing.T) {
 	if _, err = raw.Exec(ctx, `INSERT INTO runtime_model_calls(run_id,step,request_hash,response) VALUES($1,1,'original-v5-hash','original-v5-response')`, run); err != nil {
 		t.Fatal(err)
 	}
-	current, err := Open(ctx, dsn)
+	current, err := openTestStore(ctx, dsn)
 	if err != nil {
 		t.Fatal(err)
 	}

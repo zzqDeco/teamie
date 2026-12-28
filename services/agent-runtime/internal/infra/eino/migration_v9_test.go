@@ -65,7 +65,7 @@ func TestRuntimeV9PreservesV8ExecutionAndRejectsV8Startup(t *testing.T) {
 		}
 	}
 	before := runtimeExecutionSnapshot(t, raw)
-	current, err := Open(ctx, dsn)
+	current, err := openTestStore(ctx, dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func TestRuntimeV9PreservesV8ExecutionAndRejectsV8Startup(t *testing.T) {
 	if !resumeCompatibleForRun(&checkpoint, 1, oldRun) {
 		t.Fatal("writer fence invalidated an old native checkpoint")
 	}
-	newBudget, err := newRunContextBudget(16384, false, false)
+	newBudget, err := newRunContextBudget(16384, runContextBudgetOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +100,7 @@ func TestRuntimeV9PreservesV8ExecutionAndRejectsV8Startup(t *testing.T) {
 	if runtimeFenceSnapshot(t, raw) != beforeFence || runtimeExecutionSnapshot(t, raw) != beforeExecution {
 		t.Fatal("rejected old startup changed the writer fence or durable execution")
 	}
-	restarted, err := Open(ctx, dsn)
+	restarted, err := openTestStore(ctx, dsn)
 	if err != nil {
 		t.Fatal("current writer could not restart after rejecting v8", err)
 	}

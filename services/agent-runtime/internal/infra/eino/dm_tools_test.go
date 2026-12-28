@@ -176,7 +176,7 @@ func TestProactiveDirectMessageFlowResolvesMemberOpensDirectConversationAndSends
 }
 
 func TestDirectMessageToolsGuardSelfDMFeatureFlagAndHistoricalRuns(t *testing.T) {
-	oldBudget, err := newRunContextBudget(16384, true, true, true, true)
+	oldBudget, err := newRunContextBudget(16384, runContextBudgetOptions{FileDelivery: true, StructuredMentions: true, WebSearch: true, ScheduledWakeups: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,7 +184,7 @@ func TestDirectMessageToolsGuardSelfDMFeatureFlagAndHistoricalRuns(t *testing.T)
 		t.Fatal("historical Run without directMessages gained DM tools")
 	}
 
-	dmBudget, err := newRunContextBudget(16384, true, true, true, true, true)
+	dmBudget, err := newRunContextBudget(16384, runContextBudgetOptions{FileDelivery: true, StructuredMentions: true, WebSearch: true, ScheduledWakeups: true, DirectMessages: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -352,7 +352,7 @@ func TestColdStartDefaultHeartbeatUpdateAndCancelLifecycle(t *testing.T) {
 }
 
 func TestDirectMessageToolsArchiveProvenanceAndRevocation(t *testing.T) {
-	budget, err := newRunContextBudget(16384, true, true, false, false, true)
+	budget, err := newRunContextBudget(16384, runContextBudgetOptions{FileDelivery: true, StructuredMentions: true, DirectMessages: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -504,7 +504,7 @@ func TestDirectMessageToolsArchiveProvenanceAndRevocation(t *testing.T) {
 }
 
 func TestAgentGroupCreationMemberInvitationAndMessageRetractionParity(t *testing.T) {
-	budget, err := newRunContextBudget(16384, true, true, false, false, true)
+	budget, err := newRunContextBudget(16384, runContextBudgetOptions{FileDelivery: true, StructuredMentions: true, DirectMessages: true})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -51,7 +51,7 @@ func TestDeliverySeqFirstV1UpgradePreservesPerAgentEventOrder(t *testing.T) {
 	}
 	agents := []string{uuid.NewString(), uuid.NewString()}
 	seedLegacyDeliveryInputs(t, raw, agents)
-	s, err := Open(ctx, dsn)
+	s, err := openTestStore(ctx, dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +92,7 @@ func TestDeliverySeqExistingV2AndV3OrderNeverRewrites(t *testing.T) {
 	}
 	before := read()
 	for _, version := range []string{"existing-schema2", "existing-schema3"} {
-		s, err := Open(ctx, dsn)
+		s, err := openTestStore(ctx, dsn)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -118,7 +118,7 @@ func TestDeliverySeqEmptyV1UpgradeStartsIdentityAtOne(t *testing.T) {
 	if _, err := raw.Exec(ctx, v1); err != nil {
 		t.Fatal(err)
 	}
-	s, err := Open(ctx, dsn)
+	s, err := openTestStore(ctx, dsn)
 	if err != nil {
 		t.Fatal(err)
 	}

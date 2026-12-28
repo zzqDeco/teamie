@@ -14,8 +14,7 @@ import (
 	"teamie/services/agent-runtime/internal/adapter/worker"
 	"teamie/services/agent-runtime/internal/app"
 	"teamie/services/agent-runtime/internal/domain"
-	"teamie/services/agent-runtime/internal/infra/eino"
-	_ "teamie/services/agent-runtime/internal/infra/pg"
+	"teamie/services/agent-runtime/internal/infra/pg"
 )
 
 type stubControlGateway struct {
@@ -50,13 +49,12 @@ func TestAppLayersAndInspectRepositoryIntegration(t *testing.T) {
 		t.Skip("runtime test database URL not configured")
 	}
 	ctx := context.Background()
-	store, err := eino.Open(ctx, dbURL)
+	repo, err := pg.OpenRepository(ctx, dbURL)
 	if err != nil {
-		t.Fatalf("open runtime store: %v", err)
+		t.Fatalf("open runtime repository: %v", err)
 	}
-	defer store.DB.Close()
+	defer repo.Close()
 
-	repo := store.Repo()
 	agentID := uuid.NewString()
 	ownerID := uuid.NewString()
 

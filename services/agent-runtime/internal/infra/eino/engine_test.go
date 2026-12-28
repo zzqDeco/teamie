@@ -26,9 +26,34 @@ import (
 	"teamie/contracts/gen/agent/kitex_gen/agent/sandboxservice"
 	"teamie/contracts/gen/im/kitex_gen/im"
 	"teamie/contracts/gen/im/kitex_gen/im/identityservice"
-	_ "teamie/services/agent-runtime/internal/app"
-	_ "teamie/services/agent-runtime/internal/infra/pg"
+	"teamie/services/agent-runtime/internal/app"
+	"teamie/services/agent-runtime/internal/domain"
+	"teamie/services/agent-runtime/internal/infra/pg"
 )
+
+func newTestStore(db domain.RuntimeRepository) *Store {
+	s := &Store{DB: db}
+	s.Coordinator = func(im domain.IMGateway) domain.ScheduleCoordinator {
+		repo := s.Repo()
+		return &app.Service{
+			Tx:           repo,
+			Sessions:     repo,
+			Schedules:    repo,
+			Archive:      repo,
+			ToolReceipts: repo,
+			IM:           im,
+		}
+	}
+	return s
+}
+
+func openTestStore(ctx context.Context, dsn string) (*Store, error) {
+	db, err := pg.OpenRepository(ctx, dsn)
+	if err != nil {
+		return nil, err
+	}
+	return newTestStore(db), nil
+}
 
 func testStore(t *testing.T) *Store {
 	t.Helper()
@@ -52,7 +77,7 @@ func testStore(t *testing.T) *Store {
 	q := u.Query()
 	q.Set("search_path", name)
 	u.RawQuery = q.Encode()
-	s, err := Open(ctx, u.String())
+	s, err := openTestStore(ctx, u.String())
 	if err != nil {
 		t.Fatal(err)
 	}

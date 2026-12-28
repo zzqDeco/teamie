@@ -47,7 +47,7 @@ func TestRuntimeV12PreservesV11ExecutionAndRejectsV11Startup(t *testing.T) {
 		}
 	}
 	before := runtimeExecutionSnapshot(t, raw)
-	current, err := Open(ctx, dsn)
+	current, err := openTestStore(ctx, dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,11 +63,11 @@ func TestRuntimeV12PreservesV11ExecutionAndRejectsV11Startup(t *testing.T) {
 	if !resumeCompatibleForRun(&checkpoint, 1, oldRun) || scheduledWakeupsForRun(oldRun) {
 		t.Fatal("schema 12 writer fence invalidated an old v11 native checkpoint or enabled scheduled wakeups on an old Run")
 	}
-	withoutSchedule, err := newRunContextBudget(1_000_000, true, true, true)
+	withoutSchedule, err := newRunContextBudget(1_000_000, runContextBudgetOptions{FileDelivery: true, StructuredMentions: true, WebSearch: true})
 	if err != nil || strings.Contains(string(withoutSchedule), "scheduledWakeups") {
 		t.Fatal("omitted scheduledWakeups flag changed historical budget snapshot bytes", string(withoutSchedule), err)
 	}
-	withSchedule, err := newRunContextBudget(1_000_000, true, true, true, true)
+	withSchedule, err := newRunContextBudget(1_000_000, runContextBudgetOptions{FileDelivery: true, StructuredMentions: true, WebSearch: true, ScheduledWakeups: true})
 	if err != nil {
 		t.Fatal(err)
 	}

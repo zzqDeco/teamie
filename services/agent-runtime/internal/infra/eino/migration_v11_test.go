@@ -47,7 +47,7 @@ func TestRuntimeV11PreservesV10ExecutionAndRejectsV10Startup(t *testing.T) {
 		}
 	}
 	before := runtimeExecutionSnapshot(t, raw)
-	current, err := Open(ctx, dsn)
+	current, err := openTestStore(ctx, dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,11 +63,11 @@ func TestRuntimeV11PreservesV10ExecutionAndRejectsV10Startup(t *testing.T) {
 	if !resumeCompatibleForRun(&checkpoint, 1, oldRun) || webSearchForRun(oldRun) {
 		t.Fatal("schema 11 writer fence invalidated an old v10 native checkpoint or enabled web search on an old Run")
 	}
-	withoutWeb, err := newRunContextBudget(1_000_000, false, false)
+	withoutWeb, err := newRunContextBudget(1_000_000, runContextBudgetOptions{})
 	if err != nil || strings.Contains(string(withoutWeb), "webSearch") {
 		t.Fatal("omitted webSearch flag changed historical budget snapshot bytes", string(withoutWeb), err)
 	}
-	withWeb, err := newRunContextBudget(1_000_000, true, true, true)
+	withWeb, err := newRunContextBudget(1_000_000, runContextBudgetOptions{FileDelivery: true, StructuredMentions: true, WebSearch: true})
 	if err != nil {
 		t.Fatal(err)
 	}
