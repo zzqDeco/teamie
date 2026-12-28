@@ -68,6 +68,11 @@ func (s *Service) Active() bool {
 	return s.Flags != nil && s.Flags.Enabled("im.push.web") && s.VAPID.Configured()
 }
 
+// Ping verifies local Push PostgreSQL store readiness without cascading upstream RPC failures.
+func (s *Service) Ping(ctx context.Context) error {
+	return s.Tx.Ping(ctx)
+}
+
 // CheckDependencies verifies PostgreSQL, Identity RPC, and Chat RPC readiness.
 func (s *Service) CheckDependencies(ctx context.Context) error {
 	if err := s.Tx.Ping(ctx); err != nil {

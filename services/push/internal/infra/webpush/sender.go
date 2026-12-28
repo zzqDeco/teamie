@@ -19,7 +19,6 @@ import (
 	"fmt"
 	"io"
 	"math/big"
-	"net"
 	"net/http"
 	"net/netip"
 	"strconv"
@@ -27,6 +26,7 @@ import (
 	"time"
 
 	"go.uber.org/zap"
+	"teamie/pkg/netguard"
 	"teamie/pkg/observability"
 	"teamie/services/push/internal/domain"
 )
@@ -96,28 +96,10 @@ func (s *Sender) timeout() time.Duration {
 	return 8 * time.Second
 }
 
-func (s *Sender) resolveHost(ctx context.Context, host string) ([]netip.Addr, error) {
-	if s != nil && s.Resolver != nil {
-		return s.Resolver(ctx, host)
-	}
-	if ip, err := netip.ParseAddr(host); err == nil {
-		return []netip.Addr{ip.Unmap()}, nil
-	}
-	addrs, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]netip.Addr, 0, len(addrs))
-	for _, a := range addrs {
-		out = append(out, a.Unmap())
-	}
-	return out, nil
-}
-
 func (s *Sender) buildHTTPClient() (*http.Client, *http.Transport) {
-	dialer := &net.Dialer{
-		Timeout:   5 * time.Second,
-		KeepAlive: 30 * time.Second,
+	var resolver func(ctx context.Context, host string) ([]netip.Addr, error)
+	if s != nil {
+		resolver = s.Resolver
 	}
 	tr := &http.Transport{
 		DisableKeepAlives:     false,
@@ -127,32 +109,17 @@ func (s *Sender) buildHTTPClient() (*http.Client, *http.Transport) {
 		IdleConnTimeout:       60 * time.Second,
 		TLSHandshakeTimeout:   5 * time.Second,
 		ResponseHeaderTimeout: 6 * time.Second,
-		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-			if s == nil || !s.RequirePublicHTTPS {
-				return dialer.DialContext(ctx, network, addr)
-			}
-			host, port, err := net.SplitHostPort(addr)
-			if err != nil {
-				return nil, err
-			}
-			ips, err := s.resolveHost(ctx, host)
-			if err != nil || len(ips) == 0 {
-				return nil, fmt.Errorf("failed to resolve push relay host")
-			}
-			for _, ip := range ips {
-				if !domain.IsPublicTargetIP(ip) {
-					return nil, fmt.Errorf("push relay resolved to non-public IP")
-				}
-			}
-			return dialer.DialContext(ctx, network, net.JoinHostPort(ips[0].String(), port))
-		},
+		DialContext: netguard.NewPinnedDialContext(netguard.DialConfig{
+			AllowPrivate: s == nil || !s.RequirePublicHTTPS,
+			DialTimeout:  5 * time.Second,
+			KeepAlive:    30 * time.Second,
+			Resolver:     resolver,
+		}),
 	}
 	return &http.Client{
-		Transport: tr,
-		Timeout:   s.timeout(),
-		CheckRedirect: func(*http.Request, []*http.Request) error {
-			return http.ErrUseLastResponse
-		},
+		Transport:     tr,
+		Timeout:       s.timeout(),
+		CheckRedirect: netguard.NoRedirects,
 	}, tr
 }
 

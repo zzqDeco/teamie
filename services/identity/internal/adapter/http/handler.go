@@ -769,7 +769,7 @@ func (ir identityResponder) WrapRoute(route identitygen.RouteSpec, next http.Han
 // generated identitygen.RegisterIdentityHTTPServer stateless interface bindings and DTOs.
 func (a *Adapter) Routes() http.Handler {
 	m := http.NewServeMux()
-	httpx.Operations(m, func(r *http.Request) error { return a.App.Ping(r.Context()) })
+	httpx.OperationsContext(m, a.App.Ping)
 
 	withHuman := func(fn func(w http.ResponseWriter, r *http.Request, ctx context.Context, s httpx.Session) error) http.HandlerFunc {
 		return httpx.HumanAuth(a.authIdentity(), a.Origin, func(w http.ResponseWriter, r *http.Request, s httpx.Session) error {

@@ -51,36 +51,7 @@ func ToUser(u httpx.User) *im.User {
 
 // FromUser converts a Kitex im.User wire struct into an httpx.User.
 func FromUser(u *im.User) httpx.User {
-	if u == nil {
-		return httpx.User{}
-	}
-	at, _ := time.Parse(time.RFC3339Nano, u.CreatedAt)
-	var st *httpx.UserStatus
-	if u.Status != nil {
-		var exp *time.Time
-		if rawExp := u.Status.GetExpiresAt(); rawExp != "" {
-			if parsed, err := time.Parse(time.RFC3339Nano, rawExp); err == nil {
-				t := parsed.UTC()
-				exp = &t
-			}
-		}
-		st = &httpx.UserStatus{
-			Emoji:        u.Status.GetEmoji(),
-			Text:         u.Status.GetText(),
-			ExpiresAt:    exp,
-			Availability: u.Status.GetAvailability(),
-		}
-	}
-	return httpx.User{
-		ID:            u.Id,
-		Email:         u.Email,
-		DisplayName:   u.DisplayName,
-		Kind:          u.Kind,
-		PlatformRole:  u.PlatformRole,
-		CreatedAt:     at,
-		AvatarVersion: u.GetAvatarVersion(),
-		Status:        st,
-	}
+	return httpx.UserFromWire(u)
 }
 
 // Identity wraps the Kitex IdentityService client with batch user resolution and session validation.

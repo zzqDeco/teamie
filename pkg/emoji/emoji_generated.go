@@ -2,11 +2,12 @@
 // Unicode Emoji 17.0, fully-qualified sequences only.
 // Source SHA-256: 1d8a944f88d7952f7ef7c5167fef3c67995bcae24543949710231b03a201acda
 // Unicode data license: tools/unicode-emoji/data/LICENSE.txt.
-package domain
+package emoji
 
-const reactionEmojiVersion = "17.0"
+// Version is the pinned Unicode Emoji standard version for sequences.
+const Version = "17.0"
 
-var reactionEmojiSequences = []string{
+var sequences = []string{
 	"#\ufe0f\u20e3",
 	"*\ufe0f\u20e3",
 	"0\ufe0f\u20e3",

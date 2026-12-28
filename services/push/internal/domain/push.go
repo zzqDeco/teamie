@@ -4,12 +4,13 @@ import (
 	"crypto/ecdh"
 	"encoding/base64"
 	"fmt"
-	"net"
 	"net/netip"
 	"net/url"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"teamie/pkg/netguard"
 )
 
 const (
@@ -103,37 +104,9 @@ type DeliveryResult struct {
 	Reason     string
 }
 
-var (
-	cgnatPrefix       = netip.MustParsePrefix("100.64.0.0/10")
-	internalHostNames = map[string]struct{}{
-		"localhost": {}, "postgres": {}, "redis": {}, "chat": {}, "identity": {},
-		"realtime": {}, "marketplace": {}, "push": {}, "agent-control": {},
-		"agent-runtime": {}, "llm-gateway": {}, "sandbox": {}, "caddy": {}, "web": {},
-	}
-)
-
 // IsPublicTargetIP reports whether ip is a routable global unicast address safe for outbound push delivery.
 func IsPublicTargetIP(ip netip.Addr) bool {
-	ip = ip.Unmap()
-	if !ip.IsValid() || ip.IsUnspecified() || ip.IsLoopback() || ip.IsPrivate() ||
-		ip.IsMulticast() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || cgnatPrefix.Contains(ip) {
-		return false
-	}
-	return true
-}
-
-func isInternalHostName(host string) bool {
-	host = strings.TrimSuffix(strings.ToLower(host), ".")
-	if _, internal := internalHostNames[host]; internal {
-		return true
-	}
-	if !strings.Contains(host, ".") && strings.HasSuffix(host, "-canary") {
-		return true
-	}
-	return strings.HasSuffix(host, ".localhost") ||
-		strings.HasSuffix(host, ".local") ||
-		strings.HasSuffix(host, ".internal") ||
-		strings.HasSuffix(host, ".home.arpa")
+	return netguard.IsPublicAddr(ip)
 }
 
 // ValidateEndpointURL validates and normalizes a Web Push endpoint URL against SSRF and scheme rules.
@@ -155,17 +128,8 @@ func ValidateEndpointURL(raw string, requirePublicHTTPS bool) (normalized string
 		return "", "", ErrInvalidEndpoint()
 	}
 	lowerHost := strings.ToLower(u.Hostname())
-	if requirePublicHTTPS {
-		if isInternalHostName(lowerHost) {
-			return "", "", ErrForbiddenEndpoint()
-		}
-		if ip, ipErr := netip.ParseAddr(lowerHost); ipErr == nil {
-			if !IsPublicTargetIP(ip) {
-				return "", "", ErrForbiddenEndpoint()
-			}
-		} else if parsedIP := net.ParseIP(lowerHost); parsedIP != nil {
-			return "", "", ErrForbiddenEndpoint()
-		}
+	if requirePublicHTTPS && netguard.IsForbiddenPublicHost(lowerHost) {
+		return "", "", ErrForbiddenEndpoint()
 	}
 	return trimmed, lowerHost, nil
 }

@@ -64,5 +64,5 @@ func (s *Server) Ping(ctx context.Context, _ *im.PingRequest) (*im.PingResponse,
 	if s == nil || s.App == nil {
 		return &im.PingResponse{Ready: false}, nil
 	}
-	return &im.PingResponse{Ready: s.App.CheckDependencies(ctx) == nil}, nil
+	return &im.PingResponse{Ready: s.App.Ready(ctx) == nil}, nil
 }

@@ -44,8 +44,11 @@ func TestPushCleanDDDLayerBoundaries(t *testing.T) {
 		}
 	}
 
-	// 1. Domain layer must be 100% pure Go standard library (zero external or framework imports).
+	// 1. Domain layer must be pure Go standard library plus pure-stdlib shared guards (teamie/pkg/netguard).
 	for _, imp := range collectImports(t, "domain") {
+		if imp == "teamie/pkg/netguard" {
+			continue
+		}
 		if strings.Contains(imp, ".") || strings.HasPrefix(imp, "teamie/") {
 			t.Fatalf("domain layer must not import external or non-stdlib package %q", imp)
 		}

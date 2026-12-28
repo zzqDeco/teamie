@@ -1321,6 +1321,7 @@ def build_canary_plan(config, service_name):
     require(service_name in services, f"unknown compose service {service_name}")
     spec = services[service_name]
     require(not spec.get("ports"), "canary slot must never publish host ports")
+    require(not spec.get("privileged"), "canary slot must never run privileged")
     require(
         not any(isinstance(v, dict) and v.get("target") == "/var/run/docker.sock" for v in (spec.get("volumes") or [])),
         "canary slot must never mount /var/run/docker.sock",
@@ -1353,20 +1354,40 @@ def build_canary_plan(config, service_name):
         create_args.append("--init")
     if spec.get("read_only"):
         create_args.append("--read-only")
-    if spec.get("user"):
+    if spec.get("user") is not None and str(spec["user"]) != "":
         create_args += ["--user", str(spec["user"])]
     if spec.get("working_dir"):
         create_args += ["--workdir", str(spec["working_dir"])]
-    if spec.get("mem_limit"):
-        create_args += ["--memory", str(spec["mem_limit"])]
-    if spec.get("memswap_limit"):
-        create_args += ["--memory-swap", str(spec["memswap_limit"])]
-    if spec.get("shm_size"):
-        create_args += ["--shm-size", str(spec["shm_size"])]
-    if spec.get("pids_limit"):
-        create_args += ["--pids-limit", str(spec["pids_limit"])]
+    mem_bytes = _parse_mem_bytes(spec.get("mem_limit") or 0)
+    if mem_bytes > 0:
+        create_args += ["--memory", str(mem_bytes)]
+    if spec.get("memswap_limit") is not None and str(spec["memswap_limit"]) != "":
+        raw_swap = str(spec["memswap_limit"]).strip()
+        if raw_swap == "-1":
+            create_args += ["--memory-swap", "-1"]
+        else:
+            swap_bytes = _parse_mem_bytes(raw_swap)
+            if swap_bytes > 0:
+                create_args += ["--memory-swap", str(swap_bytes)]
+    mem_res_bytes = _parse_mem_bytes(spec.get("mem_reservation") or 0)
+    if mem_res_bytes > 0:
+        create_args += ["--memory-reservation", str(mem_res_bytes)]
+    shm_bytes = _parse_mem_bytes(spec.get("shm_size") or 0)
+    if shm_bytes > 0:
+        create_args += ["--shm-size", str(shm_bytes)]
+    pids_limit = _normalize_pids_limit(spec.get("pids_limit"))
+    if pids_limit > 0:
+        create_args += ["--pids-limit", str(pids_limit)]
     if spec.get("cpus") is not None:
         create_args += ["--cpus", str(spec["cpus"])]
+    elif int(spec.get("nano_cpus") or 0) > 0:
+        create_args += ["--cpus", f"{int(spec['nano_cpus']) / 1_000_000_000:g}"]
+    if int(spec.get("cpu_shares") or 0) > 0:
+        create_args += ["--cpu-shares", str(int(spec["cpu_shares"]))]
+    if int(spec.get("cpu_quota") or 0) > 0:
+        create_args += ["--cpu-quota", str(int(spec["cpu_quota"]))]
+    if int(spec.get("cpu_period") or 0) > 0:
+        create_args += ["--cpu-period", str(int(spec["cpu_period"]))]
     if spec.get("cpuset"):
         create_args += ["--cpuset-cpus", str(spec["cpuset"])]
     for sec_opt in spec.get("security_opt") or []:
@@ -1375,11 +1396,24 @@ def build_canary_plan(config, service_name):
         create_args += ["--cap-drop", str(cap)]
     for cap in spec.get("cap_add") or []:
         create_args += ["--cap-add", str(cap)]
-    for tmpfs_entry in spec.get("tmpfs") or []:
-        create_args += ["--tmpfs", str(tmpfs_entry)]
+    raw_sysctls = spec.get("sysctls")
+    if isinstance(raw_sysctls, dict):
+        for sk, sv in sorted(raw_sysctls.items()):
+            create_args += ["--sysctl", f"{sk}={sv}"]
+    elif isinstance(raw_sysctls, list):
+        for entry in raw_sysctls:
+            if entry:
+                create_args += ["--sysctl", str(entry)]
+    for uname, (soft, hard) in sorted(_normalize_ulimits(spec.get("ulimits")).items()):
+        create_args += ["--ulimit", f"{uname}={soft}:{hard}"]
+    for path, opts in sorted(_normalize_spec_tmpfs(spec).items()):
+        create_args += ["--tmpfs", f"{path}:{opts}" if opts else path]
     for vol in spec.get("volumes") or []:
         if isinstance(vol, dict):
             vtype = vol.get("type", "bind")
+            if vtype == "tmpfs":
+                continue
+            require(vtype in ("bind", "volume"), f"unsupported canary volume type {vtype!r} in {service_name}")
             src, dst = str(vol["source"]), str(vol["target"])
             ro_suffix = ":ro" if vol.get("read_only") else ""
             if vtype == "volume":
@@ -1394,13 +1428,18 @@ def build_canary_plan(config, service_name):
         create_args += ["--log-opt", f"{lk}={lv}"]
 
     hc = spec.get("healthcheck") or {}
-    test_cmd = hc.get("test") or []
-    if isinstance(test_cmd, list) and len(test_cmd) >= 2:
+    test_cmd = hc.get("test")
+    if hc.get("disable") or (isinstance(test_cmd, list) and test_cmd == ["NONE"]):
+        create_args.append("--no-healthcheck")
+    else:
         hc_shell = ""
-        if test_cmd[0] == "CMD":
-            hc_shell = shlex.join(str(x) for x in test_cmd[1:])
-        elif test_cmd[0] == "CMD-SHELL":
-            hc_shell = str(test_cmd[1])
+        if isinstance(test_cmd, str) and test_cmd.strip():
+            hc_shell = test_cmd
+        elif isinstance(test_cmd, list) and len(test_cmd) >= 2:
+            if test_cmd[0] == "CMD":
+                hc_shell = shlex.join(str(x) for x in test_cmd[1:])
+            elif test_cmd[0] == "CMD-SHELL":
+                hc_shell = str(test_cmd[1])
         if hc_shell:
             create_args += [
                 "--health-cmd",
@@ -1415,29 +1454,33 @@ def build_canary_plan(config, service_name):
                 "5s",
             ]
 
+    env_map = {}
+    raw_env = spec.get("environment")
+    if isinstance(raw_env, dict):
+        for k, v in raw_env.items():
+            if v is not None:
+                env_map[str(k)] = str(v)
+    elif isinstance(raw_env, list):
+        for entry in raw_env:
+            if isinstance(entry, str) and "=" in entry:
+                k, v = entry.split("=", 1)
+                env_map[k] = v
     env_lines = []
-    for k, v in sorted((spec.get("environment") or {}).items()):
-        if v is None:
-            continue
-        k_str, v_str = str(k), str(v)
+    for k_str, v_str in sorted(env_map.items()):
         require(not any(ch in k_str or ch in v_str for ch in ("\0", "\r", "\n")), f"invalid environment character in {service_name}")
         env_lines.append(f"{k_str}={v_str}\n")
 
-    entrypoint = spec.get("entrypoint")
-    if isinstance(entrypoint, list) and entrypoint:
-        create_args += ["--entrypoint", str(entrypoint[0])]
-        cmd_tail = [str(x) for x in entrypoint[1:]]
-    elif isinstance(entrypoint, str) and entrypoint:
-        create_args += ["--entrypoint", entrypoint]
-        cmd_tail = []
-    else:
-        cmd_tail = []
+    cmd_tail = []
+    if "entrypoint" in spec and spec["entrypoint"] is not None:
+        ep = _normalize_argv(spec["entrypoint"])
+        if not ep:
+            create_args += ["--entrypoint", ""]
+        else:
+            create_args += ["--entrypoint", ep[0]]
+            cmd_tail += ep[1:]
 
-    raw_cmd = spec.get("command")
-    if isinstance(raw_cmd, list):
-        cmd_tail += [str(x) for x in raw_cmd]
-    elif isinstance(raw_cmd, str) and raw_cmd:
-        cmd_tail += shlex.split(raw_cmd)
+    if "command" in spec and spec["command"] is not None:
+        cmd_tail += _normalize_argv(spec["command"])
 
     return {
         "container_name": container_name,

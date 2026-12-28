@@ -3,6 +3,8 @@
 package kms
 
 import (
+	"errors"
+
 	pkgcrypto "teamie/pkg/crypto"
 	"teamie/services/llm-gateway/internal/domain"
 )
@@ -18,6 +20,9 @@ type Cipher struct {
 func NewCipher(master string) (Cipher, error) {
 	c, err := pkgcrypto.NewAESGCMCipher(master, "teamie:model-gateway:v1")
 	if err != nil {
+		if errors.Is(err, pkgcrypto.ErrInvalidMasterKey) {
+			return Cipher{}, errors.New("GATEWAY_MASTER_KEY must be 64 hexadecimal characters")
+		}
 		return Cipher{}, err
 	}
 	return Cipher{inner: c}, nil

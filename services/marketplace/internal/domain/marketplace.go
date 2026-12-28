@@ -6,11 +6,12 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
-	"net"
 	"net/netip"
 	"net/url"
 	"strings"
 	"time"
+
+	"teamie/pkg/netguard"
 )
 
 const (
@@ -263,37 +264,9 @@ func CanonicalOrigin(raw string) (string, bool) {
 	return scheme + "://" + host, true
 }
 
-var (
-	cgnatPrefix       = netip.MustParsePrefix("100.64.0.0/10")
-	internalHostNames = map[string]struct{}{
-		"localhost": {}, "postgres": {}, "redis": {}, "chat": {}, "identity": {},
-		"realtime": {}, "marketplace": {}, "push": {}, "agent-control": {},
-		"agent-runtime": {}, "llm-gateway": {}, "sandbox": {}, "caddy": {}, "web": {},
-	}
-)
-
-func isInternalHostName(host string) bool {
-	host = strings.TrimSuffix(strings.ToLower(host), ".")
-	if _, internal := internalHostNames[host]; internal {
-		return true
-	}
-	if !strings.Contains(host, ".") && strings.HasSuffix(host, "-canary") {
-		return true
-	}
-	return strings.HasSuffix(host, ".localhost") ||
-		strings.HasSuffix(host, ".local") ||
-		strings.HasSuffix(host, ".internal") ||
-		strings.HasSuffix(host, ".home.arpa")
-}
-
 // IsPublicTargetIP checks whether ip is a routable global unicast address.
 func IsPublicTargetIP(ip netip.Addr) bool {
-	ip = ip.Unmap()
-	if !ip.IsValid() || ip.IsUnspecified() || ip.IsLoopback() || ip.IsPrivate() ||
-		ip.IsMulticast() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || cgnatPrefix.Contains(ip) {
-		return false
-	}
-	return true
+	return netguard.IsPublicAddr(ip)
 }
 
 // ValidateMarketplaceEndpointURL validates a single webUrl or mcpUrl against origin isolation and network policy.
@@ -320,15 +293,7 @@ func ValidateMarketplaceEndpointURL(raw string, isMCP bool, appOrigin string, re
 		if !strings.EqualFold(u.Scheme, "https") {
 			return ErrMarketplaceHTTPSRequired()
 		}
-		host := strings.ToLower(u.Hostname())
-		if isInternalHostName(host) {
-			return ErrForbiddenMarketplaceTarget()
-		}
-		if ip, err := netip.ParseAddr(host); err == nil {
-			if !IsPublicTargetIP(ip) {
-				return ErrForbiddenMarketplaceTarget()
-			}
-		} else if parsedIP := net.ParseIP(host); parsedIP != nil {
+		if netguard.IsForbiddenPublicHost(u.Hostname()) {
 			return ErrForbiddenMarketplaceTarget()
 		}
 	}

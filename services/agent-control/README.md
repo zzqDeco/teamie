@@ -29,7 +29,7 @@ Independent Go 1.27.2 module using CloudWeGo Hertz v0.10.6, Kitex v0.16.4, and P
 - **Defaults**: `HTTP_ADDR=:8084`, `RPC_ADDR=:8884`, `IDENTITY_RPC_ADDR=identity:8881`, `CHAT_RPC_ADDR=chat:8882`.
 - **Feature Flags**: Set `FEATURE_FLAGS_FILE` to the backend-authoritative capability file ([`../deploy/feature-flags.default.json`](../deploy/feature-flags.default.json)).
 - **Service Scopes**: `IM_PRINCIPAL_CONTROL_TOKEN` authorizes generic principal provisioning and delegated membership RPCs. `AGENT_RUNTIME_TOKEN` authorizes internal `ListAgents`, `GetAgent`, and `ReportRuntime` RPCs.
-- **Health Endpoints**: `/healthz` checks the process; `/readyz` checks the Control Plane database and both IM RPC dependencies; `/version` returns `{version,sha}`.
+- **Health Endpoints**: `/healthz` checks the process; `/readyz` checks the local Control Plane database without cascading IM RPC outages; `/version` returns `{version,sha}`.
 
 ---
 

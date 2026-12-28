@@ -3,11 +3,12 @@ package domain
 import (
 	"context"
 	"net"
-	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"teamie/pkg/netguard"
 )
 
 const (
@@ -18,34 +19,12 @@ const (
 	MaxWebResponseBytes    = 1 << 20
 )
 
-var deniedPrefixes = []string{
-	"0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8",
-	"169.254.0.0/16", "172.16.0.0/12", "192.0.0.0/24", "192.0.2.0/24",
-	"192.168.0.0/16", "198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24",
-	"224.0.0.0/4", "240.0.0.0/4", "::/96", "::ffff:0:0/96",
-	"64:ff9b::/96", "64:ff9b:1::/48", "100::/64", "2001::/23",
-	"2001:db8::/32", "2002::/16", "fc00::/7", "fe80::/10", "ff00::/8",
-}
-
 // WebSearchPolicy groups SSRF, endpoint, domain-filter, and URL-extraction invariants.
 type WebSearchPolicy struct{}
 
 // PublicIP reports whether ip is a globally routable public unicast address.
 func PublicIP(ip net.IP) bool {
-	a, ok := netip.AddrFromSlice(ip)
-	if !ok {
-		return false
-	}
-	a = a.Unmap()
-	if !a.IsGlobalUnicast() {
-		return false
-	}
-	for _, p := range deniedPrefixes {
-		if netip.MustParsePrefix(p).Contains(a) {
-			return false
-		}
-	}
-	return true
+	return netguard.IsPublicIP(ip)
 }
 
 // ParseEndpoint validates that raw is a canonical HTTPS provider base URL.

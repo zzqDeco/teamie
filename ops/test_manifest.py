@@ -1328,5 +1328,72 @@ class PushManifestV4Test(unittest.TestCase):
             env_file.chmod(0o600)
             self.assertFalse(manifest.ensure_host_env(str(env_file), v4))
 
+    def test_build_canary_plan_matches_runtime_settings_parity(self):
+        cfg = {
+            "name": "teamie",
+            "networks": {"private": {"name": "teamie_private"}},
+            "services": {
+                "chat": {
+                    "image": "ghcr.io/example/teamie-chat:v0.5.9",
+                    "networks": ["private"],
+                    "user": 0,
+                    "mem_limit": "64m",
+                    "mem_reservation": "32m",
+                    "memswap_limit": -1,
+                    "pids_limit": -1,
+                    "nano_cpus": 500_000_000,
+                    "cpu_shares": 512,
+                    "cpu_quota": 50000,
+                    "cpu_period": 100000,
+                    "sysctls": {"net.core.somaxconn": "1024"},
+                    "ulimits": {"nofile": {"soft": 4096, "hard": 8192}},
+                    "volumes": [
+                        {"type": "tmpfs", "target": "/tmp", "tmpfs": {"size": "16m", "mode": 0o1777}},
+                    ],
+                    "environment": ["B_VAR=two", "A_VAR=one"],
+                    "healthcheck": {"test": "curl -fsS http://127.0.0.1:8082/healthz"},
+                    "entrypoint": "/bin/sh -c",
+                    "command": "echo ok",
+                },
+                "web": {
+                    "image": "ghcr.io/example/teamie-web:v0.5.9",
+                    "networks": ["private"],
+                    "privileged": True,
+                },
+                "push": {
+                    "image": "ghcr.io/example/teamie-push:v0.5.9",
+                    "networks": ["private"],
+                    "healthcheck": {"disable": True},
+                    "entrypoint": "",
+                },
+            },
+        }
+        plan = manifest.build_canary_plan(cfg, "chat")
+        args = plan["create_args"]
+        self.assertIn("--user", args)
+        self.assertEqual(args[args.index("--user") + 1], "0")
+        self.assertEqual(args[args.index("--memory") + 1], str(64 * 1024 * 1024))
+        self.assertEqual(args[args.index("--memory-reservation") + 1], str(32 * 1024 * 1024))
+        self.assertEqual(args[args.index("--memory-swap") + 1], "-1")
+        self.assertNotIn("--pids-limit", args)
+        self.assertEqual(args[args.index("--cpus") + 1], "0.5")
+        self.assertEqual(args[args.index("--cpu-shares") + 1], "512")
+        self.assertEqual(args[args.index("--cpu-quota") + 1], "50000")
+        self.assertEqual(args[args.index("--cpu-period") + 1], "100000")
+        self.assertIn("net.core.somaxconn=1024", args)
+        self.assertIn("nofile=4096:8192", args)
+        self.assertIn(f"/tmp:size={16 * 1024 * 1024},mode=1777", args)
+        self.assertEqual(args[args.index("--health-cmd") + 1], "curl -fsS http://127.0.0.1:8082/healthz")
+        self.assertEqual(args[args.index("--entrypoint") + 1], "/bin/sh")
+        self.assertEqual(plan["command"], ["-c", "echo", "ok"])
+        self.assertEqual(plan["env_content"], "A_VAR=one\nB_VAR=two\n")
+
+        with self.assertRaises(ValueError):
+            manifest.build_canary_plan(cfg, "web")
+
+        push_plan = manifest.build_canary_plan(cfg, "push")
+        self.assertIn("--no-healthcheck", push_plan["create_args"])
+        self.assertEqual(push_plan["create_args"][push_plan["create_args"].index("--entrypoint") + 1], "")
+
 
 if __name__ == "__main__": unittest.main()
