@@ -11,13 +11,20 @@ import (
 	"teamie/services/sandbox/internal/domain"
 )
 
-func (s *Service) observeLocked(key string, t *taskReceipt, recovering bool) {
+func (s *Service) observeLocked(key string, t *taskReceipt, recovering, holdsSlot bool) {
 	ctx, cancel := context.WithCancel(context.Background())
 	s.observers[key] = cancel
 	s.taskWG.Add(1)
 	go func() {
 		defer s.taskWG.Done()
-		defer func() { s.TaskMu.Lock(); delete(s.observers, key); s.TaskMu.Unlock(); <-s.slots }()
+		defer func() {
+			s.TaskMu.Lock()
+			delete(s.observers, key)
+			s.TaskMu.Unlock()
+			if holdsSlot {
+				<-s.slots
+			}
+		}()
 		s.supervise(ctx, key, t, recovering)
 	}()
 }

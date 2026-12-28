@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"net"
+	"strconv"
+	"strings"
 	"time"
 
 	"teamie/contracts/gen/agent/kitex_gen/agent/sandboxservice"
@@ -26,6 +28,15 @@ func main() {
 		observability.Fatal("SANDBOX_RUNTIME_TOKEN must contain at least 24 characters", nil)
 	}
 
+	maxConcurrent := 4
+	if raw := strings.TrimSpace(httpx.Env("SANDBOX_MAX_CONCURRENT", "")); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 || n > 64 {
+			observability.Fatal("SANDBOX_MAX_CONCURRENT must be an integer between 1 and 64", err)
+		}
+		maxConcurrent = n
+	}
+
 	engine := docker.NewDocker(httpx.Env("DOCKER_SOCKET", "/var/run/docker.sock"))
 	appSvc, err := app.New(
 		engine,
@@ -37,6 +48,7 @@ func main() {
 	if err != nil {
 		observability.Fatal("Service initialization failed", err)
 	}
+	appSvc.SetMaxConcurrent(maxConcurrent)
 	appSvc.Storage = fs.NewStorage()
 	defer appSvc.Close()
 

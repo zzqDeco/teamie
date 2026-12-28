@@ -61,10 +61,12 @@ func (s *Service) ReleaseWorkerLease(ctx context.Context, lease *domain.Lease) {
 }
 
 // CancelAgentTasks cancels all active background tasks belonging to a disabled or deleted Agent.
-func (s *Service) CancelAgentTasks(ctx context.Context, agentID string) {
+// It returns true once all incomplete tasks and schedules are confirmed stopped.
+func (s *Service) CancelAgentTasks(ctx context.Context, agentID string) bool {
 	if s != nil && s.Engine != nil {
-		s.Engine.CancelAgentTasks(ctx, agentID)
+		return s.Engine.CancelAgentTasks(ctx, agentID)
 	}
+	return true
 }
 
 // WorkAgent executes the single-writer TurnLoop worker for an Agent while holding lease.

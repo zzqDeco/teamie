@@ -54,12 +54,18 @@ type stubEngine struct {
 	domain.RuntimeEngine
 	working      atomic.Int32
 	canceledTask atomic.Int32
+	cancelResult atomic.Bool
+	cancelHook   func(agentID string) bool
 }
 
 func (e *stubEngine) OwnerID() string { return "worker-owner-1" }
 
-func (e *stubEngine) CancelAgentTasks(context.Context, string) {
+func (e *stubEngine) CancelAgentTasks(_ context.Context, agentID string) bool {
 	e.canceledTask.Add(1)
+	if e.cancelHook != nil {
+		return e.cancelHook(agentID)
+	}
+	return e.cancelResult.Load()
 }
 
 func (e *stubEngine) WorkAgent(ctx context.Context, _ domain.AgentProfile, _ *domain.Lease) {
@@ -76,6 +82,7 @@ func TestWorkerCoordinatorAcquiresAndReleasesLease(t *testing.T) {
 	}
 	sessions := &stubSessionRepo{}
 	eng := &stubEngine{}
+	eng.cancelResult.Store(true)
 	svc := &app.Service{
 		Control:  ctrl,
 		Sessions: sessions,
@@ -111,5 +118,65 @@ func TestWorkerCoordinatorAcquiresAndReleasesLease(t *testing.T) {
 	}
 	if sessions.released.Load() != 1 {
 		t.Fatalf("expected lease release on shutdown, got %d", sessions.released.Load())
+	}
+}
+
+func TestWorkerDeduplicatesConfirmedDisabledCancellationAndRetriesFailures(t *testing.T) {
+	const disabledID = "22222222-2222-2222-2222-222222222222"
+	ctrl := &stubControl{
+		profiles: []domain.AgentProfile{
+			{ID: disabledID, Enabled: false, Revision: 1},
+		},
+	}
+	sessions := &stubSessionRepo{}
+	var attempts atomic.Int32
+	eng := &stubEngine{
+		cancelHook: func(string) bool {
+			// First attempt fails to confirm physical stop; second attempt succeeds.
+			return attempts.Add(1) >= 2
+		},
+	}
+	svc := &app.Service{
+		Control:  ctrl,
+		Sessions: sessions,
+		Engine:   eng,
+	}
+	w := &worker.Worker{App: svc, PollInterval: 15 * time.Millisecond}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		w.Run(ctx)
+	}()
+
+	// Wait for retry to succeed and observe multiple subsequent ticks without extra calls.
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) && attempts.Load() < 2 {
+		time.Sleep(10 * time.Millisecond)
+	}
+	time.Sleep(90 * time.Millisecond)
+	if got := attempts.Load(); got != 2 {
+		t.Fatalf("expected 1 failed + 1 confirmed cancel then steady-state dedup, got %d calls", got)
+	}
+
+	// Bumping revision triggers a fresh confirmation pass and then deduplicates again.
+	ctrl.mu.Lock()
+	ctrl.profiles = []domain.AgentProfile{{ID: disabledID, Enabled: false, Revision: 2}}
+	ctrl.mu.Unlock()
+
+	deadline = time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) && attempts.Load() < 3 {
+		time.Sleep(10 * time.Millisecond)
+	}
+	time.Sleep(90 * time.Millisecond)
+	if got := attempts.Load(); got != 3 {
+		t.Fatalf("expected exactly 1 cancel call after revision bump, got %d total", got)
+	}
+
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("worker coordinator did not shut down cleanly")
 	}
 }

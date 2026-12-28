@@ -59,7 +59,7 @@ func taskResponse(t *taskReceipt) *domain.SandboxTaskResponse {
 	return r
 }
 func (s *Service) SaveTaskLocked(key string, t *taskReceipt) error {
-	t.UpdatedAt = time.Now().UTC()
+	t.UpdatedAt = s.OutputTime()
 	return writeAtomicJSON(s.TaskPath(key), t)
 }
 func (s *Service) LoadTaskLocked(agentID, taskID string) (*taskReceipt, error) {
@@ -169,8 +169,7 @@ func (s *Service) Start(_ context.Context, r *domain.SandboxStartRequest) (*doma
 		<-s.slots
 		return taskFailure(r.TaskId, "workspace_capacity"), nil
 	}
-	entries, e := os.ReadDir(s.StateRoot)
-	if e != nil || len(entries) >= 10001 {
+	if e = s.ensureStateCapacityTaskLocked(); e != nil {
 		<-s.slots
 		return taskFailure(r.TaskId, "sandbox_capacity"), nil
 	}
@@ -198,7 +197,7 @@ func (s *Service) Start(_ context.Context, r *domain.SandboxStartRequest) (*doma
 		return taskFailure(r.TaskId, "receipt_unavailable"), nil
 	}
 	s.Tasks[key] = t
-	s.observeLocked(key, t, false)
+	s.observeLocked(key, t, false, true)
 	return taskResponse(t), nil
 }
 
@@ -339,7 +338,7 @@ func (s *Service) CancelTask(_ context.Context, r *domain.SandboxTaskRequest) (*
 		if t.State == "unknown" && s.observers[key] == nil && !s.closed {
 			select {
 			case s.slots <- struct{}{}:
-				s.observeLocked(key, t, true)
+				s.observeLocked(key, t, true, true)
 			default:
 			}
 		}
@@ -424,12 +423,13 @@ func (s *Service) Recover(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+		holdsSlot := false
 		select {
 		case s.slots <- struct{}{}:
+			holdsSlot = true
 		default:
-			return errors.New("sandbox recovery exceeds execution capacity")
 		}
-		s.observeLocked(key, &t, true)
+		s.observeLocked(key, &t, true, holdsSlot)
 	}
 	return nil
 }
