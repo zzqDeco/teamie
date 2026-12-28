@@ -432,77 +432,79 @@ func (w *agentWorker) prepare(ctx context.Context, items []Input, resume *checkp
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	invalid := []string{}
-	for _, in := range run.Inputs {
-		if in.Kind == "task.notification" {
-			continue
-		}
-		if in.Kind == "schedule.wakeup" {
-			if readErr := w.engine.authorizeScheduleInput(ctx, w.imc, w.lease, in); readErr != nil {
-				if errors.Is(readErr, errContextUnavailable) {
-					if in.ScheduleID != "" {
-						_ = w.engine.Store.DB.CancelActiveSchedule(ctx, w.lease.AgentID, in.ScheduleID)
-					}
-					invalid = append(invalid, in.EventID)
-					continue
-				}
-				_ = w.engine.Store.FinishRun(ctx, w.lease, run, "retry", "im_unavailable", true)
-				return nil, nil, nil, &ModelError{Code: "im_unavailable", Retry: true}
-			}
-			continue
-		}
-		if in.Kind == "app.notification" {
-			if readErr := w.engine.authorizeAppNotificationInput(ctx, w.imc, w.lease, in); readErr != nil {
-				if errors.Is(readErr, errContextUnavailable) {
-					invalid = append(invalid, in.EventID)
-					continue
-				}
-				_ = w.engine.Store.FinishRun(ctx, w.lease, run, "retry", "im_unavailable", true)
-				return nil, nil, nil, &ModelError{Code: "im_unavailable", Retry: true}
-			}
-			continue
-		}
-		if in.Kind == "im.unread_digest" {
-			if readErr := w.engine.authorizeUnreadDigestInput(ctx, w.imc, w.lease, in); readErr != nil {
-				if errors.Is(readErr, errContextUnavailable) {
-					invalid = append(invalid, in.EventID)
-					continue
-				}
-				_ = w.engine.Store.FinishRun(ctx, w.lease, run, "retry", "im_unavailable", true)
-				return nil, nil, nil, &ModelError{Code: "im_unavailable", Retry: true}
-			}
-			continue
-		}
-		if in.Kind == "platform.announcement" {
-			if readErr := w.engine.authorizeAnnouncementInput(ctx, w.imc, w.lease, in); readErr != nil {
-				if errors.Is(readErr, errContextUnavailable) {
-					invalid = append(invalid, in.EventID)
-					continue
-				}
-				_ = w.engine.Store.FinishRun(ctx, w.lease, run, "retry", "im_unavailable", true)
-				return nil, nil, nil, &ModelError{Code: "im_unavailable", Retry: true}
-			}
-			continue
-		}
-		m, readErr := w.imc.Message(ctx, in.ConversationID, in.MessageID)
-		if readErr != nil {
-			var api *APIError
-			if errors.As(readErr, &api) && (api.Status == 403 || api.Status == 404) {
-				invalid = append(invalid, in.EventID)
+	if run.resumed {
+		invalid := []string{}
+		for _, in := range run.Inputs {
+			if in.Kind == "task.notification" {
 				continue
 			}
-			_ = w.engine.Store.FinishRun(ctx, w.lease, run, "retry", "im_unavailable", true)
-			return nil, nil, nil, &ModelError{Code: "im_unavailable", Retry: true}
+			if in.Kind == "schedule.wakeup" {
+				if readErr := w.engine.authorizeScheduleInput(ctx, w.imc, w.lease, in); readErr != nil {
+					if errors.Is(readErr, errContextUnavailable) {
+						if in.ScheduleID != "" {
+							_ = w.engine.Store.DB.CancelActiveSchedule(ctx, w.lease.AgentID, in.ScheduleID)
+						}
+						invalid = append(invalid, in.EventID)
+						continue
+					}
+					_ = w.engine.Store.FinishRun(ctx, w.lease, run, "retry", "im_unavailable", true)
+					return nil, nil, nil, &ModelError{Code: "im_unavailable", Retry: true}
+				}
+				continue
+			}
+			if in.Kind == "app.notification" {
+				if readErr := w.engine.authorizeAppNotificationInput(ctx, w.imc, w.lease, in); readErr != nil {
+					if errors.Is(readErr, errContextUnavailable) {
+						invalid = append(invalid, in.EventID)
+						continue
+					}
+					_ = w.engine.Store.FinishRun(ctx, w.lease, run, "retry", "im_unavailable", true)
+					return nil, nil, nil, &ModelError{Code: "im_unavailable", Retry: true}
+				}
+				continue
+			}
+			if in.Kind == "im.unread_digest" {
+				if readErr := w.engine.authorizeUnreadDigestInput(ctx, w.imc, w.lease, in); readErr != nil {
+					if errors.Is(readErr, errContextUnavailable) {
+						invalid = append(invalid, in.EventID)
+						continue
+					}
+					_ = w.engine.Store.FinishRun(ctx, w.lease, run, "retry", "im_unavailable", true)
+					return nil, nil, nil, &ModelError{Code: "im_unavailable", Retry: true}
+				}
+				continue
+			}
+			if in.Kind == "platform.announcement" {
+				if readErr := w.engine.authorizeAnnouncementInput(ctx, w.imc, w.lease, in); readErr != nil {
+					if errors.Is(readErr, errContextUnavailable) {
+						invalid = append(invalid, in.EventID)
+						continue
+					}
+					_ = w.engine.Store.FinishRun(ctx, w.lease, run, "retry", "im_unavailable", true)
+					return nil, nil, nil, &ModelError{Code: "im_unavailable", Retry: true}
+				}
+				continue
+			}
+			m, readErr := w.imc.Message(ctx, in.ConversationID, in.MessageID)
+			if readErr != nil {
+				var api *APIError
+				if errors.As(readErr, &api) && (api.Status == 403 || api.Status == 404) {
+					invalid = append(invalid, in.EventID)
+					continue
+				}
+				_ = w.engine.Store.FinishRun(ctx, w.lease, run, "retry", "im_unavailable", true)
+				return nil, nil, nil, &ModelError{Code: "im_unavailable", Retry: true}
+			}
+			if m.RetractedAt != nil || m.Body != in.Body || !domain.AttachmentsEqual(m.Attachments, in.Attachments) || !domain.ForwardedEqual(m.Forwarded, in.Forwarded) || !domain.ForwardedBundleEqual(m.ForwardedBundle, in.ForwardedBundle) {
+				invalid = append(invalid, in.EventID)
+			}
 		}
-		if m.RetractedAt != nil || m.Body != in.Body || !domain.AttachmentsEqual(m.Attachments, in.Attachments) || !domain.ForwardedEqual(m.Forwarded, in.Forwarded) || !domain.ForwardedBundleEqual(m.ForwardedBundle, in.ForwardedBundle) {
-			invalid = append(invalid, in.EventID)
+		if len(invalid) > 0 {
+			if err = w.engine.Store.InvalidateRun(ctx, w.lease, run, invalid); err != nil {
+				return nil, nil, nil, err
+			}
+			return nil, nil, nil, errors.New("source_unavailable")
 		}
-	}
-	if len(invalid) > 0 {
-		if err = w.engine.Store.InvalidateRun(ctx, w.lease, run, invalid); err != nil {
-			return nil, nil, nil, err
-		}
-		return nil, nil, nil, errors.New("source_unavailable")
 	}
 	run.toolProfile, err = w.engine.Store.runToolProfile(ctx, run.ID)
 	if err != nil {

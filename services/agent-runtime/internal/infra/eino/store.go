@@ -69,6 +69,7 @@ type Run struct {
 	ContextBudget               json.RawMessage
 	ID, Attempt, AgentID        string
 	Inputs                      []Input
+	resumed                     bool
 	Step                        atomic.Int64
 	Revision, Generation        int64
 	ContextHead, AcceptanceHead int64
@@ -489,6 +490,7 @@ func (s *Store) StartRunWithContextPolicy(ctx context.Context, l *Lease, inputs 
 		return nil, err
 	}
 	r.ID = runID
+	r.resumed = resumed
 	r.ContextHead = contextHead
 	r.AcceptanceHead = acceptanceHead
 	r.ContextProfile = contextProfile

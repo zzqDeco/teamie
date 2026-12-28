@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
@@ -207,6 +208,70 @@ type Config struct {
 	Models    []ModelProfile
 	Routing   ModelRoutingConfig
 	WebSearch WebSearchConfig
+}
+
+// Equal reports whether two Config snapshots contain identical routing, web-search,
+// provider, and model settings (including encrypted key bytes).
+func (c Config) Equal(other Config) bool {
+	if c.Routing.DefaultModelID != other.Routing.DefaultModelID ||
+		!c.Routing.UpdatedAt.Equal(other.Routing.UpdatedAt) {
+		return false
+	}
+	if c.WebSearch.Enabled != other.WebSearch.Enabled ||
+		!c.WebSearch.UpdatedAt.Equal(other.WebSearch.UpdatedAt) ||
+		!bytes.Equal(c.WebSearch.CipherKey, other.WebSearch.CipherKey) {
+		return false
+	}
+	if len(c.Providers) != len(other.Providers) || len(c.Models) != len(other.Models) {
+		return false
+	}
+	for i := range c.Providers {
+		a, b := c.Providers[i], other.Providers[i]
+		if a.ID != b.ID ||
+			a.DisplayName != b.DisplayName ||
+			a.BaseURL != b.BaseURL ||
+			a.Enabled != b.Enabled ||
+			!a.CreatedAt.Equal(b.CreatedAt) ||
+			!a.UpdatedAt.Equal(b.UpdatedAt) ||
+			!bytes.Equal(a.CipherKey, b.CipherKey) {
+			return false
+		}
+	}
+	for i := range c.Models {
+		a, b := c.Models[i], other.Models[i]
+		if a.ID != b.ID ||
+			a.ProviderID != b.ProviderID ||
+			a.DisplayName != b.DisplayName ||
+			a.Description != b.Description ||
+			a.Model != b.Model ||
+			a.ContextWindowTokens != b.ContextWindowTokens ||
+			a.Enabled != b.Enabled ||
+			a.SupportsVision != b.SupportsVision ||
+			!a.CreatedAt.Equal(b.CreatedAt) ||
+			!a.UpdatedAt.Equal(b.UpdatedAt) {
+			return false
+		}
+	}
+	return true
+}
+
+// Clone returns a deep copy of Config so cached snapshots cannot alias mutable slices.
+func (c Config) Clone() Config {
+	out := Config{
+		Routing: c.Routing,
+		WebSearch: WebSearchConfig{
+			CipherKey: append([]byte(nil), c.WebSearch.CipherKey...),
+			Enabled:   c.WebSearch.Enabled,
+			UpdatedAt: c.WebSearch.UpdatedAt,
+		},
+		Providers: make([]ProviderProfile, len(c.Providers)),
+		Models:    append([]ModelProfile(nil), c.Models...),
+	}
+	for i, p := range c.Providers {
+		p.CipherKey = append([]byte(nil), p.CipherKey...)
+		out.Providers[i] = p
+	}
+	return out
 }
 
 // ResolvedModel is a per-call model snapshot combining a ModelProfile with its owning ProviderProfile.

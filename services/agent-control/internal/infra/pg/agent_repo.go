@@ -182,6 +182,21 @@ func (r *Repository) ListAll(ctx context.Context) ([]domain.Agent, error) {
 	return r.ListWhere(ctx, "")
 }
 
+func (r *Repository) ListPendingReconcile(ctx context.Context, policyEnabled bool) ([]domain.Agent, error) {
+	return r.ListWhere(
+		ctx,
+		"WHERE applied_revision<>revision OR applied_membership_revision<>membership_revision OR (deleted_at IS NULL AND policy_enabled<>$1)",
+		policyEnabled,
+	)
+}
+
+func (r *Repository) ListWorkspaceAssigned(ctx context.Context) ([]domain.Agent, error) {
+	return r.ListWhere(
+		ctx,
+		"WHERE deleted_at IS NULL AND cardinality(workspace_ids)>0 AND applied_revision=revision AND applied_membership_revision=membership_revision",
+	)
+}
+
 func (r *Repository) GetByID(ctx context.Context, id string) (domain.Agent, bool, error) {
 	all, err := r.ListWhere(ctx, "WHERE id=$1", id)
 	if err != nil {

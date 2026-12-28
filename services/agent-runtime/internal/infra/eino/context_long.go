@@ -2,6 +2,7 @@ package eino
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/cloudwego/eino/schema"
 )
@@ -19,6 +20,24 @@ func flattenContextUnits(units [][]*schema.AgenticMessage) []*schema.AgenticMess
 // Earlier frozen policies retain their exact original partitioning code.
 func (p *ContextPipeline) longContextTail(units [][]*schema.AgenticMessage, limit int) (int, []*schema.AgenticMessage) {
 	best := len(units) - 1 // Keep at least the newest complete unit, even if oversized.
+	if p.cfg.Budget.Version >= 7 {
+		rawChoice, err := json.Marshal(&schema.AgenticToolChoice{Type: schema.ToolChoiceAllowed})
+		if err == nil {
+			choiceBytes := 8 + len(rawChoice)
+			suffixBytes := 0
+			for i := len(units) - 1; i >= 0; i-- {
+				for _, msg := range units[i] {
+					suffixBytes += visibleMessageBytes(msg)
+				}
+				if estimateVisibleTokensV7(suffixBytes+choiceBytes) <= limit {
+					best = i
+				} else if i < len(units)-1 {
+					break
+				}
+			}
+			return best, flattenContextUnits(units[best:])
+		}
+	}
 	for low, high := 0, len(units)-1; low <= high; {
 		mid := (low + high) / 2
 		candidate := flattenContextUnits(units[mid:])

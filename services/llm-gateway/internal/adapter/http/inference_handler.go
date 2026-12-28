@@ -78,6 +78,14 @@ func (a *Adapter) StreamChatSSE(ctx context.Context, c *hertzapp.RequestContext,
 		},
 		domain.InputMessageLimit(int(req.GetMessageLimit())),
 	)
+	if outcome.UsageRecordError != nil {
+		observability.L(ctx).Warn(
+			"Model usage audit write failed",
+			zap.String("event.action", "model-usage-record-failed"),
+			zap.String("event.outcome", "failure"),
+			zap.Error(observability.Diagnostic("usage_record_failed", outcome.UsageRecordError)),
+		)
+	}
 	streamFailure := outcome.Failure
 	if streamFailure == nil && outcome.TerminalWriteError != nil {
 		streamFailure = observability.Diagnostic("downstream_terminal_write_failed", outcome.TerminalWriteError)
@@ -241,6 +249,14 @@ func gatewayOperation(ctx context.Context, id, session, execution string, stream
 func (a *Adapter) callOutcomeWithObservability(ctx context.Context, owner, id, session, run, raw string, messageLimits ...int) app.CallOutcome {
 	ctx, operation := gatewayOperation(ctx, id, session, run, false)
 	outcome := a.App.CallChat(ctx, owner, id, session, run, raw, messageLimits...)
+	if outcome.UsageRecordError != nil {
+		observability.L(ctx).Warn(
+			"Model usage audit write failed",
+			zap.String("event.action", "model-usage-record-failed"),
+			zap.String("event.outcome", "failure"),
+			zap.Error(observability.Diagnostic("usage_record_failed", outcome.UsageRecordError)),
+		)
+	}
 	operation.End(outcome.Failure,
 		zap.String("custom.model.failure_stage", outcome.Phase),
 		zap.Int64("custom.model.prompt_tokens", outcome.PromptTokens),
@@ -360,6 +376,14 @@ func (a *Adapter) streamHTTP(w http.ResponseWriter, r *http.Request) {
 		},
 		in.InputMessageLimit(),
 	)
+	if outcome.UsageRecordError != nil {
+		observability.L(ctx).Warn(
+			"Model usage audit write failed",
+			zap.String("event.action", "model-usage-record-failed"),
+			zap.String("event.outcome", "failure"),
+			zap.Error(observability.Diagnostic("usage_record_failed", outcome.UsageRecordError)),
+		)
+	}
 	streamFailure := outcome.Failure
 	if streamFailure == nil && outcome.TerminalWriteError != nil {
 		streamFailure = observability.Diagnostic("downstream_terminal_write_failed", outcome.TerminalWriteError)

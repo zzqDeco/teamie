@@ -55,53 +55,110 @@ var (
 	SchemaV17SQL string
 )
 
-// ValidateRuntimeSchema validates the schema ledger before any DDL, including
-// replacement of the writer guard. The ledger is written atomically by Open, so
-// an existing empty or gapped ledger is an incomplete schema rather than a fresh
-// database to silently repair.
-func ValidateRuntimeSchema(ctx context.Context, q postgres.Querier) error {
+type runtimeMigration struct {
+	Version int
+	SQL     string
+}
+
+func runtimeMigrations() []runtimeMigration {
+	return []runtimeMigration{
+		{Version: 1, SQL: SchemaSQL},
+		{Version: 2, SQL: SchemaV2SQL},
+		{Version: 3, SQL: SchemaV3SQL + "\n" + ContextArchiveSchemaSQL + "\n" + ContextRecoverySchemaSQL},
+		{Version: 4, SQL: SchemaV4SQL},
+		{Version: 5, SQL: SchemaV5SQL},
+		{Version: 6, SQL: SchemaV6SQL},
+		{Version: 7, SQL: SchemaV7SQL},
+		{Version: 8, SQL: SchemaV8SQL},
+		{Version: 9, SQL: SchemaV9SQL},
+		{Version: 10, SQL: SchemaV10SQL},
+		{Version: 11, SQL: SchemaV11SQL},
+		{Version: 12, SQL: SchemaV12SQL},
+		{Version: 13, SQL: SchemaV13SQL},
+		{Version: 14, SQL: SchemaV14SQL},
+		{Version: 15, SQL: SchemaV15SQL},
+		{Version: 16, SQL: SchemaV16SQL},
+		{Version: 17, SQL: SchemaV17SQL},
+	}
+}
+
+func inspectRuntimeSchema(ctx context.Context, q postgres.Querier) (int, error) {
 	var exists bool
 	if err := q.QueryRow(ctx, `SELECT to_regclass('agent_runtime_schema_migrations') IS NOT NULL`).Scan(&exists); err != nil {
-		return err
+		return 0, err
 	}
 	if !exists {
-		return nil
+		return 0, nil
 	}
 	rows, err := q.Query(ctx, `SELECT version FROM agent_runtime_schema_migrations ORDER BY version`)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer rows.Close()
 	want := 1
 	for rows.Next() {
 		var version int
 		if err = rows.Scan(&version); err != nil {
-			return err
+			return 0, err
 		}
 		if version != want || version > RuntimeSchemaVersion {
-			return fmt.Errorf("%w: found version %d, expected %d through %d", ErrUnsupportedRuntimeSchema, version, want, RuntimeSchemaVersion)
+			return 0, fmt.Errorf("%w: found version %d, expected %d through %d", ErrUnsupportedRuntimeSchema, version, want, RuntimeSchemaVersion)
 		}
 		want++
 	}
 	if err = rows.Err(); err != nil {
-		return err
+		return 0, err
 	}
 	if want == 1 {
-		return fmt.Errorf("%w: existing ledger is empty", ErrUnsupportedRuntimeSchema)
+		return 0, fmt.Errorf("%w: existing ledger is empty", ErrUnsupportedRuntimeSchema)
 	}
-	return nil
+	return want - 1, nil
 }
 
-// OpenRepository opens the Agent Runtime PostgreSQL pool, validates and applies
-// forward schema migrations under advisory lock 704205 via pkg/postgres, and returns a Repository.
+// ValidateRuntimeSchema validates the schema ledger before any DDL, including
+// replacement of the writer guard. The ledger is written atomically by Open, so
+// an existing empty or gapped ledger is an incomplete schema rather than a fresh
+// database to silently repair.
+func ValidateRuntimeSchema(ctx context.Context, q postgres.Querier) error {
+	_, err := inspectRuntimeSchema(ctx, q)
+	return err
+}
+
+// OpenRepository opens the Agent Runtime PostgreSQL pool, validates the schema
+// ledger before any DDL, and applies only pending forward migrations under
+// advisory lock 704205.
 func OpenRepository(ctx context.Context, url string) (*Repository, error) {
 	pool, err := OpenPool(ctx, url, RuntimeWriterSchemaSetting, RuntimeSchemaVersion)
 	if err != nil {
 		return nil, err
 	}
 	repo := NewFromPool(pool)
-	allSQL := SchemaSQL + SchemaV2SQL + SchemaV3SQL + ContextArchiveSchemaSQL + ContextRecoverySchemaSQL + SchemaV4SQL + SchemaV5SQL + SchemaV6SQL + SchemaV7SQL + SchemaV8SQL + SchemaV9SQL + SchemaV10SQL + SchemaV11SQL + SchemaV12SQL + SchemaV13SQL + SchemaV14SQL + SchemaV15SQL + SchemaV16SQL + SchemaV17SQL
-	if err := postgres.MigrateSQL(ctx, repo.db, 704205, allSQL, ValidateRuntimeSchema); err != nil {
+	err = repo.db.WithinTx(ctx, func(txCtx context.Context) error {
+		if err := repo.db.AdvisoryXactLock(txCtx, 704205); err != nil {
+			return err
+		}
+		conn := repo.db.Conn(txCtx)
+		head, err := inspectRuntimeSchema(txCtx, conn)
+		if err != nil {
+			return err
+		}
+		if head == RuntimeSchemaVersion {
+			return nil
+		}
+		for _, m := range runtimeMigrations() {
+			if m.Version <= head {
+				continue
+			}
+			if _, err := conn.Exec(txCtx, m.SQL); err != nil {
+				return fmt.Errorf("agent-runtime schema migration %d: %w", m.Version, err)
+			}
+			if _, err := conn.Exec(txCtx, `INSERT INTO agent_runtime_schema_migrations(version) VALUES($1) ON CONFLICT DO NOTHING`, m.Version); err != nil {
+				return fmt.Errorf("record agent-runtime schema migration %d: %w", m.Version, err)
+			}
+		}
+		return nil
+	})
+	if err != nil {
 		repo.Close()
 		return nil, err
 	}

@@ -678,9 +678,6 @@ func (e *Engine) ingestWithPresenceAndAuth(ctx context.Context, imc *IM, l *Leas
 	}
 	activeConvID := ""
 	if presence != nil {
-		if _, bErr := ensureBootstrap(); bErr != nil {
-			return nil, bErr
-		}
 		activeConvID = presence.ActiveConversationID()
 	}
 	type pendingUnread struct {
@@ -758,18 +755,33 @@ func (e *Engine) ingestWithPresenceAndAuth(ctx context.Context, imc *IM, l *Leas
 		})
 	}
 	now := time.Now().UTC()
+	cursorAdvanced := page.Cursor != "" && page.Cursor != cursor
 	unreadUpdated := false
-	if presence != nil && bootstrap != nil {
-		unreadUpdated = presence.ReconcileUnread(bootstrap.Conversations)
-		for _, u := range pendingUnreads {
-			presence.RecordUnread(u.workspaceID, u.conv, u.message, l.AgentID, now, u.broadcastAddressed)
-			unreadUpdated = true
+	if presence != nil {
+		if bootstrap == nil && presence.HasTrackedState() && (len(page.Events) > 0 || cursorAdvanced || presence.ShouldReconcileIdle(now, 30*time.Second)) {
+			if _, bErr := ensureBootstrap(); bErr != nil {
+				return nil, bErr
+			}
+		}
+		if bootstrap != nil {
+			unreadUpdated = presence.ReconcileUnread(bootstrap.Conversations)
+			presence.MarkReconciled(now)
+			for _, u := range pendingUnreads {
+				presence.RecordUnread(u.workspaceID, u.conv, u.message, l.AgentID, now, u.broadcastAddressed)
+				unreadUpdated = true
+			}
 		}
 	}
 	if unreadUpdated {
 		if err = presence.Persist(ctx, e.Store, l); err != nil {
 			return nil, err
 		}
+	}
+	if len(inputs) == 0 && !cursorAdvanced {
+		if err = e.Store.CheckLease(ctx, l); err != nil {
+			return nil, err
+		}
+		return inputs, nil
 	}
 	if err = e.Store.Ingest(ctx, l, page.Cursor, inputs); err != nil {
 		return nil, err

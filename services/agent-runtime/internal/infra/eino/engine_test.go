@@ -515,17 +515,64 @@ func TestAgenticAdapterPreservesMetadataAndRejectsBrokenTools(t *testing.T) {
 }
 
 func TestTransientFreshnessFailureRetainsWholeDurableBatch(t *testing.T) {
+	// 1. Fresh 2-input batch fetches each message once (no duplicate post-StartRun GET).
+	sFresh := testStore(t)
+	eFresh, fFresh, _, _ := fixtureEngine(t, sFresh)
+	fFresh.add("silent first", "")
+	fFresh.add("silent second", "")
+	cancelFresh, doneFresh := startFixtureWorker(t, eFresh, fFresh)
+	waitFor(t, func() bool { return count(t, sFresh, "SELECT count(*) FROM runtime_inputs WHERE state='done'") == 2 })
+	cancelFresh()
+	<-doneFresh
+	fFresh.mu.Lock()
+	freshReads := fFresh.reads
+	fFresh.mu.Unlock()
+	if freshReads != 2 {
+		t.Fatalf("expected fresh 2-input batch to fetch 2 messages (not 4), got %d", freshReads)
+	}
+
+	// 2. Resumed durable 2-input batch retains both processing inputs on transient 503 freshness outage.
 	s := testStore(t)
 	e, f, _, _ := fixtureEngine(t, s)
 	f.add("silent first", "")
 	f.add("silent second", "")
-	f.failReadAt = 3
+	ctx := context.Background()
+	lease, err := s.Acquire(ctx, f.agent, "seed-owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	imc := &IM{BaseURL: e.Config.IMURL, ServiceKey: e.Config.IMToken, AgentID: f.agent, Identity: e.Identity}
+	if _, err = e.ingest(ctx, imc, lease); err != nil {
+		t.Fatal(err)
+	}
+	pending, err := s.FreshPending(ctx, lease)
+	if err != nil || len(pending) != 2 {
+		t.Fatalf("FreshPending: len=%d err=%v", len(pending), err)
+	}
+	run, err := s.StartRun(ctx, lease, pending)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.FinishRun(ctx, lease, run, "retry", "im_unavailable", true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.DB.Exec(ctx, "UPDATE runtime_runs SET next_attempt=now()"); err != nil {
+		t.Fatal(err)
+	}
+	s.Release(ctx, lease)
+
+	f.failReadAt = 1
 	cancel, done := startFixtureWorker(t, e, f)
-	waitFor(t, func() bool { return count(t, s, "SELECT count(*) FROM runtime_runs WHERE state='retry'") == 1 })
+	waitFor(t, func() bool {
+		f.mu.Lock()
+		r := f.reads
+		f.mu.Unlock()
+		return r >= 1 && count(t, s, "SELECT count(*) FROM runtime_runs WHERE state='retry'") == 1
+	})
 	if count(t, s, "SELECT count(*) FROM runtime_inputs WHERE state='processing'") != 2 || count(t, s, "SELECT count(*) FROM runtime_inputs WHERE state='failed'") != 0 {
 		t.Fatal("temporary freshness outage dropped durable inputs")
 	}
-	_, err := s.DB.Exec(context.Background(), "UPDATE runtime_runs SET next_attempt=now()")
+	_, err = s.DB.Exec(context.Background(), "UPDATE runtime_runs SET next_attempt=now()")
 	if err != nil {
 		t.Fatal(err)
 	}

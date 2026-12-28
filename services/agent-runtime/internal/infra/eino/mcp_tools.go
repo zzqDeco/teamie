@@ -254,6 +254,7 @@ type conversationPresenceState struct {
 	unread               map[string]*unreadConversationEntry
 	firstDirtyAt         time.Time
 	lastDigestAt         time.Time
+	lastReconciledAt     time.Time
 	digestInterval       time.Duration
 	onChange             func()
 }
@@ -302,6 +303,33 @@ func (p *conversationPresenceState) Active() (string, string, string) {
 func (p *conversationPresenceState) ActiveConversationID() string {
 	_, convID, _ := p.Active()
 	return convID
+}
+
+func (p *conversationPresenceState) HasTrackedState() bool {
+	if p == nil {
+		return false
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.activeConversationID != "" || len(p.unread) > 0
+}
+
+func (p *conversationPresenceState) ShouldReconcileIdle(now time.Time, interval time.Duration) bool {
+	if p == nil {
+		return false
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.lastReconciledAt.IsZero() || now.Sub(p.lastReconciledAt) >= interval
+}
+
+func (p *conversationPresenceState) MarkReconciled(now time.Time) {
+	if p == nil {
+		return
+	}
+	p.mu.Lock()
+	p.lastReconciledAt = now
+	p.mu.Unlock()
 }
 
 func (p *conversationPresenceState) Enter(workspaceID, conversationID, convType string) {

@@ -145,18 +145,29 @@ func (p *ContextPipeline) clearTool(ctx context.Context, detail *reduction.ToolD
 	return &reduction.ClearResult{NeedClear: true, ToolArgument: detail.ToolArgument, ToolResult: reduced, NeedOffload: true, OffloadFilePath: ref, OffloadContent: content}, nil
 }
 
+type reducerObservation struct {
+	hasFirst         bool
+	didClear         bool
+	firstMeasurement ContextMeasurement
+}
+
 // .35 exposes custom reduction handlers per tool, so construct the native
 // reducer with the exact names at each wrapper/model hook. No mutable name map
 // is shared between parallel SDK tool wrapper construction.
 func (p *ContextPipeline) reducer(ctx context.Context, names []string, deferred ...[]*schema.ToolInfo) (adk.TypedChatModelAgentMiddleware[*schema.AgenticMessage], error) {
+	r, _, err := p.reducerWithObservation(ctx, names, deferred...)
+	return r, err
+}
+
+func (p *ContextPipeline) reducerWithObservation(ctx context.Context, names []string, deferred ...[]*schema.ToolInfo) (adk.TypedChatModelAgentMiddleware[*schema.AgenticMessage], *reducerObservation, error) {
 	allDeferred := flattenToolInfos(deferred)
+	obs := &reducerObservation{}
 	var callCount, firstEffective, firstLocal int
-	var didClear bool
 	var initialMsgs []*schema.AgenticMessage
 	clearHandler := func(clearCtx context.Context, detail *reduction.ToolDetail) (*reduction.ClearResult, error) {
 		res, err := p.clearTool(clearCtx, detail)
 		if err == nil && res != nil && res.NeedClear {
-			didClear = true
+			obs.didClear = true
 		}
 		return res, err
 	}
@@ -169,8 +180,8 @@ func (p *ContextPipeline) reducer(ctx context.Context, names []string, deferred 
 		}
 		config[name] = entry
 	}
-	return reduction.NewTyped(ctx, &reduction.TypedConfig[*schema.AgenticMessage]{Backend: p.cfg.Backend, ReadFileToolName: "context_read", TruncExcludeTools: []string{"context_read", "context_search", "workspace_read_page"}, MaxLengthForTrunc: p.cfg.Budget.ToolResultByteLimit, MaxTokensForClear: int64(p.cfg.Budget.TriggerTokens), ClearRetentionSuffixLimit: 2, ClearAtLeastTokens: 1, ToolConfig: config, ClearPostProcess: func(postCtx context.Context, state *adk.TypedChatModelAgentState[*schema.AgenticMessage]) context.Context {
-		if didClear {
+	r, err := reduction.NewTyped(ctx, &reduction.TypedConfig[*schema.AgenticMessage]{Backend: p.cfg.Backend, ReadFileToolName: "context_read", TruncExcludeTools: []string{"context_read", "context_search", "workspace_read_page"}, MaxLengthForTrunc: p.cfg.Budget.ToolResultByteLimit, MaxTokensForClear: int64(p.cfg.Budget.TriggerTokens), ClearRetentionSuffixLimit: 2, ClearAtLeastTokens: 1, ToolConfig: config, ClearPostProcess: func(postCtx context.Context, state *adk.TypedChatModelAgentState[*schema.AgenticMessage]) context.Context {
+		if obs.didClear {
 			p.invalidateAnchor(postCtx, initialMsgs)
 			if state != nil {
 				p.usageState(postCtx).pruneAfterCompaction(state.Messages)
@@ -189,6 +200,10 @@ func (p *ContextPipeline) reducer(ctx context.Context, names []string, deferred 
 		if callCount == 1 {
 			initialMsgs = msgs
 			m, err := p.measureMainContext(counterCtx, msgs, tools, allDeferred)
+			if err == nil {
+				obs.hasFirst = true
+				obs.firstMeasurement = m
+			}
 			firstEffective = m.EstimatedTokens
 			firstLocal = m.localTokens()
 			if m.TransportBytes > p.cfg.Budget.TransportTargetBytes {
@@ -196,7 +211,7 @@ func (p *ContextPipeline) reducer(ctx context.Context, names []string, deferred 
 			}
 			return int64(firstEffective), err
 		}
-		if !didClear {
+		if !obs.didClear {
 			return int64(firstEffective), nil
 		}
 		m, err := p.cfg.Budget.measureContext(msgs, tools, p.cfg.Budget.OutputReserveTokens, false, allDeferred)
@@ -206,6 +221,7 @@ func (p *ContextPipeline) reducer(ctx context.Context, names []string, deferred 
 		localSaved := firstLocal - m.localTokens()
 		return int64(max(0, firstEffective-localSaved)), err
 	}})
+	return r, obs, err
 }
 
 func (p *ContextPipeline) WrapInvokableToolCall(ctx context.Context, endpoint adk.InvokableToolCallEndpoint, tc *adk.ToolContext) (adk.InvokableToolCallEndpoint, error) {

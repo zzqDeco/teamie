@@ -457,6 +457,31 @@ func (s *Service) ReconcileConfig(ctx context.Context, resetProviderID string) e
 	if err != nil {
 		return err
 	}
+	s.recordObservedConfig(c)
+	s.cancelUnavailableModels(c)
+	if !c.WebSearch.Enabled || !c.WebSearch.Configured() {
+		s.cancelActiveCalls(true)
+	}
+	return nil
+}
+
+// reconcileActiveWatcher periodically reloads persisted settings while calls are
+// active on a potentially draining slot, invalidating the Ping cache only when
+// the persisted configuration snapshot actually changed.
+func (s *Service) reconcileActiveWatcher(ctx context.Context) error {
+	s.ensureInit()
+	if s.Store == nil {
+		return nil
+	}
+	c, err := s.Store.Load(ctx)
+	if err != nil {
+		return err
+	}
+	if s.updateObservedConfig(c) {
+		if inv, ok := s.Store.(pingCacheInvalidator); ok {
+			inv.InvalidatePingCache()
+		}
+	}
 	s.cancelUnavailableModels(c)
 	if !c.WebSearch.Enabled || !c.WebSearch.Configured() {
 		s.cancelActiveCalls(true)

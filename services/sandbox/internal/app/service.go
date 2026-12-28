@@ -288,7 +288,7 @@ func (s *Service) Exec(ctx context.Context, r *domain.SandboxExecRequest) (*doma
 	var monitorMu sync.Mutex
 	go func() {
 		defer close(monitorStopped)
-		ticker := time.NewTicker(100 * time.Millisecond)
+		ticker := time.NewTicker(sandboxQuotaCheckInterval)
 		defer ticker.Stop()
 		for {
 			select {

@@ -1,14 +1,22 @@
 package app
 
 import (
+	"bufio"
 	"context"
 	"encoding/binary"
 	"errors"
 	"io"
+	"os"
 	"path/filepath"
 	"time"
 
 	"teamie/services/sandbox/internal/domain"
+)
+
+const (
+	sandboxQuotaCheckInterval = 500 * time.Millisecond
+	spoolBatchMaxRecords      = 64
+	spoolBatchMaxBytes        = 512 * 1024
 )
 
 func (s *Service) observeLocked(key string, t *taskReceipt, recovering, holdsSlot bool) {
@@ -223,6 +231,7 @@ func (s *Service) supervise(ctx context.Context, key string, t *taskReceipt, rec
 	ticker := time.NewTicker(100 * time.Millisecond)
 	defer ticker.Stop()
 	var output *capture
+	var lastQuotaCheck time.Time
 	killSent := false
 	killEffective := false
 	for {
@@ -253,13 +262,17 @@ func (s *Service) supervise(ctx context.Context, key string, t *taskReceipt, rec
 			s.TaskMu.Unlock()
 			cancelRequested = true
 		}
-		if !cancelRequested && (!diskAvailable(s.WorkspaceRoot) || !workspaceWithinQuota(filepath.Join(s.WorkspaceRoot, digest(agentID)))) {
-			s.TaskMu.Lock()
-			t.CancelRequested = true
-			t.CancelCode = "execution_disk_limit"
-			_ = s.SaveTaskLocked(key, t)
-			s.TaskMu.Unlock()
-			cancelRequested = true
+		now := time.Now()
+		if !cancelRequested && (lastQuotaCheck.IsZero() || now.Sub(lastQuotaCheck) >= sandboxQuotaCheckInterval || output != nil) {
+			lastQuotaCheck = now
+			if !diskAvailable(s.WorkspaceRoot) || !workspaceWithinQuota(filepath.Join(s.WorkspaceRoot, digest(agentID))) {
+				s.TaskMu.Lock()
+				t.CancelRequested = true
+				t.CancelCode = "execution_disk_limit"
+				_ = s.SaveTaskLocked(key, t)
+				s.TaskMu.Unlock()
+				cancelRequested = true
+			}
 		}
 		if cancelRequested && !killSent {
 			if obj.State.Status != "created" {
@@ -383,10 +396,111 @@ func (s *Service) captureSpool(ctx context.Context, key string, t *taskReceipt, 
 		}
 		return e
 	}
-	var h [8]byte
+	br := bufio.NewReaderSize(stream, 256*1024)
+	var spoolFile *os.File
+	defer func() {
+		if spoolFile != nil {
+			_ = spoolFile.Close()
+		}
+	}()
+	readNextFrame := func() ([]spoolRecord, time.Time, error) {
+		var h [8]byte
+		_, e := io.ReadFull(br, h[:])
+		if e != nil {
+			return nil, time.Time{}, e
+		}
+		if (h[0] != 1 && h[0] != 2) || h[1] != 0 || h[2] != 0 || h[3] != 0 {
+			return nil, time.Time{}, errors.New("invalid container stream")
+		}
+		size := int64(binary.BigEndian.Uint32(h[4:]))
+		if size > 16*1024*1024 {
+			return nil, time.Time{}, errors.New("container output frame exceeded limits")
+		}
+		frame := &io.LimitedReader{R: br, N: size}
+		stamp := make([]byte, 0, 64)
+		for {
+			var ch [1]byte
+			if _, e = io.ReadFull(frame, ch[:]); e != nil {
+				return nil, time.Time{}, errors.New("missing daemon timestamp")
+			}
+			if ch[0] == ' ' {
+				break
+			}
+			stamp = append(stamp, ch[0])
+			if len(stamp) > 64 {
+				return nil, time.Time{}, errors.New("invalid daemon timestamp")
+			}
+		}
+		stampTime, e := time.Parse(time.RFC3339Nano, string(stamp))
+		if e != nil {
+			return nil, time.Time{}, errors.New("invalid daemon timestamp")
+		}
+		stampStr := string(stamp)
+		var records []spoolRecord
+		chunk := uint32(0)
+		for {
+			data := make([]byte, outputChunkBytes)
+			n, e := io.ReadFull(frame, data)
+			if e == io.EOF {
+				if frame.N != 0 {
+					return nil, time.Time{}, io.ErrUnexpectedEOF
+				}
+				break
+			}
+			if e != nil && e != io.ErrUnexpectedEOF {
+				return nil, time.Time{}, e
+			}
+			if e == io.ErrUnexpectedEOF && frame.N != 0 {
+				return nil, time.Time{}, e
+			}
+			records = append(records, spoolRecord{Stream: h[0], Timestamp: stampStr, Chunk: chunk, Data: data[:n]})
+			chunk++
+		}
+		return records, stampTime, nil
+	}
+
+	var pending []spoolRecord
+	pendingBytes := 0
+	flushPending := func() error {
+		if len(pending) == 0 {
+			return nil
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if spoolFile == nil {
+			f, openErr := s.openSpool(key, os.O_CREATE|os.O_RDWR)
+			if openErr != nil {
+				return openErr
+			}
+			spoolFile = f
+		}
+		s.TaskMu.Lock()
+		e := s.AppendOutputBatchLocked(key, t, spoolFile, pending)
+		s.TaskMu.Unlock()
+		pending = pending[:0]
+		pendingBytes = 0
+		return e
+	}
+
+	nextBufferedFrameReady := func() bool {
+		if br.Buffered() < 8 {
+			return false
+		}
+		hdr, err := br.Peek(8)
+		if err != nil {
+			return false
+		}
+		frameSize := int64(binary.BigEndian.Uint32(hdr[4:]))
+		return frameSize >= 0 && frameSize <= 16*1024*1024 && int64(br.Buffered()) >= 8+frameSize
+	}
+
 	for {
-		_, e := io.ReadFull(stream, h[:])
+		records, stampTime, e := readNextFrame()
 		if e == io.EOF {
+			if flushErr := flushPending(); flushErr != nil {
+				return flushErr
+			}
 			if recovering && !matched || first && !recovering {
 				return errOutputGap
 			}
@@ -395,54 +509,10 @@ func (s *Service) captureSpool(ctx context.Context, key string, t *taskReceipt, 
 		if e != nil {
 			return e
 		}
-		if (h[0] != 1 && h[0] != 2) || h[1] != 0 || h[2] != 0 || h[3] != 0 {
-			return errors.New("invalid container stream")
-		}
-		size := int64(binary.BigEndian.Uint32(h[4:]))
-		if size > 16*1024*1024 {
-			return errors.New("container output frame exceeded limits")
-		}
-		frame := &io.LimitedReader{R: stream, N: size}
-		stamp := make([]byte, 0, 64)
-		for {
-			var ch [1]byte
-			if _, e = io.ReadFull(frame, ch[:]); e != nil {
-				return errors.New("missing daemon timestamp")
-			}
-			if ch[0] == ' ' {
-				break
-			}
-			stamp = append(stamp, ch[0])
-			if len(stamp) > 64 {
-				return errors.New("invalid daemon timestamp")
-			}
-		}
-		stampTime, e := time.Parse(time.RFC3339Nano, string(stamp))
-		if e != nil {
-			return errors.New("invalid daemon timestamp")
-		}
-		chunk := uint32(0)
-		for {
-			data := make([]byte, outputChunkBytes)
-			n, e := io.ReadFull(frame, data)
-			if e == io.EOF {
-				if frame.N != 0 {
-					return io.ErrUnexpectedEOF
-				}
-				break
-			}
-			if e != nil && e != io.ErrUnexpectedEOF {
-				return e
-			}
-			if e == io.ErrUnexpectedEOF && frame.N != 0 {
-				return e
-			}
-			data = data[:n]
-			record := spoolRecord{Stream: h[0], Timestamp: string(stamp), Chunk: chunk, Data: data}
-			chunk++
+		for _, record := range records {
 			if first && !recovering {
 				first = false
-				if record.Stream != 1 || string(data) != anchor+"\n" {
+				if record.Stream != 1 || string(record.Data) != anchor+"\n" {
 					return errOutputGap
 				}
 				s.TaskMu.Lock()
@@ -489,13 +559,11 @@ func (s *Service) captureSpool(ctx context.Context, key string, t *taskReceipt, 
 				}
 				continue
 			}
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
-			s.TaskMu.Lock()
-			e = s.AppendOutputLocked(key, t, record)
-			s.TaskMu.Unlock()
-			if e != nil {
+			pending = append(pending, record)
+			pendingBytes += len(record.Data)
+		}
+		if len(pending) > 0 && (len(pending) >= spoolBatchMaxRecords || pendingBytes >= spoolBatchMaxBytes || !nextBufferedFrameReady()) {
+			if e = flushPending(); e != nil {
 				return e
 			}
 		}
