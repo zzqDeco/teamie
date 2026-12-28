@@ -150,7 +150,7 @@ func TestVisionSchema17BudgetAndEndToEndEphemeralReplay(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			visionRaw, err := newRunContextBudget(65536, true, true, true, true, true, true, true, true, true)
+			visionRaw, err := newRunContextBudget(65536, runContextBudgetOptions{FileDelivery: true, StructuredMentions: true, WebSearch: true, ScheduledWakeups: true, DirectMessages: true, ConversationalStyle: true, HumanPresenceV2: true, HumanPresenceV3: true, Vision: true})
 			if err != nil {
 				t.Fatal(err)
 			}

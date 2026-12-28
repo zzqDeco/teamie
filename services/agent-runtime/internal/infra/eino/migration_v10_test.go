@@ -46,7 +46,7 @@ func TestRuntimeV10PreservesV9ExecutionAndRejectsV9Startup(t *testing.T) {
 		}
 	}
 	before := runtimeExecutionSnapshot(t, raw)
-	current, err := Open(ctx, dsn)
+	current, err := openTestStore(ctx, dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +62,7 @@ func TestRuntimeV10PreservesV9ExecutionAndRejectsV9Startup(t *testing.T) {
 	if !resumeCompatibleForRun(&checkpoint, 1, oldRun) {
 		t.Fatal("schema 10 writer fence invalidated an old v9 native checkpoint")
 	}
-	newBudget, err := newRunContextBudget(1_000_000, false, false)
+	newBudget, err := newRunContextBudget(1_000_000, runContextBudgetOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +83,7 @@ func TestRuntimeV10PreservesV9ExecutionAndRejectsV9Startup(t *testing.T) {
 	if runtimeFenceSnapshot(t, raw) != beforeFence || runtimeExecutionSnapshot(t, raw) != beforeExecution {
 		t.Fatal("rejected schema-9 startup changed the writer fence or durable execution")
 	}
-	restarted, err := Open(ctx, dsn)
+	restarted, err := openTestStore(ctx, dsn)
 	if err != nil {
 		t.Fatal("current writer could not restart after rejecting v9", err)
 	}

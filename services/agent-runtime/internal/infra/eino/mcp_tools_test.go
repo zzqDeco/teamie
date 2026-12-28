@@ -85,8 +85,7 @@ type mcpInMemoryRepo struct {
 }
 
 func newMCPInMemoryStore() *Store {
-	return &Store{
-		DB: &mcpInMemoryRepo{
+	return newTestStore(&mcpInMemoryRepo{
 			seq:          100,
 			cursor:       "0",
 			observations: map[string][]byte{},
@@ -107,8 +106,7 @@ func newMCPInMemoryStore() *Store {
 				contextBudget  json.RawMessage
 			}{},
 			runByKey: map[string]string{},
-		},
-	}
+		})
 }
 
 func (r *mcpInMemoryRepo) AcquireLease(_ context.Context, agentID, owner string) (*Lease, error) {
@@ -587,6 +585,79 @@ func (r *mcpInMemoryRepo) Exec(_ context.Context, sql string, args ...any) (doma
 		}
 	}
 	return mcpFakeExecTag{rows: 1}, nil
+}
+
+func (r *mcpInMemoryRepo) PersistPlatformAnnouncementInputs(_ context.Context, _ *Lease, candidates []domain.Input) ([]domain.Input, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make([]domain.Input, 0, len(candidates))
+	for _, in := range candidates {
+		r.seq++
+		in.EventID = fmt.Sprintf("9%019d", r.seq)
+		raw, err := json.Marshal(in)
+		if err != nil {
+			return nil, err
+		}
+		r.pending = append(r.pending, raw)
+		out = append(out, in)
+	}
+	return out, nil
+}
+
+func (r *mcpInMemoryRepo) PersistUnreadDigestInput(_ context.Context, _ *Lease, notificationID, body, createdAt string, sources []domain.InputSource) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, raw := range r.pending {
+		var in domain.Input
+		if json.Unmarshal(raw, &in) == nil && in.Kind == "im.unread_digest" && in.Body == body {
+			return false, nil
+		}
+	}
+	r.seq++
+	seqStr := fmt.Sprintf("9%019d", r.seq)
+	in := domain.Input{
+		EventID:        seqStr,
+		Kind:           "im.unread_digest",
+		NotificationID: notificationID,
+		Body:           body,
+		CreatedAt:      createdAt,
+		SourceRefs:     sources,
+	}
+	raw, err := json.Marshal(in)
+	if err != nil {
+		return false, err
+	}
+	r.pending = append(r.pending, raw)
+	return true, nil
+}
+
+func (r *mcpInMemoryRepo) PersistAppNotificationInput(_ context.Context, _ *Lease, workspaceID, conversationID, notificationID, body, createdAt string) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, raw := range r.pending {
+		var in domain.Input
+		if json.Unmarshal(raw, &in) == nil && in.Kind == "app.notification" && in.ConversationID == conversationID && in.Body == body {
+			return false, nil
+		}
+	}
+	r.seq++
+	seqStr := fmt.Sprintf("9%019d", r.seq)
+	in := domain.Input{
+		EventID:        seqStr,
+		Kind:           "app.notification",
+		WorkspaceID:    workspaceID,
+		ConversationID: conversationID,
+		NotificationID: notificationID,
+		Body:           body,
+		CreatedAt:      createdAt,
+		SourceRefs:     []domain.InputSource{{WorkspaceID: workspaceID, ConversationID: conversationID}},
+	}
+	raw, err := json.Marshal(in)
+	if err != nil {
+		return false, err
+	}
+	r.pending = append(r.pending, raw)
+	return true, nil
 }
 
 func (r *mcpInMemoryRepo) AppendSessionEvents(_ context.Context, _ *Lease, _, _, _ string, _ []domain.SessionEventWrite) (bool, error) {

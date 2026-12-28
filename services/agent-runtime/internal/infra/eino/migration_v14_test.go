@@ -53,7 +53,7 @@ func TestRuntimeV14PreservesV13ExecutionAndRejectsV13Startup(t *testing.T) {
 		}
 	}
 	before := runtimeExecutionSnapshot(t, raw)
-	current, err := Open(ctx, dsn)
+	current, err := openTestStore(ctx, dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,11 +70,11 @@ func TestRuntimeV14PreservesV13ExecutionAndRejectsV13Startup(t *testing.T) {
 	if err != nil || parsedOld.ConversationalStyle || !resumeCompatibleForRun(&checkpoint, 1, oldRun) {
 		t.Fatal("schema 14 writer fence invalidated an old v13 native checkpoint or enabled conversationalStyle on an old Run")
 	}
-	withoutStyle, err := newRunContextBudget(1_000_000, true, true, true, true, true)
+	withoutStyle, err := newRunContextBudget(1_000_000, runContextBudgetOptions{FileDelivery: true, StructuredMentions: true, WebSearch: true, ScheduledWakeups: true, DirectMessages: true})
 	if err != nil || strings.Contains(string(withoutStyle), "conversationalStyle") {
 		t.Fatal("omitted conversationalStyle flag changed historical budget snapshot bytes", string(withoutStyle), err)
 	}
-	withStyle, err := newRunContextBudget(1_000_000, true, true, true, true, true, true)
+	withStyle, err := newRunContextBudget(1_000_000, runContextBudgetOptions{FileDelivery: true, StructuredMentions: true, WebSearch: true, ScheduledWakeups: true, DirectMessages: true, ConversationalStyle: true})
 	if err != nil {
 		t.Fatal(err)
 	}

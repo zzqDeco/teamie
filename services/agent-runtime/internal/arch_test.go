@@ -1,21 +1,23 @@
 package internal_test
 
 import (
+	"go/ast"
 	"go/parser"
 	"go/token"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
 
-var forbiddenEinoSQLPattern = regexp.MustCompile(`(?i)\b(SELECT\s+.+\s+FROM\s+runtime_|INSERT\s+INTO\s+runtime_|UPDATE\s+runtime_|DELETE\s+FROM\s+runtime_|CREATE\s+TABLE|ALTER\s+TABLE)\b`)
+var forbiddenSQLPattern = regexp.MustCompile(`(?is)\b(SELECT\s+[^;]+?\s+FROM\s+(runtime_|agent_runtime_)\w*|SELECT\s+[^;]*?\bnextval\s*\(|INSERT\s+INTO\s+(runtime_|agent_runtime_)\w*|UPDATE\s+(runtime_|agent_runtime_)\w*\s+SET\b|DELETE\s+FROM\s+(runtime_|agent_runtime_)\w*|CREATE\s+TABLE\b|ALTER\s+TABLE\b|DROP\s+TABLE\b)`)
 
 // TestRuntimeCleanDDDLayerBoundaries enforces the 4-layer Hexagonal Clean DDD
 // import rules across services/agent-runtime/internal/{domain,app,adapter,infra},
-// verifies that no flat non-test .go files remain in internal/, and enforces
-// that infra/eino contains zero pgx imports and zero raw SQL queries.
+// verifies that no flat non-test .go files remain in internal/, forbids func init()
+// global backdoors, and enforces that all SQL queries reside strictly in infra/pg.
 func TestRuntimeCleanDDDLayerBoundaries(t *testing.T) {
 	entries, err := os.ReadDir(".")
 	if err != nil {
@@ -114,7 +116,7 @@ func TestRuntimeCleanDDDLayerBoundaries(t *testing.T) {
 			if err != nil {
 				t.Fatalf("read %s: %v", fullPath, err)
 			}
-			file, err := parser.ParseFile(fset, fullPath, src, parser.ImportsOnly)
+			file, err := parser.ParseFile(fset, fullPath, src, 0)
 			if err != nil {
 				t.Fatalf("parse %s: %v", fullPath, err)
 			}
@@ -124,11 +126,83 @@ func TestRuntimeCleanDDDLayerBoundaries(t *testing.T) {
 					t.Errorf("%s imports forbidden package %q (%s)", fullPath, imp, pkg.rule)
 				}
 			}
-			if pkg.dir == "infra/eino" {
-				if match := forbiddenEinoSQLPattern.FindString(string(src)); match != "" {
-					t.Errorf("%s contains raw SQL %q; all SQL queries must reside in internal/infra/pg", fullPath, match)
+			for _, decl := range file.Decls {
+				fn, ok := decl.(*ast.FuncDecl)
+				if ok && fn.Recv == nil && fn.Name.Name == "init" {
+					t.Errorf("%s defines forbidden func init(); wire dependencies explicitly", fullPath)
 				}
 			}
+			if pkg.dir != "infra/pg" {
+				ast.Inspect(file, func(n ast.Node) bool {
+					switch node := n.(type) {
+					case *ast.BasicLit:
+						if node.Kind == token.STRING {
+							if lit, unqErr := strconv.Unquote(node.Value); unqErr == nil {
+								if match := forbiddenSQLPattern.FindString(lit); match != "" {
+									t.Errorf("%s contains raw SQL %q; all SQL queries must reside in internal/infra/pg", fullPath, match)
+								}
+							}
+						}
+					case *ast.CallExpr:
+						if pkg.dir == "infra/eino" {
+							if sel, ok := node.Fun.(*ast.SelectorExpr); ok {
+								switch sel.Sel.Name {
+								case "Exec", "Query", "QueryRow":
+									if isRawDBSelector(sel.X) {
+										t.Errorf("%s invokes raw SQL helper .%s(); move query into internal/infra/pg", fullPath, sel.Sel.Name)
+									}
+								}
+							}
+						}
+					}
+					return true
+				})
+			}
+		}
+	}
+}
+
+func isRawDBSelector(expr ast.Expr) bool {
+	switch e := expr.(type) {
+	case *ast.SelectorExpr:
+		return e.Sel.Name == "DB"
+	case *ast.CallExpr:
+		if sel, ok := e.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "Repo" {
+			return true
+		}
+	}
+	return false
+}
+
+func TestForbiddenSQLPatternCatchesViolations(t *testing.T) {
+	violations := []string{
+		`SELECT count(*) FROM runtime_inputs WHERE agent_id=$1`,
+		"SELECT id\nFROM runtime_runs\nWHERE state='running'",
+		`SELECT (90000000000000000000::numeric+nextval('runtime_notification_input_seq'))::text`,
+		`INSERT INTO runtime_inputs(agent_id,event_id,payload,notification_id) VALUES($1,$2,$3,$4)`,
+		`UPDATE runtime_runs SET state='done' WHERE id=$1`,
+		`DELETE FROM runtime_checkpoints WHERE checkpoint_id=$1`,
+		`CREATE TABLE runtime_temp(id text)`,
+		`ALTER TABLE runtime_runs ADD COLUMN x text`,
+		`DROP TABLE runtime_temp`,
+		`SELECT max(version) FROM agent_runtime_schema_migrations`,
+	}
+	for _, sample := range violations {
+		if !forbiddenSQLPattern.MatchString(sample) {
+			t.Errorf("expected forbiddenSQLPattern to catch SQL violation: %q", sample)
+		}
+	}
+
+	benign := []string{
+		"runtime_clock",
+		"runtime_disabled",
+		"select the recovery path from memory",
+		"update runtime configuration via control plane",
+		"delete runtime schedule using tool",
+	}
+	for _, sample := range benign {
+		if forbiddenSQLPattern.MatchString(sample) {
+			t.Errorf("unexpected false positive from forbiddenSQLPattern on %q", sample)
 		}
 	}
 }

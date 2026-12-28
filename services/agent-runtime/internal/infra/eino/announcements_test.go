@@ -217,7 +217,7 @@ func TestPlatformAnnouncementIngestReplayProvenanceAndTurnLoop(t *testing.T) {
 	}
 
 	// Verify ContextArchive provenance resolution and workspace ACL enforcement.
-	budgetBytes, err := newRunContextBudget(16384, true, true, true, true, true, true, true)
+	budgetBytes, err := newRunContextBudget(16384, runContextBudgetOptions{FileDelivery: true, StructuredMentions: true, WebSearch: true, ScheduledWakeups: true, DirectMessages: true, ConversationalStyle: true, HumanPresenceV2: true})
 	if err != nil {
 		t.Fatal(err)
 	}

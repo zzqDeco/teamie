@@ -48,7 +48,7 @@ func TestHumanPresenceV3PreservesV1AndV2ByteForByteAndNormalizesSnapshots(t *tes
 		t.Fatalf("expected zero-value NormalizeContextBudgetSnapshot to initialize defaults, got %+v", zeroNormalized)
 	}
 
-	v1Raw, err := newRunContextBudget(65536, true, true, true, true, true, true, false)
+	v1Raw, err := newRunContextBudget(65536, runContextBudgetOptions{FileDelivery: true, StructuredMentions: true, WebSearch: true, ScheduledWakeups: true, DirectMessages: true, ConversationalStyle: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +64,7 @@ func TestHumanPresenceV3PreservesV1AndV2ByteForByteAndNormalizesSnapshots(t *tes
 		t.Fatalf("NormalizeContextBudgetSnapshot mutated V1 snapshot: %+v", v1Normalized)
 	}
 
-	v2Raw, err := newRunContextBudget(65536, true, true, true, true, true, true, true)
+	v2Raw, err := newRunContextBudget(65536, runContextBudgetOptions{FileDelivery: true, StructuredMentions: true, WebSearch: true, ScheduledWakeups: true, DirectMessages: true, ConversationalStyle: true, HumanPresenceV2: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +129,7 @@ func TestHumanPresenceV3PreservesV1AndV2ByteForByteAndNormalizesSnapshots(t *tes
 }
 
 func TestHumanPresenceV3ReadableEnvelopeAndCurrentInputPinning(t *testing.T) {
-	v3Raw, err := newRunContextBudget(65536, true, true, true, true, true, true, true, true)
+	v3Raw, err := newRunContextBudget(65536, runContextBudgetOptions{FileDelivery: true, StructuredMentions: true, WebSearch: true, ScheduledWakeups: true, DirectMessages: true, ConversationalStyle: true, HumanPresenceV2: true, HumanPresenceV3: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -244,7 +244,7 @@ func TestHumanPresenceV3ReadableEnvelopeAndCurrentInputPinning(t *testing.T) {
 }
 
 func TestHumanPresenceV3UntrustedBodyAnchorAndForwardedSpoofResistance(t *testing.T) {
-	v3Raw, err := newRunContextBudget(65536, true, true, true, true, true, true, true, true)
+	v3Raw, err := newRunContextBudget(65536, runContextBudgetOptions{FileDelivery: true, StructuredMentions: true, WebSearch: true, ScheduledWakeups: true, DirectMessages: true, ConversationalStyle: true, HumanPresenceV2: true, HumanPresenceV3: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -445,7 +445,7 @@ func TestHumanPresenceV3InnerMonologueCadenceExamplesAndChineseToolSchemas(t *te
 }
 
 func TestHumanPresenceV3TailRecencyMicroAnchorAndTemperatureIsolation(t *testing.T) {
-	v3Raw, err := newRunContextBudget(65536, true, true, true, true, true, true, true, true)
+	v3Raw, err := newRunContextBudget(65536, runContextBudgetOptions{FileDelivery: true, StructuredMentions: true, WebSearch: true, ScheduledWakeups: true, DirectMessages: true, ConversationalStyle: true, HumanPresenceV2: true, HumanPresenceV3: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -733,7 +733,7 @@ func (p *dispatchClockProbeTool) InvokableRun(_ context.Context, _ string, _ ...
 func v3ContextModelRun(t *testing.T) (*Store, *Lease, *Run, ContextBudgetSnapshot) {
 	t.Helper()
 	s, lease, run := contextModelRun(t)
-	v3Raw, err := newRunContextBudget(16384, true, true, true, true, true, true, true, true)
+	v3Raw, err := newRunContextBudget(16384, runContextBudgetOptions{FileDelivery: true, StructuredMentions: true, WebSearch: true, ScheduledWakeups: true, DirectMessages: true, ConversationalStyle: true, HumanPresenceV2: true, HumanPresenceV3: true})
 	if err != nil {
 		t.Fatal(err)
 	}

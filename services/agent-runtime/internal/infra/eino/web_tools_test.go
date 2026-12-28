@@ -145,7 +145,7 @@ func TestWebToolsReceiptReplayAndContextArchiveIntegration(t *testing.T) {
 		expiry:     time.Now().Add(time.Hour),
 	}
 
-	budgetRaw, err := newRunContextBudget(16384, true, true, true)
+	budgetRaw, err := newRunContextBudget(16384, runContextBudgetOptions{FileDelivery: true, StructuredMentions: true, WebSearch: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -286,7 +286,7 @@ func TestWebToolsReceiptReplayAndContextArchiveIntegration(t *testing.T) {
 }
 
 func TestWebSearchBudgetAdmissionAndProtocolHelpers(t *testing.T) {
-	rawFalse, err := newRunContextBudget(16384, true, true, false)
+	rawFalse, err := newRunContextBudget(16384, runContextBudgetOptions{FileDelivery: true, StructuredMentions: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -295,7 +295,7 @@ func TestWebSearchBudgetAdmissionAndProtocolHelpers(t *testing.T) {
 		t.Fatalf("expected webSearch=false, got %+v err=%v", bFalse, err)
 	}
 
-	rawTrue, err := newRunContextBudget(16384, true, true, true)
+	rawTrue, err := newRunContextBudget(16384, runContextBudgetOptions{FileDelivery: true, StructuredMentions: true, WebSearch: true})
 	if err != nil {
 		t.Fatal(err)
 	}

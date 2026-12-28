@@ -3,7 +3,6 @@ package eino
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -140,63 +139,44 @@ func (e *Engine) ingestAnnouncements(ctx context.Context, imc *IM, l *Lease) (co
 	}
 
 	var maxSeq int64
-	persisted := make([]Input, 0, len(unread))
-	err := e.Store.DB.WithinFencedTx(ctx, l, func(txCtx context.Context) error {
-		for _, item := range unread {
-			if !domain.ValidUUID(item.ID) || item.Seq <= 0 {
-				continue
-			}
-			bodyStr := formatAnnouncementInputBody(item.Title, item.Body)
-			if bodyStr == "" {
-				continue
-			}
-			sourceRefs, err := canonicalContextSources([]InputSource{announcementInputSource(item)})
-			if err != nil || len(sourceRefs) == 0 {
-				return err
-			}
-			var seq string
-			if err := e.Store.DB.QueryRow(txCtx, `SELECT (90000000000000000000::numeric+nextval('runtime_notification_input_seq'))::text`).Scan(&seq); err != nil {
-				return err
-			}
-			notifID := "announcement:" + item.ID
-			in := Input{
-				EventID:        seq,
-				SenderID:       item.AuthorID,
-				SenderName:     item.AuthorName,
-				SenderKind:     "human",
-				Body:           bodyStr,
-				Seq:            item.Seq,
-				CreatedAt:      item.CreatedAt,
-				Kind:           "platform.announcement",
-				NotificationID: notifID,
-				SourceRefs:     sourceRefs,
-			}
-			raw, err := json.Marshal(in)
-			if err != nil {
-				return err
-			}
-			tag, err := e.Store.DB.Exec(
-				txCtx,
-				`INSERT INTO runtime_inputs(agent_id,event_id,payload,notification_id) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`,
-				l.AgentID,
-				seq,
-				raw,
-				notifID,
-			)
-			if err != nil {
-				return err
-			}
-			if item.Seq > maxSeq {
-				maxSeq = item.Seq
-			}
-			if tag.RowsAffected() > 0 {
-				persisted = append(persisted, in)
-			}
+	candidates := make([]domain.Input, 0, len(unread))
+	for _, item := range unread {
+		if !domain.ValidUUID(item.ID) || item.Seq <= 0 {
+			continue
 		}
-		return nil
-	})
+		bodyStr := formatAnnouncementInputBody(item.Title, item.Body)
+		if bodyStr == "" {
+			continue
+		}
+		sourceRefs, err := canonicalContextSources([]InputSource{announcementInputSource(item)})
+		if err != nil {
+			return nil, err
+		}
+		if len(sourceRefs) == 0 {
+			continue
+		}
+		if item.Seq > maxSeq {
+			maxSeq = item.Seq
+		}
+		candidates = append(candidates, domain.Input{
+			SenderID:       item.AuthorID,
+			SenderName:     item.AuthorName,
+			SenderKind:     "human",
+			Body:           bodyStr,
+			Seq:            item.Seq,
+			CreatedAt:      item.CreatedAt,
+			Kind:           "platform.announcement",
+			NotificationID: "announcement:" + item.ID,
+			SourceRefs:     sourceRefs,
+		})
+	}
+	persistedDomain, err := e.Store.Repo().PersistPlatformAnnouncementInputs(ctx, l, candidates)
 	if err != nil {
 		return nil, err
+	}
+	persisted := make([]Input, len(persistedDomain))
+	for i, in := range persistedDomain {
+		persisted[i] = Input(in)
 	}
 	if maxSeq > 0 {
 		var ack struct {

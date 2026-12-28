@@ -47,7 +47,7 @@ func TestRuntimeV13PreservesV12ExecutionAndRejectsV12Startup(t *testing.T) {
 		}
 	}
 	before := runtimeExecutionSnapshot(t, raw)
-	current, err := Open(ctx, dsn)
+	current, err := openTestStore(ctx, dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,11 +63,11 @@ func TestRuntimeV13PreservesV12ExecutionAndRejectsV12Startup(t *testing.T) {
 	if !resumeCompatibleForRun(&checkpoint, 1, oldRun) || directMessagesForRun(oldRun) {
 		t.Fatal("schema 13 writer fence invalidated an old v12 native checkpoint or enabled direct messages on an old Run")
 	}
-	withoutDM, err := newRunContextBudget(1_000_000, true, true, true, true)
+	withoutDM, err := newRunContextBudget(1_000_000, runContextBudgetOptions{FileDelivery: true, StructuredMentions: true, WebSearch: true, ScheduledWakeups: true})
 	if err != nil || strings.Contains(string(withoutDM), "directMessages") {
 		t.Fatal("omitted directMessages flag changed historical budget snapshot bytes", string(withoutDM), err)
 	}
-	withDM, err := newRunContextBudget(1_000_000, true, true, true, true, true)
+	withDM, err := newRunContextBudget(1_000_000, runContextBudgetOptions{FileDelivery: true, StructuredMentions: true, WebSearch: true, ScheduledWakeups: true, DirectMessages: true})
 	if err != nil {
 		t.Fatal(err)
 	}

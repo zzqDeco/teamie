@@ -389,3 +389,142 @@ func (r *Repository) SessionEventExists(ctx context.Context, sessionID, eventID 
 	err := r.db.Conn(ctx).QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM runtime_session_events WHERE session_id=$1 AND event_id=$2)`, sessionID, eventID).Scan(&exists)
 	return exists, err
 }
+
+// PersistPlatformAnnouncementInputs atomically persists unread platform announcement inputs
+// under the active worker lease fence, returning the subset newly inserted.
+func (r *Repository) PersistPlatformAnnouncementInputs(ctx context.Context, lease *domain.Lease, candidates []domain.Input) ([]domain.Input, error) {
+	persisted := make([]domain.Input, 0, len(candidates))
+	err := r.WithinFencedTx(ctx, lease, func(txCtx context.Context) error {
+		conn := r.db.Conn(txCtx)
+		for _, in := range candidates {
+			var seq string
+			if err := conn.QueryRow(txCtx, `SELECT (90000000000000000000::numeric+nextval('runtime_notification_input_seq'))::text`).Scan(&seq); err != nil {
+				return err
+			}
+			in.EventID = seq
+			raw, err := json.Marshal(in)
+			if err != nil {
+				return err
+			}
+			tag, err := conn.Exec(
+				txCtx,
+				`INSERT INTO runtime_inputs(agent_id,event_id,payload,notification_id) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`,
+				lease.AgentID,
+				seq,
+				raw,
+				in.NotificationID,
+			)
+			if err != nil {
+				return err
+			}
+			if tag.RowsAffected() > 0 {
+				persisted = append(persisted, in)
+			}
+		}
+		return nil
+	})
+	return persisted, err
+}
+
+// PersistUnreadDigestInput deduplicates and persists a presence unread-digest input under the active lease fence.
+func (r *Repository) PersistUnreadDigestInput(ctx context.Context, lease *domain.Lease, notificationID, body, createdAt string, sources []domain.InputSource) (bool, error) {
+	inserted := false
+	err := r.WithinFencedTx(ctx, lease, func(txCtx context.Context) error {
+		conn := r.db.Conn(txCtx)
+		var existing int
+		if err := conn.QueryRow(
+			txCtx,
+			`SELECT count(*) FROM runtime_inputs WHERE agent_id=$1 AND state IN ('pending','processing') AND payload->>'kind'='im.unread_digest' AND payload->>'body'=$2`,
+			lease.AgentID,
+			body,
+		).Scan(&existing); err != nil {
+			return err
+		}
+		if existing > 0 {
+			return nil
+		}
+		var seq string
+		if err := conn.QueryRow(txCtx, `SELECT (90000000000000000000::numeric+nextval('runtime_notification_input_seq'))::text`).Scan(&seq); err != nil {
+			return err
+		}
+		in := domain.Input{
+			EventID:        seq,
+			Kind:           "im.unread_digest",
+			NotificationID: notificationID,
+			Body:           body,
+			CreatedAt:      createdAt,
+			SourceRefs:     sources,
+		}
+		raw, err := json.Marshal(in)
+		if err != nil {
+			return err
+		}
+		tag, err := conn.Exec(
+			txCtx,
+			`INSERT INTO runtime_inputs(agent_id,event_id,payload,notification_id) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`,
+			lease.AgentID,
+			seq,
+			raw,
+			notificationID,
+		)
+		if err != nil {
+			return err
+		}
+		inserted = tag.RowsAffected() > 0
+		return nil
+	})
+	return inserted, err
+}
+
+// PersistAppNotificationInput deduplicates and persists an MCP app notification input under the active lease fence.
+func (r *Repository) PersistAppNotificationInput(ctx context.Context, lease *domain.Lease, workspaceID, conversationID, notificationID, body, createdAt string) (bool, error) {
+	inserted := false
+	err := r.WithinFencedTx(ctx, lease, func(txCtx context.Context) error {
+		conn := r.db.Conn(txCtx)
+		var existing int
+		if err := conn.QueryRow(
+			txCtx,
+			`SELECT count(*) FROM runtime_inputs WHERE agent_id=$1 AND state IN ('pending','processing') AND payload->>'kind'='app.notification' AND payload->>'conversationId'=$2 AND payload->>'body'=$3`,
+			lease.AgentID,
+			conversationID,
+			body,
+		).Scan(&existing); err != nil {
+			return err
+		}
+		if existing > 0 {
+			return nil
+		}
+		var seq string
+		if err := conn.QueryRow(txCtx, `SELECT (90000000000000000000::numeric+nextval('runtime_notification_input_seq'))::text`).Scan(&seq); err != nil {
+			return err
+		}
+		in := domain.Input{
+			EventID:        seq,
+			Kind:           "app.notification",
+			WorkspaceID:    workspaceID,
+			ConversationID: conversationID,
+			NotificationID: notificationID,
+			Body:           body,
+			CreatedAt:      createdAt,
+			SourceRefs:     []domain.InputSource{{WorkspaceID: workspaceID, ConversationID: conversationID}},
+		}
+		raw, err := json.Marshal(in)
+		if err != nil {
+			return err
+		}
+		tag, err := conn.Exec(
+			txCtx,
+			`INSERT INTO runtime_inputs(agent_id,event_id,payload,notification_id) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`,
+			lease.AgentID,
+			seq,
+			raw,
+			notificationID,
+		)
+		if err != nil {
+			return err
+		}
+		inserted = tag.RowsAffected() > 0
+		return nil
+	})
+	return inserted, err
+}

@@ -11,7 +11,7 @@ import (
 )
 
 func TestGroupCreationReceiptCrashDoesNotDuplicateConversation(t *testing.T) {
-	budget, _ := newRunContextBudget(16384, true, true, false, false, true)
+	budget, _ := newRunContextBudget(16384, runContextBudgetOptions{FileDelivery: true, StructuredMentions: true, DirectMessages: true})
 	f := newContextArchiveFixture(t, budget)
 	created := 0
 	keys := map[string]string{}
@@ -65,7 +65,7 @@ func TestGroupCreationReceiptCrashDoesNotDuplicateConversation(t *testing.T) {
 }
 
 func TestMemberAdditionReceiptReplayKeepsPerTargetRequestKeys(t *testing.T) {
-	budget, _ := newRunContextBudget(16384, true, true, false, false, true)
+	budget, _ := newRunContextBudget(16384, runContextBudgetOptions{FileDelivery: true, StructuredMentions: true, DirectMessages: true})
 	f := newContextArchiveFixture(t, budget)
 	targets := []string{uuid.NewString(), uuid.NewString()}
 	keys := map[string]string{}

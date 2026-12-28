@@ -54,7 +54,7 @@ func TestRuntimeV15PreservesV14ExecutionAndRejectsV14Startup(t *testing.T) {
 		}
 	}
 	before := runtimeExecutionSnapshot(t, raw)
-	current, err := Open(ctx, dsn)
+	current, err := openTestStore(ctx, dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,11 +71,11 @@ func TestRuntimeV15PreservesV14ExecutionAndRejectsV14Startup(t *testing.T) {
 	if err != nil || !parsedOld.ConversationalStyle || parsedOld.HumanPresenceV2 || !resumeCompatibleForRun(&checkpoint, 1, oldRun) {
 		t.Fatal("schema 15 writer fence invalidated an old v14 native checkpoint or enabled humanPresenceV2 on an old Run")
 	}
-	withoutV2, err := newRunContextBudget(1_000_000, true, true, true, true, true, true)
+	withoutV2, err := newRunContextBudget(1_000_000, runContextBudgetOptions{FileDelivery: true, StructuredMentions: true, WebSearch: true, ScheduledWakeups: true, DirectMessages: true, ConversationalStyle: true})
 	if err != nil || strings.Contains(string(withoutV2), "humanPresenceV2") {
 		t.Fatal("omitted humanPresenceV2 flag changed historical v14 budget snapshot bytes", string(withoutV2), err)
 	}
-	withV2, err := newRunContextBudget(1_000_000, true, true, true, true, true, true, true)
+	withV2, err := newRunContextBudget(1_000_000, runContextBudgetOptions{FileDelivery: true, StructuredMentions: true, WebSearch: true, ScheduledWakeups: true, DirectMessages: true, ConversationalStyle: true, HumanPresenceV2: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +144,7 @@ func TestRuntimeV16PreservesV15ExecutionAndRejectsV15Startup(t *testing.T) {
 		}
 	}
 	before := runtimeExecutionSnapshot(t, raw)
-	current, err := Open(ctx, dsn)
+	current, err := openTestStore(ctx, dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,11 +161,11 @@ func TestRuntimeV16PreservesV15ExecutionAndRejectsV15Startup(t *testing.T) {
 	if err != nil || !parsedOld.HumanPresenceV2 || parsedOld.HumanPresenceV3 || !resumeCompatibleForRun(&checkpoint, 1, oldRun) {
 		t.Fatal("schema 16 writer fence invalidated an old v15 native checkpoint or enabled humanPresenceV3 on an old Run")
 	}
-	withoutV3, err := newRunContextBudget(1_000_000, true, true, true, true, true, true, true)
+	withoutV3, err := newRunContextBudget(1_000_000, runContextBudgetOptions{FileDelivery: true, StructuredMentions: true, WebSearch: true, ScheduledWakeups: true, DirectMessages: true, ConversationalStyle: true, HumanPresenceV2: true})
 	if err != nil || strings.Contains(string(withoutV3), "humanPresenceV3") {
 		t.Fatal("omitted humanPresenceV3 flag changed historical v15 budget snapshot bytes", string(withoutV3), err)
 	}
-	withV3, err := newRunContextBudget(1_000_000, true, true, true, true, true, true, true, true)
+	withV3, err := newRunContextBudget(1_000_000, runContextBudgetOptions{FileDelivery: true, StructuredMentions: true, WebSearch: true, ScheduledWakeups: true, DirectMessages: true, ConversationalStyle: true, HumanPresenceV2: true, HumanPresenceV3: true})
 	if err != nil {
 		t.Fatal(err)
 	}
