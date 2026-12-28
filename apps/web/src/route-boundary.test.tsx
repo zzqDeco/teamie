@@ -91,4 +91,47 @@ describe("route loading boundaries", () => {
     expect(container.querySelector('[role="alert"]')).toBeNull();
     expect(container.querySelector("p")?.textContent).toBe("可用页面");
   });
+
+  it("renders a dismissible side-pane fallback, honors hidden, resets on resetKey, and calls onError", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const onClose = vi.fn();
+    const onError = vi.fn();
+    function Boom(): React.JSX.Element {
+      throw new Error("pane boom");
+    }
+
+    await act(async () => root.render(
+      <MemoryRouter>
+        <RouteBoundary resetKey="pane-1" pane={{ label: "会话成员", onClose }} onError={onError}>
+          <Boom />
+        </RouteBoundary>
+      </MemoryRouter>,
+    ));
+    expect(onError).toHaveBeenCalledTimes(1);
+    const aside = container.querySelector('aside.side-pane[aria-label="会话成员"]');
+    expect(aside?.textContent).toContain("面板暂时未能加载");
+    const closeBtn = [...container.querySelectorAll("button")].find((b) => b.textContent?.trim() === "关闭")!;
+    await act(async () => closeBtn.click());
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    // Hidden boundary stays invisible while collapsed.
+    await act(async () => root.render(
+      <MemoryRouter>
+        <RouteBoundary resetKey="pane-1" hidden pane={{ label: "会话成员", onClose }}>
+          <Boom />
+        </RouteBoundary>
+      </MemoryRouter>,
+    ));
+    expect(container.querySelector("aside.side-pane")).toBeNull();
+
+    // Changing resetKey recovers when the new child renders cleanly.
+    await act(async () => root.render(
+      <MemoryRouter>
+        <RouteBoundary resetKey="pane-2" pane={{ label: "会话成员", onClose }}>
+          <p>恢复正常</p>
+        </RouteBoundary>
+      </MemoryRouter>,
+    ));
+    expect(container.textContent).toContain("恢复正常");
+  });
 });

@@ -6,6 +6,7 @@ import { api, ApiError } from "@teamie/api-client";
 import type { AttentionItem } from "@teamie/api-client";
 import { useAuth } from "./auth";
 import { useChat, useChatState } from "./chat";
+import { useAttentionScopeSlice } from "./chat/use-chat-slice";
 import { SavedMessagesList } from "./chat/collaboration-ui";
 import { errorText } from "./errors";
 import {
@@ -16,7 +17,7 @@ import {
   savedItemMessageId,
 } from "./store";
 import type { ChatSnapshot } from "./store";
-import { fetchAttentionCount } from "./notification-projection";
+import { fetchAttentionCount, getLastAttentionFetchMeta } from "./notification-projection";
 import { AgentAvatar, AgentBadge } from "./agent-ui";
 import { plainPreview } from "./chat/plain-preview";
 import { PlainMentionText } from "./mentions";
@@ -30,20 +31,7 @@ export { SavedMessagesList };
 
 function useAttentionScope() {
   const { user } = useAuth();
-  const snapshot = useChatState();
-  const conversations = Object.values(snapshot.conversations).sort((a, b) =>
-    a.id.localeCompare(b.id),
-  );
-  return {
-    userId: user!.id,
-    generation: chatStore.generation,
-    access: conversations.map((conversation) => conversation.id).join("|"),
-    reads: conversations
-      .map((conversation) => `${conversation.id}:${conversation.readSeq}`)
-      .join("|"),
-    epoch: chatStore.notificationEpoch,
-    enabled: snapshot.userId === user!.id,
-  };
+  return useAttentionScopeSlice(user!.id);
 }
 
 const retry = (count: number, error: Error) =>
@@ -57,19 +45,30 @@ const retry = (count: number, error: Error) =>
 export function useAttentionCount() {
   const scope = useAttentionScope();
   const client = useQueryClient();
-  const scopeKey = ["attention", scope.userId, scope.generation, scope.access, "count"] as const;
-  // Read-cursor changes refresh the count in place instead of switching to a
-  // new (empty) query, so the rail badge never blinks out while refetching.
-  const lastReads = useRef(scope.reads);
+  const scopeIdentity = `${scope.userId}\u0000${scope.generation}\u0000${scope.access}`;
+  // Refresh the count in place whenever notificationEpoch advances instead of
+  // appending epoch to queryKey (which leaks orphaned QueryCache entries).
+  const prevRef = useRef({ identity: scopeIdentity, epoch: scope.epoch });
   useEffect(() => {
-    if (lastReads.current === scope.reads) return;
-    lastReads.current = scope.reads;
-    void client.invalidateQueries({
-      queryKey: ["attention", scope.userId, scope.generation, scope.access, "count"],
-    });
-  }, [client, scope.reads, scope.userId, scope.generation, scope.access]);
+    const scopeKey = ["attention", scope.userId, scope.generation, scope.access, "count"] as const;
+    const prev = prevRef.current;
+    prevRef.current = { identity: scopeIdentity, epoch: scope.epoch };
+    if (!scope.enabled) return;
+    if (prev.identity === scopeIdentity && prev.epoch !== scope.epoch) {
+      void client.cancelQueries({ queryKey: scopeKey }).then(() =>
+        client.invalidateQueries({ queryKey: scopeKey }),
+      );
+      return;
+    }
+    const last = getLastAttentionFetchMeta();
+    if (last.scope === scopeIdentity && last.epoch !== scope.epoch) {
+      void client.cancelQueries({ queryKey: scopeKey }).then(() =>
+        client.invalidateQueries({ queryKey: scopeKey }),
+      );
+    }
+  }, [client, scope.enabled, scope.userId, scope.generation, scope.access, scope.epoch, scopeIdentity]);
   return useQuery({
-    queryKey: [...scopeKey, scope.epoch],
+    queryKey: ["attention", scope.userId, scope.generation, scope.access, "count"] as const,
     queryFn: ({ signal }) => fetchAttentionCount(signal),
     enabled: scope.enabled,
     staleTime: 5_000,

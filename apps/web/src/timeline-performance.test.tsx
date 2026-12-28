@@ -8,6 +8,7 @@ import { api } from "@teamie/api-client";
 import type { Bootstrap, Conversation, Member, Message, User } from "@teamie/api-client";
 import { ConversationView } from "./messages";
 import { MessageBody } from "./markdown";
+import { loadKatex } from "./markdown/katex-loader";
 import { ConversationHeader } from "./message-item";
 import { Avatar } from "./ui";
 import { chatStore } from "./store";
@@ -102,7 +103,8 @@ const viewRenders = () => vi.mocked(ConversationHeader).mock.calls.length;
 const rowRenders = () => vi.mocked(Avatar).mock.calls.length;
 const draftKey = `teamie.drafts.v1:${user.id}`;
 
-beforeEach(() => {
+beforeEach(async () => {
+  await loadKatex();
   vi.useFakeTimers();
   vi.setSystemTime(new Date(user.createdAt));
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -318,5 +320,39 @@ describe("MessageBody caching", () => {
     await act(async () => { root.render(<MessageBody key="fresh" body={body} userId={user.id} />); });
     expect(calls()).toBe(2);
     await act(async () => filler.unmount());
+  });
+
+  it("ignores messages and reactions arriving in unrelated conversations", async () => {
+    await show(bootstrap.conversations[0]);
+    const beforeView = viewRenders();
+    const beforeRows = rowRenders();
+    await act(async () => {
+      chatStore.apply({
+        cursor: "1",
+        hasMore: false,
+        events: [
+          {
+            id: "1",
+            type: "message.created",
+            workspaceId: "team",
+            conversationId: "other",
+            createdAt: user.createdAt,
+            message: { ...message(1), id: "other-m1", conversationId: "other" },
+          },
+          {
+            id: "2",
+            type: "reaction.updated",
+            workspaceId: "team",
+            conversationId: "other",
+            messageId: "other-m1",
+            reactionsVersion: "1",
+            reactions: [{ emoji: "👍", count: 1, userIds: ["peer"] }],
+            createdAt: user.createdAt,
+          },
+        ],
+      });
+    });
+    expect(viewRenders()).toBe(beforeView);
+    expect(rowRenders()).toBe(beforeRows);
   });
 });

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
+import { collectCorePrecacheAssets } from "./sw-precache";
 
 const swSource = readFileSync(
   join(dirname(fileURLToPath(import.meta.url)), "../../public/sw.js"),
@@ -381,5 +382,74 @@ describe("public/sw.js security and offline behavior", () => {
       renotify: true,
       data: { url: "/app" },
     });
+  });
+
+  it("collectCorePrecacheAssets retains static shell closure and excludes heavy lazy chunks", () => {
+    const assets = collectCorePrecacheAssets(
+      {
+        "assets/index-1.js": {
+          type: "chunk",
+          fileName: "assets/index-1.js",
+          name: "index",
+          isEntry: true,
+          imports: ["assets/react-vendor-1.js"],
+          viteMetadata: { importedCss: new Set(["assets/index-1.css"]) },
+        },
+        "assets/authenticated-app-1.js": {
+          type: "chunk",
+          fileName: "assets/authenticated-app-1.js",
+          name: "authenticated-app",
+          imports: ["assets/icons-vendor-1.js", "assets/chat-1.js"],
+          viteMetadata: { importedCss: new Set(["assets/authenticated-app-1.css"]) },
+        },
+        "assets/auth-views-1.js": {
+          type: "chunk",
+          fileName: "assets/auth-views-1.js",
+          name: "auth-views",
+          imports: ["assets/react-vendor-1.js"],
+        },
+        "assets/react-vendor-1.js": { type: "chunk", fileName: "assets/react-vendor-1.js", imports: [] },
+        "assets/icons-vendor-1.js": { type: "chunk", fileName: "assets/icons-vendor-1.js", imports: [] },
+        "assets/chat-1.js": { type: "chunk", fileName: "assets/chat-1.js", imports: [] },
+        "assets/katex-vendor-1.js": {
+          type: "chunk",
+          fileName: "assets/katex-vendor-1.js",
+          name: "katex-vendor",
+          viteMetadata: { importedCss: new Set(["assets/katex-vendor-1.css"]) },
+        },
+        "assets/highlight-languages-1.js": {
+          type: "chunk",
+          fileName: "assets/highlight-languages-1.js",
+          name: "highlight-languages",
+        },
+        "assets/emoji-catalog-1.js": {
+          type: "chunk",
+          fileName: "assets/emoji-catalog-1.js",
+          name: "emoji-catalog",
+        },
+        "assets/model-gateway-1.js": {
+          type: "chunk",
+          fileName: "assets/model-gateway-1.js",
+          name: "model-gateway",
+        },
+        "assets/global-search-1.js": {
+          type: "chunk",
+          fileName: "assets/global-search-1.js",
+          name: "global-search",
+          viteMetadata: { importedCss: new Set(["assets/global-search-1.css"]) },
+        },
+      },
+      '<script type="module" src="/assets/index-1.js"></script>',
+    );
+    expect(assets).toEqual([
+      "/assets/auth-views-1.js",
+      "/assets/authenticated-app-1.css",
+      "/assets/authenticated-app-1.js",
+      "/assets/chat-1.js",
+      "/assets/icons-vendor-1.js",
+      "/assets/index-1.css",
+      "/assets/index-1.js",
+      "/assets/react-vendor-1.js",
+    ]);
   });
 });

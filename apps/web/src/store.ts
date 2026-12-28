@@ -28,7 +28,7 @@ export type {
   PinUpdatedEvent, ReadUpdatedEvent, SavedMessage, SavedUpdatedEvent,
 };
 export { effectiveNotificationLevel, isUserMentioned, ordinaryUnreadCount, summarizeConversationUnread } from "./notification-model";
-import { notificationInputsChanged } from "./notification-model";
+import { notificationInputsChanged, sameAttentionProjection } from "./notification-model";
 
 export type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 const empty = (userId = ""): ChatSnapshot =>
@@ -563,6 +563,7 @@ export class ChatStore {
       byConversation[item.conversationId] = item.unreadCount;
     }
     if (Object.keys(byConversation).length !== Object.keys(this.snapshot.conversations).length) return false;
+    if (sameAttentionProjection(this.snapshot.notificationProjection, byConversation)) return true;
     this.commit({ ...this.snapshot, notificationProjection: { byConversation, stale: false } });
     return true;
   }

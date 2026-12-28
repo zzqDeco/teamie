@@ -277,6 +277,7 @@ describe("Marketplace platform admin catalog", () => {
 describe("Workspace marketplace installation modal", () => {
   it("allows workspace owners to install and uninstall catalog apps", async () => {
     vi.spyOn(api, "marketplaceCatalog").mockResolvedValue({ apps: [sampleApp] });
+    vi.spyOn(api, "developerMarketplaceApps").mockResolvedValue({ apps: [] });
     const wsAppsSpy = vi
       .spyOn(api, "workspaceApps")
       .mockResolvedValueOnce({ apps: [] })

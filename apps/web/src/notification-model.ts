@@ -154,3 +154,17 @@ export function notificationInputsChanged(
   }
   return false;
 }
+
+export function sameAttentionProjection(
+  current: { byConversation: Record<string, number>; stale: boolean } | undefined,
+  nextByConversation: Record<string, number>,
+): boolean {
+  if (!current || current.stale) return false;
+  const curKeys = Object.keys(current.byConversation);
+  const nextKeys = Object.keys(nextByConversation);
+  if (curKeys.length !== nextKeys.length) return false;
+  for (const id of nextKeys) {
+    if (current.byConversation[id] !== nextByConversation[id]) return false;
+  }
+  return true;
+}

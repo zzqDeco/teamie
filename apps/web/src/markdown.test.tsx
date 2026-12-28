@@ -13,6 +13,7 @@ import type {
   User,
 } from "@teamie/api-client";
 import { MessageBody, matchBareUrl, sanitizeLinkUrl } from "./markdown";
+import { _resetKatexLoaderForTest, getLoadedKatex, loadKatex } from "./markdown/katex-loader";
 import { ConversationView } from "./messages";
 import { chatStore } from "./store";
 
@@ -89,7 +90,8 @@ async function render(node: ReactNode) {
   });
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  await loadKatex();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal(
     "ResizeObserver",
@@ -628,5 +630,19 @@ describe("Combined @mention pills, Markdown, and KaTeX in IM messages", () => {
     expect(pills[1].textContent).toBe("@here");
     expect(pills[1].getAttribute("data-mention-kind")).toBe("here");
     expect(pills[1].classList.contains("mention-self")).toBe(false);
+  });
+
+  it("defers loading KaTeX for plain messages and upgrades math nodes once loaded", async () => {
+    _resetKatexLoaderForTest();
+    await render(<MessageBody body="普通消息不包含数学公式" userId={user.id} />);
+    expect(getLoadedKatex()).toBeNull();
+
+    await render(<MessageBody body="能量公式 $E=mc^2$" userId={user.id} />);
+    await act(async () => {
+      await loadKatex();
+      await Promise.resolve();
+    });
+    expect(getLoadedKatex()).not.toBeNull();
+    expect(host.querySelector(".markdown-math-inline .katex")).not.toBeNull();
   });
 });
