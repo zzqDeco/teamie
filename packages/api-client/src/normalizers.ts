@@ -24,6 +24,17 @@ export function normalizeUser(user: User): User {
     kind: user.kind,
     platformRole: user.platformRole,
     createdAt: user.createdAt,
+    ...(user.avatarVersion ? { avatarVersion: user.avatarVersion } : {}),
+    ...(user.status
+      ? {
+          status: {
+            emoji: user.status.emoji,
+            text: user.status.text,
+            ...(user.status.expiresAt ? { expiresAt: user.status.expiresAt } : {}),
+            availability: user.status.availability,
+          },
+        }
+      : {}),
   };
 }
 

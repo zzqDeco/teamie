@@ -312,29 +312,24 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       }
       setConnection(attempt === 0 ? "connecting" : "reconnecting");
       void sync();
-      ws = new WebSocket(
-        `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/api/v1/ws`,
-      );
-      socket.current = ws;
-      ws.onopen = () => {
+      const cur = new WebSocket(`${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/api/v1/ws`);
+      ws = cur;
+      socket.current = cur;
+      cur.onopen = () => {
+        if (stopped || ws !== cur) return;
         attempt = 0;
         lastPresenceSent = { state: "", at: 0 };
         setConnection("connected");
         void sync();
         promoteStagedAttachmentDrafts();
         void retryTransientFailures(chatStore.generation);
-        if (capabilities.current["im.read_receipts.view"]) {
-          receiptStore.invalidateAll();
-        }
+        if (capabilities.current["im.read_receipts.view"]) receiptStore.invalidateAll();
         void client.invalidateQueries({ queryKey: ["announcements", userId] });
-        if (document.visibilityState === "hidden") {
-          sendPresence("idle", true);
-        } else {
-          scheduleIdlePresence();
-          sendPresence("active", true);
-        }
+        if (document.visibilityState === "hidden") sendPresence("idle", true);
+        else { scheduleIdlePresence(); sendPresence("active", true); }
       };
-      ws.onmessage = (event) => {
+      cur.onmessage = (event) => {
+        if (stopped || ws !== cur) return;
         try {
           const hint = JSON.parse(event.data);
           if (hint.type === "sync.required" || hint.type === "ready")
@@ -382,8 +377,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           /* Unknown ephemeral frames cannot alter durable state. */
         }
       };
-      ws.onclose = () => {
-        if (stopped) return;
+      cur.onclose = () => {
+        if (stopped || ws !== cur) return;
         setConnection(navigator.onLine ? "reconnecting" : "offline");
         attempt += 1;
         timer = setTimeout(
@@ -392,17 +387,20 @@ export function ChatProvider({ children }: { children: ReactNode }) {
             (0.75 + Math.random() * 0.5),
         );
       };
-      ws.onerror = () => ws?.close();
+      cur.onerror = () => { if (ws === cur) cur.close(); };
     }
+    const closeSocket = () => {
+      if (!ws) return;
+      const old = ws;
+      ws = null;
+      if (socket.current === old) socket.current = null;
+      old.onopen = old.onmessage = old.onclose = null;
+      old.onerror = () => {};
+      old.close();
+    };
     const online = () => {
-      if (timer) {
-        clearTimeout(timer);
-        timer = undefined;
-      }
-      if (ws) {
-        ws.onclose = null;
-        ws.close();
-      }
+      if (timer) { clearTimeout(timer); timer = undefined; }
+      closeSocket();
       connect();
       void sync();
       if (api.csrfToken && !api.sessionUnverified) {
@@ -419,8 +417,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       }
     };
     const offline = () => {
+      if (timer) { clearTimeout(timer); timer = undefined; }
       setConnection("offline");
-      ws?.close();
+      closeSocket();
     };
     const focus = () => {
       if (document.visibilityState === "visible") {
@@ -451,10 +450,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       typingStore.reset();
       presenceStore.reset();
       receiptStore.reset();
-      if (ws) {
-        ws.onclose = null;
-        ws.close();
-      }
+      closeSocket();
       socket.current = null;
       if (api.onForbidden === refreshPermissions) api.onForbidden = undefined;
       window.removeEventListener("online", online);

@@ -17,13 +17,31 @@ func fromUser(u *im.User) httpx.User {
 		return httpx.User{}
 	}
 	at, _ := time.Parse(time.RFC3339Nano, u.CreatedAt)
+	var st *httpx.UserStatus
+	if u.Status != nil {
+		var exp *time.Time
+		if rawExp := u.Status.GetExpiresAt(); rawExp != "" {
+			if parsed, err := time.Parse(time.RFC3339Nano, rawExp); err == nil {
+				t := parsed.UTC()
+				exp = &t
+			}
+		}
+		st = &httpx.UserStatus{
+			Emoji:        u.Status.GetEmoji(),
+			Text:         u.Status.GetText(),
+			ExpiresAt:    exp,
+			Availability: u.Status.GetAvailability(),
+		}
+	}
 	return httpx.User{
-		ID:           u.Id,
-		Email:        u.Email,
-		DisplayName:  u.DisplayName,
-		Kind:         u.Kind,
-		PlatformRole: u.PlatformRole,
-		CreatedAt:    at,
+		ID:            u.Id,
+		Email:         u.Email,
+		DisplayName:   u.DisplayName,
+		Kind:          u.Kind,
+		PlatformRole:  u.PlatformRole,
+		CreatedAt:     at,
+		AvatarVersion: u.GetAvatarVersion(),
+		Status:        st,
 	}
 }
 

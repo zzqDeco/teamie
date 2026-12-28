@@ -1248,4 +1248,42 @@ describe("model gateway ops & usage endpoints", () => {
     expect(fetch.mock.calls[2][0]).toBe(IDL_ROUTES.DeleteAvatar.path);
     expect(fetch.mock.calls[2][1].method).toBe("DELETE");
   });
+
+  it("preserves optional avatarVersion and status when normalizing users", async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          users: [
+            {
+              id: "u-avatar",
+              email: "avatar@example.com",
+              displayName: "Avatar User",
+              kind: "human",
+              platformRole: "member",
+              createdAt: "2026-12-28T00:00:00Z",
+              avatarVersion: "0123456789abcdef",
+              status: {
+                emoji: "🎯",
+                text: "Deep work",
+                availability: "busy",
+                expiresAt: "2026-12-28T09:00:00Z",
+              },
+            },
+          ],
+        }),
+        { status: 200 },
+      ),
+    );
+    vi.stubGlobal("fetch", fetch);
+    const client = new TeamieClient();
+    const res = await client.platformUsers();
+    expect(res.users).toHaveLength(1);
+    expect(res.users[0].avatarVersion).toBe("0123456789abcdef");
+    expect(res.users[0].status).toEqual({
+      emoji: "🎯",
+      text: "Deep work",
+      availability: "busy",
+      expiresAt: "2026-12-28T09:00:00Z",
+    });
+  });
 });
