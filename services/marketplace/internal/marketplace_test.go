@@ -31,11 +31,13 @@ func TestMarketplaceDomainURLSecurityAndTokens(t *testing.T) {
 		t.Fatal("expected same-origin webUrl to be rejected")
 	}
 
-	// Production HTTPS + SSRF internal hostname blocklist (including "marketplace").
+	// Production HTTPS + SSRF internal hostname blocklist (including "marketplace", "push", ".home.arpa", and internal canary aliases).
 	for _, bad := range []string{
 		"http://ext-app.example.com/ui",
 		"https://marketplace:8088/healthz",
+		"https://push:8089/healthz",
 		"https://chat:8082/api/v1/bootstrap",
+		"https://chat-canary:8082/api/v1/bootstrap",
 		"https://identity:8081/readyz",
 		"https://localhost:3000/ui",
 		"https://127.0.0.1/ui",
@@ -43,6 +45,7 @@ func TestMarketplaceDomainURLSecurityAndTokens(t *testing.T) {
 		"https://100.64.0.1/ui",
 		"https://[fe80::1]/ui",
 		"https://svc.internal/ui",
+		"https://printer.home.arpa/ui",
 	} {
 		if err := domain.ValidateMarketplaceEndpointURL(bad, false, origin, true); err == nil {
 			t.Fatalf("expected %q to be rejected under requirePublicHTTPS=true", bad)
@@ -57,9 +60,12 @@ func TestMarketplaceDomainURLSecurityAndTokens(t *testing.T) {
 		t.Fatal("expected MCP URL with credentials to be rejected")
 	}
 
-	// Valid external HTTPS endpoints pass.
+	// Valid external HTTPS endpoints pass (including multi-label domains ending in -canary).
 	if err := domain.ValidateMarketplaceEndpointURL("https://ui.ext-app.example/panel", false, origin, true); err != nil {
 		t.Fatalf("unexpected error for valid webUrl: %v", err)
+	}
+	if err := domain.ValidateMarketplaceEndpointURL("https://app-canary.example.com/ui", false, origin, true); err != nil {
+		t.Fatalf("unexpected error for valid public -canary domain: %v", err)
 	}
 	if err := domain.ValidateMarketplaceEndpointURL("https://mcp.ext-app.example/mcp", true, origin, true); err != nil {
 		t.Fatalf("unexpected error for valid mcpUrl: %v", err)

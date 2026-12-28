@@ -55,7 +55,7 @@ func main() {
 		observability.Fatal("Service initialization failed", err)
 	}
 
-	requirePublicHTTPS := strings.EqualFold(httpx.Env("COOKIE_SECURE", ""), "true") ||
+	requirePublicHTTPS := strings.EqualFold(httpx.Env("COOKIE_SECURE", "true"), "true") ||
 		strings.HasPrefix(strings.ToLower(strings.TrimSpace(origin)), "https://")
 
 	repo := pg.New(postgres.New(pool))

@@ -122,6 +122,20 @@ func IsPublicTargetIP(ip netip.Addr) bool {
 	return true
 }
 
+func isInternalHostName(host string) bool {
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	if _, internal := internalHostNames[host]; internal {
+		return true
+	}
+	if !strings.Contains(host, ".") && strings.HasSuffix(host, "-canary") {
+		return true
+	}
+	return strings.HasSuffix(host, ".localhost") ||
+		strings.HasSuffix(host, ".local") ||
+		strings.HasSuffix(host, ".internal") ||
+		strings.HasSuffix(host, ".home.arpa")
+}
+
 // ValidateEndpointURL validates and normalizes a Web Push endpoint URL against SSRF and scheme rules.
 func ValidateEndpointURL(raw string, requirePublicHTTPS bool) (normalized string, host string, err error) {
 	trimmed := strings.TrimSpace(raw)
@@ -142,11 +156,7 @@ func ValidateEndpointURL(raw string, requirePublicHTTPS bool) (normalized string
 	}
 	lowerHost := strings.ToLower(u.Hostname())
 	if requirePublicHTTPS {
-		if _, internal := internalHostNames[lowerHost]; internal ||
-			strings.HasSuffix(lowerHost, ".localhost") ||
-			strings.HasSuffix(lowerHost, ".local") ||
-			strings.HasSuffix(lowerHost, ".internal") ||
-			strings.HasSuffix(lowerHost, ".home.arpa") {
+		if isInternalHostName(lowerHost) {
 			return "", "", ErrForbiddenEndpoint()
 		}
 		if ip, ipErr := netip.ParseAddr(lowerHost); ipErr == nil {

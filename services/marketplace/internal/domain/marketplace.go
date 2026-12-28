@@ -267,10 +267,24 @@ var (
 	cgnatPrefix       = netip.MustParsePrefix("100.64.0.0/10")
 	internalHostNames = map[string]struct{}{
 		"localhost": {}, "postgres": {}, "redis": {}, "chat": {}, "identity": {},
-		"realtime": {}, "marketplace": {}, "agent-control": {}, "agent-runtime": {},
-		"llm-gateway": {}, "sandbox": {}, "caddy": {}, "web": {},
+		"realtime": {}, "marketplace": {}, "push": {}, "agent-control": {},
+		"agent-runtime": {}, "llm-gateway": {}, "sandbox": {}, "caddy": {}, "web": {},
 	}
 )
+
+func isInternalHostName(host string) bool {
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	if _, internal := internalHostNames[host]; internal {
+		return true
+	}
+	if !strings.Contains(host, ".") && strings.HasSuffix(host, "-canary") {
+		return true
+	}
+	return strings.HasSuffix(host, ".localhost") ||
+		strings.HasSuffix(host, ".local") ||
+		strings.HasSuffix(host, ".internal") ||
+		strings.HasSuffix(host, ".home.arpa")
+}
 
 // IsPublicTargetIP checks whether ip is a routable global unicast address.
 func IsPublicTargetIP(ip netip.Addr) bool {
@@ -307,10 +321,7 @@ func ValidateMarketplaceEndpointURL(raw string, isMCP bool, appOrigin string, re
 			return ErrMarketplaceHTTPSRequired()
 		}
 		host := strings.ToLower(u.Hostname())
-		if _, internal := internalHostNames[host]; internal ||
-			strings.HasSuffix(host, ".localhost") ||
-			strings.HasSuffix(host, ".local") ||
-			strings.HasSuffix(host, ".internal") {
+		if isInternalHostName(host) {
 			return ErrForbiddenMarketplaceTarget()
 		}
 		if ip, err := netip.ParseAddr(host); err == nil {

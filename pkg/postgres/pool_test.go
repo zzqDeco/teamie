@@ -27,15 +27,7 @@ func TestBuildPoolConfigBoundsDefaultConnections(t *testing.T) {
 }
 
 func TestBuildPoolConfigHonorsEnvAndOptionOverrides(t *testing.T) {
-	t.Setenv("PGPOOL_MAX_CONNS", "3")
-
-	cfg, err := buildPoolConfig("postgres://user:pass@127.0.0.1:5432/teamie_chat?sslmode=disable")
-	if err != nil {
-		t.Fatalf("buildPoolConfig: %v", err)
-	}
-	if cfg.MaxConns != 3 {
-		t.Fatalf("MaxConns = %d, want 3 from PGPOOL_MAX_CONNS", cfg.MaxConns)
-	}
+	t.Setenv("PGPOOL_MAX_CONNS", "")
 
 	cfgOpt, err := buildPoolConfig(
 		"postgres://user:pass@127.0.0.1:5432/teamie_gateway?sslmode=disable",
@@ -46,15 +38,53 @@ func TestBuildPoolConfigHonorsEnvAndOptionOverrides(t *testing.T) {
 		t.Fatalf("buildPoolConfig with opts: %v", err)
 	}
 	if cfgOpt.MaxConns != 2 {
-		t.Fatalf("MaxConns = %d, want 2 from WithMaxConns", cfgOpt.MaxConns)
+		t.Fatalf("MaxConns = %d, want 2 from WithMaxConns when env unset", cfgOpt.MaxConns)
 	}
 	if cfgOpt.MinConns != 2 {
 		t.Fatalf("MinConns = %d, want clamped to 2", cfgOpt.MinConns)
 	}
+
+	t.Setenv("PGPOOL_MAX_CONNS", "6")
+
+	cfg, err := buildPoolConfig("postgres://user:pass@127.0.0.1:5432/teamie_chat?sslmode=disable")
+	if err != nil {
+		t.Fatalf("buildPoolConfig: %v", err)
+	}
+	if cfg.MaxConns != 6 {
+		t.Fatalf("MaxConns = %d, want 6 from PGPOOL_MAX_CONNS", cfg.MaxConns)
+	}
+
+	cfgEnvWins, err := buildPoolConfig(
+		"postgres://user:pass@127.0.0.1:5432/teamie_gateway?sslmode=disable",
+		WithMaxConns(2),
+		WithMinConns(5),
+	)
+	if err != nil {
+		t.Fatalf("buildPoolConfig env override: %v", err)
+	}
+	if cfgEnvWins.MaxConns != 6 {
+		t.Fatalf("MaxConns = %d, want 6 from PGPOOL_MAX_CONNS overriding WithMaxConns", cfgEnvWins.MaxConns)
+	}
+	if cfgEnvWins.MinConns != 5 {
+		t.Fatalf("MinConns = %d, want 5 under overridden MaxConns=6", cfgEnvWins.MinConns)
+	}
+
+	t.Setenv("PGPOOL_MAX_CONNS", "3")
+	cfgClamp, err := buildPoolConfig(
+		"postgres://user:pass@127.0.0.1:5432/teamie_gateway?sslmode=disable",
+		WithMaxConns(8),
+		WithMinConns(5),
+	)
+	if err != nil {
+		t.Fatalf("buildPoolConfig env clamp: %v", err)
+	}
+	if cfgClamp.MaxConns != 3 || cfgClamp.MinConns != 3 {
+		t.Fatalf("got MaxConns=%d MinConns=%d, want 3/3", cfgClamp.MaxConns, cfgClamp.MinConns)
+	}
 }
 
 func TestBuildPoolConfigPreservesExplicitDSNAndRejectsInvalidEnv(t *testing.T) {
-	t.Setenv("PGPOOL_MAX_CONNS", "")
+	t.Setenv("PGPOOL_MAX_CONNS", "6")
 
 	cfg, err := buildPoolConfig("postgres://user:pass@127.0.0.1:5432/teamie_identity?pool_max_conns=5")
 	if err != nil {
