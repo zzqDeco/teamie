@@ -2,16 +2,20 @@
 import { act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
+import { MemoryRouter } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import katex from "katex";
 import { api } from "@teamie/api-client";
 import type { Bootstrap, Conversation, Member, Message, User } from "@teamie/api-client";
 import { ConversationView } from "./messages";
+import { Shell } from "./shell";
 import { MessageBody } from "./markdown";
 import { loadKatex } from "./markdown/katex-loader";
 import { ConversationHeader } from "./message-item";
 import { Avatar } from "./ui";
 import { chatStore } from "./store";
+import { presenceStore } from "./engagement-store";
 import { typingStore } from "./typing-store";
 import { readComposerDraft, restoreComposerDraft } from "./composer-drafts";
 
@@ -40,10 +44,20 @@ function message(seq: number, senderId = "peer"): Message {
 
 let bootstrap: Bootstrap;
 let page: Message[];
-vi.mock("./auth", () => ({ useAuth: () => ({ user }) }));
+vi.mock("./auth", () => ({ useAuth: () => ({ user, logout: vi.fn() }) }));
 vi.mock("./chat", async (original) => ({
   ...(await original<typeof import("./chat")>()),
-  useChat: () => ({ data: bootstrap, syncError: "", sync: vi.fn(), sendTyping: vi.fn() }),
+  useChat: () => ({
+    data: bootstrap,
+    loading: false,
+    error: "",
+    syncError: "",
+    offlineMode: false,
+    connection: "connected" as const,
+    sync: vi.fn(),
+    refresh: vi.fn(),
+    sendTyping: vi.fn(),
+  }),
 }));
 // Render probes: the header renders once per ConversationView render and each
 // non-compact row renders one Avatar per MessageItem render.
@@ -111,7 +125,16 @@ beforeEach(async () => {
   resizeObservers = [];
   intersectionObservers = [];
   vi.stubGlobal("ResizeObserver", observerClass(() => resizeObservers));
-  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  vi.stubGlobal("matchMedia", () => ({
+    matches: false,
+    media: "",
+    onchange: null,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  }));
   Object.defineProperty(HTMLElement.prototype, "scrollTo", { configurable: true, value: vi.fn() });
   Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
   bootstrap = {
@@ -138,6 +161,7 @@ afterEach(async () => {
   host.remove();
   chatStore.clear();
   typingStore.reset();
+  presenceStore.reset();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
@@ -172,6 +196,93 @@ describe("timeline render isolation", () => {
     });
     expect(host.querySelector("#message-m3")?.classList.contains("actions-open")).toBe(true);
     expect(rowRenders() - rows).toBe(1);
+  });
+
+  it("keeps active timeline rows isolated under mounted Shell on unrelated conversation, typing, and presence updates", async () => {
+    bootstrap = {
+      user,
+      workspaces: [{ id: "team", name: "Team", createdBy: user.id, createdAt: user.createdAt }],
+      conversations: [conversationWith(5, 5), conversationWith(0, 0, "other")],
+      capabilities: { "im.message.mentions": true, "im.presence.publish": true },
+      flagsRevision: "perf",
+      syncCursor: "0",
+    };
+    chatStore.replaceConversations(bootstrap.conversations);
+    vi.spyOn(api, "members").mockResolvedValue({
+      members: [
+        { userId: user.id, displayName: user.displayName, kind: "human", role: "owner" },
+        ...members,
+      ],
+    });
+    vi.spyOn(api, "workspacePresence").mockResolvedValue({ items: [] });
+    vi.spyOn(api, "attention").mockResolvedValue({
+      items: [],
+      unreadCount: 0,
+      channelUnreadCount: 0,
+      attentionUnreadByConversation: [],
+    });
+    vi.spyOn(api, "announcements").mockResolvedValue({
+      items: [],
+      latestSeq: 0,
+      readSeq: 0,
+      hasMore: false,
+    });
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter initialEntries={["/app/w/team/c/room"]}>
+            <Shell />
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+    });
+    await elapse(0);
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(host.querySelectorAll("article.message")).toHaveLength(5);
+    const peerRowRenders = () =>
+      vi.mocked(Avatar).mock.calls.filter(([props]) => props.seed === "peer").length;
+    const beforePeerRows = peerRowRenders();
+    expect(beforePeerRows).toBeGreaterThanOrEqual(5);
+
+    await act(async () => {
+      chatStore.apply({
+        cursor: "1",
+        hasMore: false,
+        events: [
+          {
+            id: "1",
+            type: "message.created",
+            workspaceId: "team",
+            conversationId: "other",
+            createdAt: user.createdAt,
+            message: { ...message(1), id: "other-m1", conversationId: "other" },
+          },
+          {
+            id: "2",
+            type: "reaction.updated",
+            workspaceId: "team",
+            conversationId: "other",
+            messageId: "other-m1",
+            reactionsVersion: "1",
+            reactions: [{ emoji: "👍", count: 1, userIds: ["peer"] }],
+            createdAt: user.createdAt,
+          },
+        ],
+      });
+      typingStore.hint("other", "peer", "Peer", true);
+      presenceStore.hint("peer", "online");
+    });
+
+    expect(peerRowRenders()).toBe(beforePeerRows);
+    expect(presenceStore.getSnapshot()["peer"]).toBe("online");
+    queryClient.clear();
   });
 });
 

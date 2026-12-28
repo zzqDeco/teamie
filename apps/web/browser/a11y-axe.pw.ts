@@ -1,6 +1,37 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
+import type {
+  AdminUserPageResp,
+  AgentListResp,
+  AttentionItemDTO,
+  AttentionPageResp,
+  BootstrapResp,
+  ConversationDTO,
+  GlobalSearchPageResp,
+  ListAnnouncementsResp,
+  ListConversationSavedResp,
+  ListConversationsResp,
+  ListInvitesResp,
+  ListMessagesResp,
+  ListPinsResp,
+  ListSavedResp,
+  ListWorkspaceMembersResp,
+  MarkReadResp,
+  MarketplaceAppListResp,
+  MemberDTO,
+  MessageDTO,
+  ModelCatalogResp,
+  PublicAgentDTO,
+  PushConfigResp,
+  ReadReceiptsResp,
+  SessionResp,
+  SyncResp,
+  UserDTO,
+  WorkspaceDTO,
+  WorkspacePresenceResp,
+  WorkspaceSearchPageResp,
+} from "@teamie/api-client";
 
 const WCAG_AA_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
 const BLOCKING_IMPACTS = new Set(["critical", "serious"]);
@@ -25,7 +56,7 @@ async function expectNoSeriousA11yViolations(page: Page, contextLabel: string) {
 }
 
 async function mockAuthenticatedRoutes(page: Page) {
-  const user = {
+  const user: UserDTO = {
     id: "admin-1",
     email: "admin@example.test",
     displayName: "林青",
@@ -33,49 +64,61 @@ async function mockAuthenticatedRoutes(page: Page) {
     platformRole: "admin",
     createdAt: "2026-11-14T12:00:00Z",
   };
-  const peer = {
+  const peer: MemberDTO = {
     userId: "peer-1",
     displayName: "周予",
     kind: "human",
     role: "member",
   };
-  const agent = {
+  const agentMember: MemberDTO = {
     userId: "agent-1",
     displayName: "长工",
     kind: "agent",
     role: "member",
-    ownerName: "林青",
-    agentEnabled: true,
   };
-  const workspace = {
+  const workspace: WorkspaceDTO = {
     id: "workspace",
     name: "设计研发空间",
     createdBy: user.id,
     createdAt: user.createdAt,
   };
-  const channel = {
+  const agentProfile: PublicAgentDTO = {
+    id: agentMember.userId,
+    principalId: agentMember.userId,
+    ownerId: user.id,
+    ownerName: user.displayName,
+    name: agentMember.displayName,
+    description: "无障碍巡检助手",
+    workspaceIds: [workspace.id],
+    enabled: true,
+    createdAt: user.createdAt,
+    updatedAt: user.createdAt,
+  };
+  const channel: ConversationDTO = {
     id: "general",
     workspaceId: workspace.id,
     type: "channel",
     name: "general",
-    memberIds: [user.id, peer.userId, agent.userId],
+    memberIds: [user.id, peer.userId, agentMember.userId],
     lastSeq: 1,
     readSeq: 1,
+    canManageMembers: false,
     notificationLevel: "all",
     updatedAt: user.createdAt,
   };
-  const group = {
+  const group: ConversationDTO = {
     id: "group",
     workspaceId: workspace.id,
     type: "group",
     name: "产品评审小组",
-    memberIds: [user.id, peer.userId, agent.userId],
+    memberIds: [user.id, peer.userId, agentMember.userId],
     lastSeq: 3,
     readSeq: 2,
+    canManageMembers: true,
     notificationLevel: "all",
     updatedAt: user.createdAt,
   };
-  const messages = [
+  const messages: MessageDTO[] = [
     {
       id: "m1",
       clientMessageId: "c1",
@@ -104,15 +147,15 @@ async function mockAuthenticatedRoutes(page: Page) {
       id: "m3",
       clientMessageId: "c3",
       conversationId: group.id,
-      senderId: agent.userId,
-      senderName: agent.displayName,
+      senderId: agentMember.userId,
+      senderName: agentMember.displayName,
       senderKind: "agent",
       seq: 3,
       body: "已完成亮暗双主题扫描。",
       createdAt: "2026-11-14T12:02:00Z",
     },
   ];
-  const attentionItems = [
+  const attentionItems: AttentionItemDTO[] = [
     {
       message: messages[1],
       conversation: {
@@ -123,7 +166,7 @@ async function mockAuthenticatedRoutes(page: Page) {
       },
       workspaceName: workspace.name,
       reasons: ["reply"],
-      unread: true,
+      isRead: false,
     },
   ];
 
@@ -133,7 +176,7 @@ async function mockAuthenticatedRoutes(page: Page) {
     const pathname = url.pathname;
     let json: unknown;
     if (pathname.endsWith("/auth/session")) {
-      json = { user, csrfToken: "fixture-session" };
+      json = { user, csrfToken: "fixture-session" } satisfies SessionResp;
     } else if (pathname.endsWith("/bootstrap")) {
       json = {
         user,
@@ -152,12 +195,17 @@ async function mockAuthenticatedRoutes(page: Page) {
           "im.marketplace.enabled": true,
           "im.dm.create": true,
           "im.group.create": true,
+          "agents.discover": true,
         },
         flagsRevision: "1",
         syncCursor: "3",
-      };
+        attachmentLimits: {
+          maxFileBytes: 4 * 1024 * 1024,
+          maxFilesPerMessage: 8,
+        },
+      } satisfies BootstrapResp;
     } else if (pathname.endsWith("/sync")) {
-      json = { events: [], cursor: "3", hasMore: false };
+      json = { events: [], cursor: "3", hasMore: false } satisfies SyncResp;
     } else if (pathname.endsWith("/members")) {
       json = {
         members: [
@@ -168,52 +216,105 @@ async function mockAuthenticatedRoutes(page: Page) {
             role: "owner",
           },
           peer,
-          agent,
+          agentMember,
         ],
-      };
+      } satisfies ListWorkspaceMembersResp;
+    } else if (/\/workspaces\/[^/]+\/messages\/search$/.test(pathname)) {
+      json = {
+        items: [
+          {
+            message: messages[1],
+            conversation: {
+              id: group.id,
+              workspaceId: workspace.id,
+              name: group.name,
+              type: group.type,
+            },
+          },
+        ],
+      } satisfies WorkspaceSearchPageResp;
     } else if (pathname.endsWith("/messages/search")) {
-      json = { messages: [messages[1]], hasMore: false };
+      json = {
+        items: [
+          {
+            message: messages[1],
+            conversation: {
+              id: group.id,
+              workspaceId: workspace.id,
+              name: group.name,
+              type: group.type,
+            },
+            workspaceName: workspace.name,
+          },
+        ],
+      } satisfies GlobalSearchPageResp;
     } else if (pathname.endsWith("/messages")) {
-      json = { messages, hasMore: false };
+      json = {
+        messages: url.searchParams.has("q") ? [messages[1]] : messages,
+        hasMore: false,
+      } satisfies ListMessagesResp;
     } else if (pathname.endsWith("/read")) {
-      json = { readSeq: 3 };
-    } else if (pathname.endsWith("/attention/unread-count")) {
-      json = { unreadCount: 1, attentionUnreadByConversation: { [group.id]: 1 } };
+      json = { readSeq: 3 } satisfies MarkReadResp;
+    } else if (pathname.endsWith("/read-receipts")) {
+      json = {
+        conversationId: group.id,
+        eligibleCount: 2,
+        readSeqCounts: [{ readSeq: 3, count: 2 }],
+        members: [
+          { userId: peer.userId, readSeq: 3 },
+          { userId: agentMember.userId, readSeq: 3 },
+        ],
+      } satisfies ReadReceiptsResp;
     } else if (pathname.endsWith("/attention")) {
-      json = { items: attentionItems, hasMore: false };
+      json = {
+        items: attentionItems,
+        unreadCount: 1,
+        channelUnreadCount: 0,
+        attentionUnreadByConversation: [
+          { conversationId: group.id, unreadCount: 1 },
+        ],
+      } satisfies AttentionPageResp;
+    } else if (/\/conversations\/[^/]+\/saved$/.test(pathname)) {
+      json = { messageIds: [] } satisfies ListConversationSavedResp;
     } else if (pathname.endsWith("/saved")) {
-      json = { items: [], hasMore: false };
-    } else if (pathname.endsWith("/admin/registration-invites")) {
+      json = { items: [] } satisfies ListSavedResp;
+    } else if (pathname.endsWith("/pins")) {
+      json = { pins: [], pinsVersion: "0" } satisfies ListPinsResp;
+    } else if (pathname.endsWith("/presence")) {
+      json = {
+        items: [{ userId: peer.userId, state: "online" }],
+      } satisfies WorkspacePresenceResp;
+    } else if (pathname.endsWith("/auth/admin/invites")) {
       json = {
         invites: [
           {
             id: "inv-1",
-            codePrefix: "TEAM-ABCD",
-            note: "前端评审成员",
-            status: "active",
             createdAt: "2026-11-14T10:00:00Z",
+            expiresAt: "2026-11-21T10:00:00Z",
           },
         ],
-      };
-    } else if (pathname.endsWith("/announcements/active")) {
-      json = { announcements: [] };
-    } else if (pathname.endsWith("/apps")) {
-      json = { apps: [] };
-    } else if (pathname.endsWith("/agents")) {
-      json = { agents: [] };
-    } else if (pathname.endsWith("/conversations")) {
-      json = { conversations: [channel, group] };
-    } else {
+      } satisfies ListInvitesResp;
+    } else if (pathname.endsWith("/auth/admin/users")) {
+      json = { users: [user] } satisfies AdminUserPageResp;
+    } else if (pathname.endsWith("/announcements")) {
       json = {
         items: [],
-        unreadCount: 0,
-        attentionUnreadByConversation: {},
-        receipts: [],
-        presence: [],
-        models: [],
-        pins: [],
-        announcements: [],
-      };
+        latestSeq: 0,
+        readSeq: 0,
+        hasMore: false,
+      } satisfies ListAnnouncementsResp;
+    } else if (pathname.endsWith("/model-gateway/catalog")) {
+      json = { models: [] } satisfies ModelCatalogResp;
+    } else if (pathname.endsWith("/push/config")) {
+      json = { enabled: false, maxSubscriptions: 0 } satisfies PushConfigResp;
+    } else if (pathname.endsWith("/apps")) {
+      json = { apps: [] } satisfies MarketplaceAppListResp;
+    } else if (pathname.endsWith("/agents")) {
+      json = { agents: [agentProfile] } satisfies AgentListResp;
+    } else if (pathname.endsWith("/conversations")) {
+      json = { conversations: [channel, group] } satisfies ListConversationsResp;
+    } else {
+      json = {};
     }
     await route.fulfill({ json });
   });

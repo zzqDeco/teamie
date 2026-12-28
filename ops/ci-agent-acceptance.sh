@@ -4,6 +4,8 @@ set -euo pipefail
 scratch=$(mktemp -d)
 pids=()
 databases=()
+loopback_alias_added=0
+mock_llm_host=192.88.99.1
 pg_port=${TEAMIE_CI_PG_PORT:-5432}
 pg_user=${TEAMIE_CI_PG_USER:-postgres}
 pg_password=${TEAMIE_CI_PG_PASSWORD:-ci-only-postgres}
@@ -15,12 +17,16 @@ cleanup() {
   for pid in "${pids[@]-}"; do [[ -n $pid ]] || continue; kill "$pid" 2>/dev/null || true; done
   for pid in "${pids[@]-}"; do [[ -n $pid ]] || continue; wait "$pid" 2>/dev/null || true; done
   for database in "${databases[@]-}"; do [[ -n $database ]] || continue; PGPASSWORD="$pg_password" "${pg[@]}" --command "DROP DATABASE $database;" >/dev/null || true; done
+  if [[ $loopback_alias_added == 1 ]]; then
+    sudo -n ip addr del "${mock_llm_host}/32" dev lo 2>/dev/null || ip addr del "${mock_llm_host}/32" dev lo 2>/dev/null || true
+  fi
   rm -rf "$scratch"
 }
 trap cleanup EXIT
 export APP_ORIGIN="http://127.0.0.1:$http_base" COOKIE_SECURE=false REDIS_ADDR=${TEAMIE_CI_REDIS_ADDR:-127.0.0.1:6379}
 export BOOTSTRAP_INVITE_CODE=ci-agent-bootstrap-disposable-only
-export FEATURE_FLAGS_FILE="$PWD/deploy/feature-flags.default.json"
+cp "$PWD/deploy/feature-flags.default.json" "$scratch/feature-flags.json"
+export FEATURE_FLAGS_FILE="$scratch/feature-flags.json"
 export IM_PRINCIPAL_CONTROL_TOKEN=ci-only-principal-control-credential IM_PRINCIPAL_RUNTIME_TOKEN=ci-only-principal-runtime-credential
 export AGENT_RUNTIME_TOKEN=ci-only-agent-control-runtime-credential GATEWAY_RUNTIME_TOKEN=ci-only-model-gateway-runtime-credential
 export SANDBOX_RUNTIME_TOKEN=ci-only-sandbox-runtime-credential
@@ -50,12 +56,48 @@ launch() {
   HTTP_ADDR=":$((http_base+offset))" DATABASE_URL="postgres://$pg_user:$pg_password@127.0.0.1:$pg_port/agent_accept_$$_$suffix?sslmode=disable" \
     "$@" "$scratch/$service" > "$scratch/$service.log" 2>&1 & pids+=("$!")
 }
+live_turn_enabled=0
+mock_llm_cert=""
+mock_llm_key=""
+if [[ $(uname -s) == "Linux" ]]; then
+  if command -v ip >/dev/null 2>&1 && command -v openssl >/dev/null 2>&1; then
+    if sudo -n ip addr replace "${mock_llm_host}/32" dev lo 2>/dev/null || ip addr replace "${mock_llm_host}/32" dev lo 2>/dev/null; then
+      loopback_alias_added=1
+      mock_llm_cert="$scratch/mock-llm.crt"
+      mock_llm_key="$scratch/mock-llm.key"
+      openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 \
+        -keyout "$mock_llm_key" -out "$mock_llm_cert" \
+        -days 1 -nodes -subj "/CN=${mock_llm_host}" \
+        -addext "subjectAltName=IP:${mock_llm_host}" \
+        -addext "basicConstraints=critical,CA:TRUE" \
+        -addext "keyUsage=critical,digitalSignature,keyEncipherment,keyCertSign" \
+        -addext "extendedKeyUsage=serverAuth" 2>/dev/null
+      live_turn_enabled=1
+    elif [[ ${CI:-} == "true" || ${GITHUB_ACTIONS:-} == "true" ]]; then
+      echo "ERROR: Linux CI requires loopback alias ${mock_llm_host}/32 on lo for live turn acceptance." >&2
+      exit 1
+    else
+      echo "SKIP: mock-upstream-LLM live turn acceptance requires CAP_NET_ADMIN for ${mock_llm_host}/32 on lo."
+    fi
+  elif [[ ${CI:-} == "true" || ${GITHUB_ACTIONS:-} == "true" ]]; then
+    echo "ERROR: Linux CI requires ip and openssl for mock-upstream-LLM live turn acceptance." >&2
+    exit 1
+  else
+    echo "SKIP: mock-upstream-LLM live turn acceptance requires ip and openssl."
+  fi
+else
+  echo "SKIP: mock-upstream-LLM live turn acceptance runs on Linux CI (Go ignores SSL_CERT_FILE on macOS Keychain)."
+fi
 launch identity 1 identity env RPC_ADDR=":$((rpc_base+1))"
 launch chat 2 chat env RPC_ADDR=":$((rpc_base+2))" REALTIME_RPC_ADDR="127.0.0.1:$((rpc_base+3))" REALTIME_RPC_TOKEN=ci-only-realtime-rpc-credential
 launch realtime 3 unused env RPC_ADDR=":$((rpc_base+3))" REALTIME_RPC_TOKEN=ci-only-realtime-rpc-credential
 launch marketplace 8 marketplace env
 launch agent-control 4 agent_control env RPC_ADDR=":$((rpc_base+4))"
-launch llm-gateway 6 gateway env RPC_ADDR=":$((rpc_base+6))"
+gateway_env=(env RPC_ADDR=":$((rpc_base+6))")
+if [[ $live_turn_enabled == 1 ]]; then
+  gateway_env+=("SSL_CERT_FILE=$mock_llm_cert")
+fi
+launch llm-gateway 6 gateway "${gateway_env[@]}"
 offsets=(1 2 3 4 5 6 8)
 if [[ ${TEAMIE_AGENT_SKIP_SANDBOX:-0} == 1 ]]; then
   echo 'SKIP: local diagnostic has no Docker supervisor; execution isolation is verified separately in required hosted CI.'
@@ -78,6 +120,32 @@ for offset in "${offsets[@]}"; do
   fi
 done
 TEAMIE_AGENT_ACCEPTANCE_DISPOSABLE=1 \
+TEAMIE_AGENT_ACCEPTANCE_AUTH_RECEIPT="$scratch/auth-receipt.json" \
 TEAMIE_ACCEPTANCE_URL="$APP_ORIGIN" TEAMIE_IDENTITY_URL="http://127.0.0.1:$((http_base+1))" \
 TEAMIE_CHAT_URL="http://127.0.0.1:$((http_base+2))" TEAMIE_CONTROL_URL="http://127.0.0.1:$((http_base+4))" \
 TEAMIE_GATEWAY_URL="http://127.0.0.1:$((http_base+6))" python3 ops/acceptance-agents.py
+
+if [[ $live_turn_enabled == 1 ]]; then
+  python3 - "$scratch/feature-flags.json" <<'PY'
+import json, os, sys
+path = sys.argv[1]
+with open(path, "r", encoding="utf-8") as fh:
+    data = json.load(fh)
+data.setdefault("flags", {})["agents.presence.v1"] = False
+tmp = path + ".tmp"
+with open(tmp, "w", encoding="utf-8") as fh:
+    json.dump(data, fh, indent=2)
+os.replace(tmp, path)
+PY
+  if ! TEAMIE_AGENT_ACCEPTANCE_DISPOSABLE=1 \
+    TEAMIE_AGENT_ACCEPTANCE_REUSE_AUTH_RECEIPT="$scratch/auth-receipt.json" \
+    TEAMIE_LIVE_TURN_BIND_HOST="$mock_llm_host" \
+    TEAMIE_LIVE_TURN_CERT="$mock_llm_cert" \
+    TEAMIE_LIVE_TURN_KEY="$mock_llm_key" \
+    TEAMIE_ACCEPTANCE_URL="$APP_ORIGIN" TEAMIE_IDENTITY_URL="http://127.0.0.1:$((http_base+1))" \
+    TEAMIE_CHAT_URL="http://127.0.0.1:$((http_base+2))" TEAMIE_CONTROL_URL="http://127.0.0.1:$((http_base+4))" \
+    TEAMIE_GATEWAY_URL="http://127.0.0.1:$((http_base+6))" python3 ops/acceptance-live-turn.py; then
+    cat "$scratch/"*.log
+    exit 1
+  fi
+fi
