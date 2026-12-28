@@ -149,8 +149,8 @@ func (e *Engine) OwnerID() string {
 	return e.owner
 }
 
-func (e *Engine) CancelAgentTasks(ctx context.Context, agentID string) {
-	e.cancelAgentTasks(ctx, agentID)
+func (e *Engine) CancelAgentTasks(ctx context.Context, agentID string) bool {
+	return e.cancelAgentTasks(ctx, agentID)
 }
 
 func (e *Engine) WorkAgent(ctx context.Context, profile domain.AgentProfile, lease *domain.Lease) {

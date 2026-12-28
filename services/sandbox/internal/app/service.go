@@ -62,7 +62,18 @@ type Service struct {
 	closed                                 bool
 	FileMu                                 sync.Mutex
 	OutputNow                              func() time.Time
+	MaxStateEntries                        int
+	ReceiptRetention                       time.Duration
 	SuperviseHook                          SuperviseHook
+}
+
+// SetMaxConcurrent configures the maximum number of concurrent sandbox executions
+// before Recover, Exec, or Start begins serving requests.
+func (s *Service) SetMaxConcurrent(n int) {
+	if n < 1 {
+		n = 1
+	}
+	s.slots = make(chan struct{}, n)
 }
 
 // New constructs a new Sandbox application Service and acquires the exclusive supervisor state lock.
@@ -236,12 +247,11 @@ func (s *Service) Exec(ctx context.Context, r *domain.SandboxExecRequest) (*doma
 	} else if !os.IsNotExist(e) {
 		return failure("receipt_unavailable"), nil
 	}
-	entries, readErr := os.ReadDir(s.StateRoot)
-	if readErr != nil {
+	if capErr := s.ensureStateCapacity(); capErr != nil {
+		if errors.Is(capErr, errStateCapacity) {
+			return failure("sandbox_capacity"), nil
+		}
 		return failure("receipt_unavailable"), nil
-	}
-	if len(entries) >= 10001 {
-		return failure("sandbox_capacity"), nil
 	}
 	if !diskAvailable(s.WorkspaceRoot) {
 		return failure("workspace_capacity"), nil
@@ -258,7 +268,7 @@ func (s *Service) Exec(ctx context.Context, r *domain.SandboxExecRequest) (*doma
 	if e = os.Chmod(workspace, 0777); e != nil {
 		return failure("workspace_unavailable"), nil
 	}
-	intent := Receipt{Fingerprint: fp, State: "running", UpdatedAt: time.Now().UTC()}
+	intent := Receipt{Fingerprint: fp, State: "running", UpdatedAt: s.OutputTime()}
 	if writeReceipt(path, intent) != nil {
 		return failure("receipt_unavailable"), nil
 	}
@@ -312,7 +322,7 @@ func (s *Service) Exec(ctx context.Context, r *domain.SandboxExecRequest) (*doma
 	}
 	intent.State = "complete"
 	intent.Result = result
-	intent.UpdatedAt = time.Now().UTC()
+	intent.UpdatedAt = s.OutputTime()
 	if writeReceipt(path, intent) != nil {
 		return failure("execution_unknown"), nil
 	}

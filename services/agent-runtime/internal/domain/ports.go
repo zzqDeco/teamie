@@ -106,7 +106,7 @@ type RuntimeEngine interface {
 	OwnerID() string
 	IsFeatureEnabled(flag string) bool
 	WorkAgent(ctx context.Context, profile AgentProfile, lease *Lease)
-	CancelAgentTasks(ctx context.Context, agentID string)
+	CancelAgentTasks(ctx context.Context, agentID string) bool
 	CancelRunTasks(ctx context.Context, agentID, runID string)
 	CancelTaskByID(ctx context.Context, agentID, taskID string) (statusCode int32, errorCode string, err error)
 }

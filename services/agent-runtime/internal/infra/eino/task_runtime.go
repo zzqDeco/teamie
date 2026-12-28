@@ -379,15 +379,15 @@ func (w *workerTasks) notifications(ctx context.Context, l *Lease) (failure erro
 	}
 	return nil
 }
-func (e *Engine) cancelAgentTasks(ctx context.Context, id string) {
-	_ = e.Store.DB.CancelAllActiveSchedules(ctx, id)
+func (e *Engine) cancelAgentTasks(ctx context.Context, id string) bool {
+	allStopped := e.Store.DB.CancelAllActiveSchedules(ctx, id) == nil
 	s := &TaskStore{Store: e.Store, AgentID: id}
 	// An executor may fail on principal revocation before cancellation reaches
 	// the daemon. Failed/canceled SDK state is not proof that its child stopped.
 	// Confirm physical shutdown without rewriting terminal Runtime receipts.
 	ids, err := e.Store.DB.ListIncompleteAgentTaskIDs(ctx, id)
 	if err != nil {
-		return
+		return false
 	}
 	for _, taskID := range ids {
 		for i := 0; i < 4; i++ {
@@ -400,8 +400,11 @@ func (e *Engine) cancelAgentTasks(ctx context.Context, id string) {
 				break
 			}
 		}
-		e.confirmTaskStopped(ctx, s, taskID)
+		if !e.confirmTaskStopped(ctx, s, taskID) {
+			allStopped = false
+		}
 	}
+	return allStopped
 }
 
 // Preserve the same durable receipt boundary when native tools choose streaming.
@@ -489,15 +492,24 @@ func (m *nativeToolReceipts) WrapEnhancedStreamableToolCall(ctx context.Context,
 // A stop acknowledgement is terminal only after Sandbox confirms the logical
 // operation ended (or never started). Expired retry tasks may need a new native
 // claim solely to acknowledge cancellation, without starting external work.
-func (e *Engine) confirmTaskStopped(ctx context.Context, store *TaskStore, id string) {
+func (e *Engine) confirmTaskStopped(ctx context.Context, store *TaskStore, id string) bool {
+	if e.Sandbox == nil {
+		return false
+	}
 	response, err := e.Sandbox.CancelTask(ctx, &wire.SandboxTaskRequest{ServiceToken: e.Config.SandboxToken, AgentId: store.AgentID, TaskId: id})
 	if err != nil || !response.Ok || (response.State != "canceled" && response.State != "not_started" && response.State != "completed" && response.State != "failed") {
-		return
+		return false
 	}
 	for i := 0; i < 4; i++ {
 		task, err := store.Get(ctx, id)
-		if err != nil || terminalTask(task.Status) || task.CancelRequestedAt == nil {
-			return
+		if errors.Is(err, bg.ErrNotFound) {
+			return true
+		}
+		if err != nil {
+			return false
+		}
+		if terminalTask(task.Status) || task.CancelRequestedAt == nil {
+			return true
 		}
 		if task.Status == bg.StatusPending {
 			task, err = store.Start(ctx, &bg.StartTaskRequest{TaskID: id, ExpectedVersion: task.Version})
@@ -506,13 +518,17 @@ func (e *Engine) confirmTaskStopped(ctx context.Context, store *TaskStore, id st
 			}
 		}
 		if task.Status != bg.StatusRunning {
-			return
+			return terminalTask(task.Status)
 		}
 		_, err = store.AckCancel(ctx, &bg.AckCancelRequest{TaskID: id, ExpectedVersion: task.Version, Reason: task.CancelReason})
+		if err == nil {
+			return true
+		}
 		if !errors.Is(err, bg.ErrVersionConflict) {
-			return
+			return false
 		}
 	}
+	return false
 }
 func (e *Engine) cancelRunTasks(ctx context.Context, agent, runID string) {
 	store := &TaskStore{Store: e.Store, AgentID: agent}

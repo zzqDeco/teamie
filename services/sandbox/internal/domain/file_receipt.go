@@ -2,6 +2,14 @@ package domain
 
 import "time"
 
+const (
+	// ReceiptRetention is the minimum retention age before completed durable receipts
+	// may be pruned when the state directory reaches DefaultMaxStateEntries.
+	ReceiptRetention = 7 * 24 * time.Hour
+	// DefaultMaxStateEntries bounds the total number of files kept in StateRoot.
+	DefaultMaxStateEntries = 10001
+)
+
 // Receipt is the durable execution receipt for unary SandboxExec calls.
 type Receipt struct {
 	Fingerprint string    `json:"fingerprint"`
@@ -48,11 +56,12 @@ func OutputRetentionEligible(t *TaskReceipt) bool {
 
 // FileReceipt is the durable intent/completion receipt for workspace mutations.
 type FileReceipt struct {
-	Version      int    `json:"version"`
-	Fingerprint  string `json:"fingerprint"`
-	State        string `json:"state"`
-	Operation    string `json:"operation"`
-	Path         string `json:"path"`
-	ExpectedHash string `json:"expectedHash"`
-	DataJSON     string `json:"dataJson"`
+	Version      int       `json:"version"`
+	Fingerprint  string    `json:"fingerprint"`
+	State        string    `json:"state"`
+	Operation    string    `json:"operation"`
+	Path         string    `json:"path"`
+	ExpectedHash string    `json:"expectedHash"`
+	DataJSON     string    `json:"dataJson"`
+	UpdatedAt    time.Time `json:"updatedAt,omitempty"`
 }

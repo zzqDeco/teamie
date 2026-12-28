@@ -19,12 +19,20 @@ type workerHandle struct {
 // Worker drives the Agent Runtime background polling, lease acquisition,
 // revision preemption, and per-Agent TurnLoop worker lifecycle.
 type Worker struct {
-	App *app.Service
+	App          *app.Service
+	PollInterval time.Duration
 }
 
 // New creates a new background runtime Worker bound to the application service.
 func New(appSvc *app.Service) *Worker {
 	return &Worker{App: appSvc}
+}
+
+func (w *Worker) pollInterval() time.Duration {
+	if w != nil && w.PollInterval > 0 {
+		return w.PollInterval
+	}
+	return 2 * time.Second
 }
 
 // Run starts the background runtime coordinator loop until ctx is canceled.
@@ -33,7 +41,8 @@ func (w *Worker) Run(ctx context.Context) {
 		return
 	}
 	workers := map[string]*workerHandle{}
-	ticker := time.NewTicker(2 * time.Second)
+	canceledRevisions := map[string]int64{}
+	ticker := time.NewTicker(w.pollInterval())
 	defer ticker.Stop()
 	defer func() {
 		for _, handle := range workers {
@@ -52,6 +61,11 @@ func (w *Worker) Run(ctx context.Context) {
 		for _, p := range profiles {
 			defs[p.ID] = p
 		}
+		for id := range canceledRevisions {
+			if _, ok := defs[id]; !ok {
+				delete(canceledRevisions, id)
+			}
+		}
 		for id, handle := range workers {
 			d, ok := defs[id]
 			select {
@@ -66,11 +80,21 @@ func (w *Worker) Run(ctx context.Context) {
 		}
 		for _, d := range profiles {
 			if !d.Enabled || d.Deleted {
+				_, stillRunning := workers[d.ID]
+				if !stillRunning {
+					if rev, done := canceledRevisions[d.ID]; done && rev == d.Revision {
+						continue
+					}
+				}
 				pc, cancel := context.WithTimeout(ctx, 3*time.Second)
-				w.App.CancelAgentTasks(pc, d.ID)
+				stopped := w.App.CancelAgentTasks(pc, d.ID)
 				cancel()
+				if stopped && !stillRunning {
+					canceledRevisions[d.ID] = d.Revision
+				}
 				continue
 			}
+			delete(canceledRevisions, d.ID)
 			if _, exists := workers[d.ID]; exists {
 				continue
 			}

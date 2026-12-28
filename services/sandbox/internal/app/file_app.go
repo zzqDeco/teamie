@@ -80,6 +80,7 @@ func (s *Service) mutateWorkspace(r *domain.SandboxWorkspaceRequest, in workspac
 				return workspaceError("execution_unknown")
 			}
 			old.State = "complete"
+			old.UpdatedAt = s.OutputTime()
 			if writeAtomicJSON(receiptPath, old) != nil {
 				return workspaceError("receipt_unavailable")
 			}
@@ -88,8 +89,7 @@ func (s *Service) mutateWorkspace(r *domain.SandboxWorkspaceRequest, in workspac
 		if !os.IsNotExist(e) {
 			return workspaceError("receipt_unavailable")
 		}
-		entries, e := os.ReadDir(s.StateRoot)
-		if e != nil || len(entries) >= 10001 {
+		if e := s.ensureStateCapacity(); e != nil {
 			return workspaceError("sandbox_capacity")
 		}
 	}
@@ -132,7 +132,7 @@ func (s *Service) mutateWorkspace(r *domain.SandboxWorkspaceRequest, in workspac
 	if r.Operation == "delete" {
 		data = workspaceResult(map[string]any{"path": virtual(name), "deleted": true})
 	}
-	intent := fileReceipt{Version: 1, Fingerprint: fp, State: "intent", Operation: r.Operation, Path: name, ExpectedHash: digest(content), DataJSON: data.GetDataJson()}
+	intent := fileReceipt{Version: 1, Fingerprint: fp, State: "intent", Operation: r.Operation, Path: name, ExpectedHash: digest(content), DataJSON: data.GetDataJson(), UpdatedAt: s.OutputTime()}
 	if receiptPath != "" && writeAtomicJSON(receiptPath, intent) != nil {
 		return workspaceError("receipt_unavailable")
 	}
@@ -161,6 +161,7 @@ func (s *Service) mutateWorkspace(r *domain.SandboxWorkspaceRequest, in workspac
 		return workspaceError("file_unavailable")
 	}
 	intent.State = "complete"
+	intent.UpdatedAt = s.OutputTime()
 	if receiptPath != "" && writeAtomicJSON(receiptPath, intent) != nil {
 		return workspaceError("execution_unknown")
 	}
@@ -219,6 +220,7 @@ func (s *Service) ImportFile(ctx context.Context, r *domain.SandboxImportRequest
 			return workspaceError("execution_unknown"), nil
 		}
 		old.State = "complete"
+		old.UpdatedAt = s.OutputTime()
 		if writeAtomicJSON(receiptPath, old) != nil {
 			return workspaceError("receipt_unavailable"), nil
 		}
@@ -226,8 +228,7 @@ func (s *Service) ImportFile(ctx context.Context, r *domain.SandboxImportRequest
 	} else if !os.IsNotExist(readErr) {
 		return workspaceError("receipt_unavailable"), nil
 	}
-	entries, e := os.ReadDir(s.StateRoot)
-	if e != nil || len(entries) >= 10001 {
+	if e := s.ensureStateCapacity(); e != nil {
 		return workspaceError("sandbox_capacity"), nil
 	}
 	if _, e = root.Lstat(name); !os.IsNotExist(e) {
@@ -240,7 +241,7 @@ func (s *Service) ImportFile(ctx context.Context, r *domain.SandboxImportRequest
 		return workspaceError("invalid_path"), nil
 	}
 	data := workspaceResult(map[string]any{"path": virtual(name), "bytes": len(r.Content), "sha256": contentHash})
-	intent := fileReceipt{Version: 1, Fingerprint: fp, State: "intent", Operation: "import", Path: name, ExpectedHash: contentHash, DataJSON: data.GetDataJson()}
+	intent := fileReceipt{Version: 1, Fingerprint: fp, State: "intent", Operation: "import", Path: name, ExpectedHash: contentHash, DataJSON: data.GetDataJson(), UpdatedAt: s.OutputTime()}
 	if writeAtomicJSON(receiptPath, intent) != nil {
 		return workspaceError("receipt_unavailable"), nil
 	}
@@ -251,6 +252,7 @@ func (s *Service) ImportFile(ctx context.Context, r *domain.SandboxImportRequest
 		return workspaceError("execution_unknown"), nil
 	}
 	intent.State = "complete"
+	intent.UpdatedAt = s.OutputTime()
 	if writeAtomicJSON(receiptPath, intent) != nil {
 		return workspaceError("execution_unknown"), nil
 	}
