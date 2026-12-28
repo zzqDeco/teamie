@@ -6,6 +6,8 @@ import {
   ArrowLeft,
   Blocks,
   Bot,
+  ChevronLeft,
+  ChevronRight,
   Code2,
   Compass,
   KeyRound,
@@ -81,6 +83,21 @@ export function PageHeader({
     return () => window.cancelAnimationFrame(raf);
   }, [activeTabTo, tabsRef, updateTabsFade]);
 
+  function scrollTabs(direction: -1 | 1) {
+    const nav = tabsRef.current;
+    if (!nav) return;
+    const delta = direction * Math.max(120, Math.round(nav.clientWidth * 0.65));
+    const reducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (typeof nav.scrollBy === "function") {
+      nav.scrollBy({ left: delta, behavior: reducedMotion ? "auto" : "smooth" });
+    } else {
+      nav.scrollLeft = Math.max(0, nav.scrollLeft + delta);
+    }
+    updateTabsFade();
+  }
+
   return (
     <>
       <header className="settings-header page-header">
@@ -101,6 +118,16 @@ export function PageHeader({
           data-can-scroll-left={canScrollLeft ? "true" : "false"}
           data-can-scroll-right={canScrollRight ? "true" : "false"}
         >
+          {canScrollLeft && (
+            <button
+              type="button"
+              className="page-tabs-scroll-btn is-left"
+              aria-label="向左滚动标签"
+              onClick={() => scrollTabs(-1)}
+            >
+              <ChevronLeft size={ICON.sm} aria-hidden="true" />
+            </button>
+          )}
           <nav ref={tabsRef} className="page-tabs" aria-label={tabsLabel || title}>
             {tabs.map(({ to, label, icon: TabIcon, current }) => (
               <Link
@@ -114,6 +141,16 @@ export function PageHeader({
               </Link>
             ))}
           </nav>
+          {canScrollRight && (
+            <button
+              type="button"
+              className="page-tabs-scroll-btn is-right"
+              aria-label="向右滚动标签"
+              onClick={() => scrollTabs(1)}
+            >
+              <ChevronRight size={ICON.sm} aria-hidden="true" />
+            </button>
+          )}
         </div>
       )}
     </>

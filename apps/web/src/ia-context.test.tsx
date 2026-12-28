@@ -17,8 +17,10 @@ import type {
 } from "@teamie/api-client";
 import type { Connection } from "./chat";
 import { Shell } from "./shell";
+import { PageHeader } from "./shell/page-header";
 import { chatStore } from "./store";
 import { resolveCurrentWorkspace } from "./shell/current-workspace";
+import { ShieldCheck } from "lucide-react";
 
 const owner: User = {
   id: "owner",
@@ -371,5 +373,64 @@ describe("connection feedback", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("PageHeader horizontal tab scroll controls", () => {
+  const adminTabs = [
+    { to: "/app/admin", label: "注册邀请", current: true },
+    { to: "/app/admin/users", label: "用户管理", current: false },
+    { to: "/app/admin/gateway", label: "模型网关", current: false },
+    { to: "/app/admin/marketplace", label: "应用市场", current: false },
+    { to: "/app/admin/announcements", label: "平台公告", current: false },
+  ];
+
+  it("omits chevron buttons when tabs fit and scrolls left/right when overflowing", async () => {
+    await settle(() => {
+      root.render(
+        <MemoryRouter initialEntries={["/app/admin"]}>
+          <PageHeader
+            icon={ShieldCheck}
+            title="注册邀请"
+            tabs={adminTabs}
+            tabsLabel="平台管理"
+            onOpenNavigation={() => {}}
+          />
+        </MemoryRouter>,
+      );
+    });
+
+    const nav = find<HTMLElement>("nav.page-tabs");
+    Object.defineProperty(nav, "clientWidth", { configurable: true, value: 960 });
+    Object.defineProperty(nav, "scrollWidth", { configurable: true, value: 520 });
+    nav.scrollLeft = 0;
+    await settle(() => {
+      window.dispatchEvent(new Event("resize"));
+    });
+    expect(container.querySelector('[aria-label="向左滚动标签"]')).toBeNull();
+    expect(container.querySelector('[aria-label="向右滚动标签"]')).toBeNull();
+
+    Object.defineProperty(nav, "clientWidth", { configurable: true, value: 360 });
+    Object.defineProperty(nav, "scrollWidth", { configurable: true, value: 560 });
+    await settle(() => {
+      window.dispatchEvent(new Event("resize"));
+    });
+    expect(container.querySelector('[aria-label="向左滚动标签"]')).toBeNull();
+    const rightBtn = find<HTMLButtonElement>('[aria-label="向右滚动标签"]');
+    expect(rightBtn.className).toContain("page-tabs-scroll-btn");
+
+    await settle(() => {
+      rightBtn.click();
+      nav.dispatchEvent(new Event("scroll"));
+    });
+    expect(nav.scrollLeft).toBeGreaterThan(0);
+    const leftBtn = find<HTMLButtonElement>('[aria-label="向左滚动标签"]');
+
+    await settle(() => {
+      leftBtn.click();
+      nav.dispatchEvent(new Event("scroll"));
+    });
+    expect(nav.scrollLeft).toBe(0);
+    expect(container.querySelector('[aria-label="向左滚动标签"]')).toBeNull();
   });
 });

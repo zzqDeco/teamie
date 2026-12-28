@@ -443,15 +443,16 @@
     top: 0;
     right: 0;
     bottom: 0;
-    width: 28px;
+    width: var(--space-12);
     pointer-events: none;
     z-index: var(--z-local);
-    background: linear-gradient(to left, var(--surface), transparent);
+    background: linear-gradient(to left, var(--surface) 30%, transparent);
     opacity: 0;
     transition: opacity var(--dur-fast) var(--ease-standard);
   }
   .gateway-usage-table-shell[data-can-scroll-right="true"]::after {
     opacity: 1;
+    box-shadow: inset -8px 0 10px -8px var(--backdrop);
   }
   .gateway-usage-table-wrap {
     width: 100%;
@@ -528,7 +529,7 @@
   }
   .gateway-usage-split {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-3);
   }
   .gateway-error-list {
@@ -572,8 +573,7 @@
   @media (max-width: 780px) {
     .gateway-ops-capacity-grid,
     .gateway-ops-provider-grid,
-    .gateway-usage-kpi-grid,
-    .gateway-usage-split {
+    .gateway-usage-kpi-grid {
       grid-template-columns: 1fr;
     }
     .gateway-usage-chart {
