@@ -1,16 +1,47 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
+import type {
+  AgentListResp,
+  AttentionPageResp,
+  BootstrapResp,
+  ConversationDTO,
+  ListAnnouncementsResp,
+  ListConversationSavedResp,
+  ListConversationsResp,
+  ListMessagesResp,
+  ListPinsResp,
+  ListSavedResp,
+  ListWorkspaceMembersResp,
+  MarkReadResp,
+  MarkUnreadResp,
+  MarketplaceAppListResp,
+  MemberDTO,
+  MessageDTO,
+  ModelCatalogResp,
+  NotificationLevelResp,
+  PushConfigResp,
+  ReactionsResp,
+  ReadReceiptsResp,
+  SaveMessageResp,
+  SessionResp,
+  SyncResp,
+  UpdateProfileResp,
+  UserDTO,
+  UserStatusDTO,
+  WorkspaceDTO,
+  WorkspacePresenceResp,
+} from "@teamie/api-client";
 
 async function mountConversationFixture(
   page: Page,
   options: {
     topic?: string;
     initialConversationId?: string;
-    extraConversations?: Array<Record<string, unknown>>;
-    status?: { emoji?: string; text?: string; availability?: string };
+    extraConversations?: ConversationDTO[];
+    status?: UserStatusDTO;
   } = {},
 ) {
-  let user: Record<string, unknown> = {
+  let user: UserDTO = {
     id: "owner",
     email: "owner@example.test",
     displayName: "Owner",
@@ -19,33 +50,34 @@ async function mountConversationFixture(
     createdAt: "2026-11-14T12:00:00Z",
     ...(options.status ? { status: options.status } : {}),
   };
-  const peer = {
+  const peer: MemberDTO = {
     userId: "peer-1",
     displayName: "林远",
     kind: "human",
     role: "member",
   };
-  const workspace = {
+  const workspace: WorkspaceDTO = {
     id: "workspace",
     name: "Fixture workspace",
-    createdBy: user.id as string,
-    createdAt: user.createdAt as string,
+    createdBy: user.id,
+    createdAt: user.createdAt,
   };
-  const group = {
+  const group: ConversationDTO = {
     id: "group",
     workspaceId: workspace.id,
     type: "group",
     name: "移动端联调组",
-    memberIds: [user.id as string, peer.userId],
+    memberIds: [user.id, peer.userId],
     lastSeq: 8,
     readSeq: 8,
+    canManageMembers: true,
     notificationLevel: "all",
-    updatedAt: user.createdAt as string,
+    updatedAt: user.createdAt,
     ...(options.topic ? { topic: options.topic } : {}),
   };
-  const conversations = [group, ...(options.extraConversations ?? [])];
+  const conversations: ConversationDTO[] = [group, ...(options.extraConversations ?? [])];
   const initialConversationId = options.initialConversationId ?? group.id;
-  const messages = Array.from({ length: 8 }, (_, idx) => ({
+  const messages: MessageDTO[] = Array.from({ length: 8 }, (_, idx) => ({
     id: `m${idx + 1}`,
     clientMessageId: `c${idx + 1}`,
     conversationId: group.id,
@@ -68,11 +100,11 @@ async function mountConversationFixture(
     }
     let json: unknown;
     if (path.endsWith("/auth/session")) {
-      json = { user, csrfToken: "fixture-session" };
+      json = { user, csrfToken: "fixture-session" } satisfies SessionResp;
     } else if (path.endsWith("/auth/profile/status") && req.method() === "PUT") {
-      const payload = req.postDataJSON() as Record<string, unknown> | null;
+      const payload = req.postDataJSON() as UserStatusDTO | null;
       user = { ...user, status: payload ?? {} };
-      json = { user };
+      json = { user } satisfies UpdateProfileResp;
     } else if (path.endsWith("/bootstrap")) {
       json = {
         user,
@@ -80,7 +112,7 @@ async function mountConversationFixture(
         conversations,
         capabilities: {
           "im.marketplace.enabled": true,
-          "im.attachments.enabled": true,
+          "im.attachments.upload": true,
           "im.reactions.create": true,
           "im.notifications.configure": true,
           "im.messages.forward": true,
@@ -92,9 +124,13 @@ async function mountConversationFixture(
         },
         flagsRevision: "1",
         syncCursor: "8",
-      };
+        attachmentLimits: {
+          maxFileBytes: 4 * 1024 * 1024,
+          maxFilesPerMessage: 8,
+        },
+      } satisfies BootstrapResp;
     } else if (path.endsWith("/sync")) {
-      json = { events: [], cursor: "8", hasMore: false };
+      json = { events: [], cursor: "8", hasMore: false } satisfies SyncResp;
     } else if (path.endsWith("/members")) {
       json = {
         members: [
@@ -106,42 +142,69 @@ async function mountConversationFixture(
           },
           peer,
         ],
-      };
+      } satisfies ListWorkspaceMembersResp;
     } else if (path.endsWith("/messages")) {
       const match = /\/conversations\/([^/]+)\/messages$/.exec(path);
       const cid = match ? decodeURIComponent(match[1]) : group.id;
       json = {
         messages: messages.map((m) => ({ ...m, conversationId: cid })),
         hasMore: false,
-      };
+      } satisfies ListMessagesResp;
     } else if (path.endsWith("/read")) {
-      json = { readSeq: 8 };
-    } else if (path.endsWith("/save")) {
-      json = { saved: { conversationId: group.id, messageId: "m8", savedAt: user.createdAt } };
+      json = { readSeq: 8 } satisfies MarkReadResp;
+    } else if (path.endsWith("/read-receipts")) {
+      json = {
+        conversationId: group.id,
+        eligibleCount: 1,
+        readSeqCounts: [{ readSeq: 8, count: 1 }],
+        members: [{ userId: peer.userId, readSeq: 8 }],
+      } satisfies ReadReceiptsResp;
+    } else if (/\/conversations\/[^/]+\/messages\/[^/]+\/saved$/.test(path)) {
+      if (req.method() === "DELETE") {
+        json = {};
+      } else {
+        json = {
+          saved: { conversationId: group.id, messageId: "m8", savedAt: user.createdAt },
+        } satisfies SaveMessageResp;
+      }
+    } else if (/\/conversations\/[^/]+\/saved$/.test(path)) {
+      json = { messageIds: [] } satisfies ListConversationSavedResp;
+    } else if (path.endsWith("/saved")) {
+      json = { items: [] } satisfies ListSavedResp;
+    } else if (path.endsWith("/pins")) {
+      json = { pins: [], pinsVersion: "0" } satisfies ListPinsResp;
     } else if (path.endsWith("/unread")) {
-      json = { conversationId: group.id, manualUnreadSeq: 8 };
+      json = { conversationId: group.id, manualUnreadSeq: 8 } satisfies MarkUnreadResp;
     } else if (path.includes("/reactions/")) {
       json = {
         reactions: [{ emoji: "🚀", count: 1, userIds: [user.id] }],
-        reactionsVersion: 1,
-      };
+        reactionsVersion: "1",
+      } satisfies ReactionsResp;
     } else if (path.endsWith("/notification-level")) {
-      json = { conversationId: group.id, notificationLevel: "muted" };
-    } else if (path.endsWith("/apps")) {
-      json = { apps: [] };
-    } else if (path.endsWith("/agents")) {
-      json = { agents: [] };
-    } else if (path.endsWith("/conversations")) {
-      json = { conversations };
-    } else {
+      json = { conversationId: group.id, notificationLevel: "none" } satisfies NotificationLevelResp;
+    } else if (path.endsWith("/attention")) {
       json = {
         items: [],
         unreadCount: 0,
-        attentionUnreadByConversation: {},
-        receipts: [],
-        presence: [],
-        models: [],
-      };
+        channelUnreadCount: 0,
+        attentionUnreadByConversation: [],
+      } satisfies AttentionPageResp;
+    } else if (path.endsWith("/presence")) {
+      json = { items: [] } satisfies WorkspacePresenceResp;
+    } else if (path.endsWith("/announcements")) {
+      json = { items: [], latestSeq: 0, readSeq: 0, hasMore: false } satisfies ListAnnouncementsResp;
+    } else if (path.endsWith("/model-gateway/catalog")) {
+      json = { models: [] } satisfies ModelCatalogResp;
+    } else if (path.endsWith("/push/config")) {
+      json = { enabled: false, maxSubscriptions: 0 } satisfies PushConfigResp;
+    } else if (path.endsWith("/apps")) {
+      json = { apps: [] } satisfies MarketplaceAppListResp;
+    } else if (path.endsWith("/agents")) {
+      json = { agents: [] } satisfies AgentListResp;
+    } else if (path.endsWith("/conversations")) {
+      json = { conversations } satisfies ListConversationsResp;
+    } else {
+      json = {};
     }
     await route.fulfill({ json });
   });
@@ -540,6 +603,7 @@ test("conversation header long topic stays single-line with ellipsis and does no
         archivedAt: "2026-11-14T12:00:00Z",
         lastSeq: 8,
         readSeq: 8,
+        canManageMembers: false,
         notificationLevel: "all",
         updatedAt: "2026-11-14T12:00:00Z",
       },

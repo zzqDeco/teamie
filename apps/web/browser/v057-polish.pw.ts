@@ -276,7 +276,7 @@ async function mountAdminFixture(page: Page) {
         conversations: [group],
         capabilities: {
           "im.marketplace.enabled": true,
-          "im.attachments.enabled": true,
+          "im.attachments.upload": true,
           "im.messages.forward": true,
           "im.messages.save": true,
           "im.announcements.publish": true,
@@ -303,6 +303,14 @@ async function mountAdminFixture(page: Page) {
       };
     } else if (path.endsWith("/messages")) {
       json = { messages, hasMore: false };
+    } else if (path.endsWith("/read")) {
+      json = { readSeq: 30 };
+    } else if (path.endsWith("/pins")) {
+      json = { pins: [], pinsVersion: "0" };
+    } else if (/\/conversations\/[^/]+\/saved$/.test(path)) {
+      json = { messageIds: [] };
+    } else if (path.endsWith("/saved")) {
+      json = { items: [] };
     } else if (path.endsWith("/admin/model-gateway")) {
       json = gatewayConfig;
     } else if (path.endsWith("/admin/model-gateway/ops")) {
@@ -594,16 +602,28 @@ test("multi-select mode hides jump-latest floating pill until exited", async ({ 
   await page.goto("/app/w/workspace/c/group");
   await expect(page.locator("#message-m30")).toBeVisible();
 
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForFunction(() => {
+    const scroll = document.querySelector<HTMLElement>(".message-scroll");
+    return Boolean(
+      scroll &&
+        scroll.scrollHeight - scroll.clientHeight > 200 &&
+        scroll.scrollTop > 0,
+    );
+  });
+
   // Scroll to top (retrying past any initial stick-to-bottom resize/rAF) until jump-latest appears.
   await expect(async () => {
-    await page.evaluate(() => {
+    const scrollTop = await page.evaluate(() => {
       const scroll = document.querySelector<HTMLElement>(".message-scroll");
-      if (!scroll) return;
+      if (!scroll) return -1;
       scroll.scrollTop = 0;
       scroll.dispatchEvent(new Event("scroll"));
+      return scroll.scrollTop;
     });
-    await expect(page.locator(".jump-latest")).toBeVisible({ timeout: 400 });
-  }).toPass({ timeout: 5000 });
+    expect(scrollTop).toBe(0);
+    await expect(page.locator(".jump-latest")).toBeVisible({ timeout: 1500 });
+  }).toPass({ intervals: [100, 200, 400], timeout: 10_000 });
 
   // Open action sheet (mobile) or overflow menu (tablet/desktop) for #message-m1 and enter multi-select.
   const msg = page.locator("#message-m1");

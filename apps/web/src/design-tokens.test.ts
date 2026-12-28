@@ -56,6 +56,140 @@ const cssFiles = [
   ...modularFeatureFiles,
 ];
 
+function isGeneratedTs(file: string): boolean {
+  return (
+    file === "generated.ts" ||
+    file.endsWith(".generated.ts") ||
+    file.endsWith(".generated.tsx")
+  );
+}
+
+function stripCssComments(css: string): string {
+  return css.replace(/\/\*[\s\S]*?\*\//g, (match) =>
+    match.replace(/[^\n]/g, " "),
+  );
+}
+
+function stripTsComments(code: string): string {
+  let out = "";
+  let i = 0;
+  const len = code.length;
+  while (i < len) {
+    const ch = code[i];
+    const next = code[i + 1];
+    if (ch === "'" || ch === '"' || ch === "`") {
+      const quote = ch;
+      out += ch;
+      i++;
+      while (i < len) {
+        const c = code[i];
+        out += c;
+        i++;
+        if (c === "\\" && i < len) {
+          out += code[i];
+          i++;
+          continue;
+        }
+        if (c === quote) break;
+      }
+      continue;
+    }
+    if (ch === "/" && next === "/") {
+      out += "  ";
+      i += 2;
+      while (i < len && code[i] !== "\n") {
+        out += " ";
+        i++;
+      }
+      continue;
+    }
+    if (ch === "/" && next === "*") {
+      out += "  ";
+      i += 2;
+      while (i < len) {
+        if (code[i] === "*" && code[i + 1] === "/") {
+          out += "  ";
+          i += 2;
+          break;
+        }
+        out += code[i] === "\n" ? "\n" : " ";
+        i++;
+      }
+      continue;
+    }
+    out += ch;
+    i++;
+  }
+  return out;
+}
+
+function findLucideIconSizeViolations(source: string): string[] {
+  const clean = stripTsComments(source);
+  const lucideIcons = new Set<string>();
+  for (const m of clean.matchAll(
+    /import\s*\{([^}]+)\}\s*from\s*["']lucide-react["']/g,
+  )) {
+    for (const rawPart of m[1].split(",")) {
+      const part = rawPart.trim();
+      if (!part || /^type\s+/.test(part)) continue;
+      const alias = /\bas\s+([A-Za-z_$][A-Za-z0-9_$]*)$/.exec(part);
+      const localName = alias ? alias[1] : part;
+      if (/^[A-Z][A-Za-z0-9_$]*$/.test(localName)) {
+        lucideIcons.add(localName);
+      }
+    }
+  }
+  if (lucideIcons.size === 0) return [];
+
+  const violations: string[] = [];
+  const tagRe = /<([A-Z][A-Za-z0-9_$]*)(?=[\s/>])/g;
+  let tm: RegExpExecArray | null;
+  while ((tm = tagRe.exec(clean))) {
+    const tagName = tm[1];
+    if (!lucideIcons.has(tagName)) continue;
+    let i = tm.index + tm[0].length;
+    let braceDepth = 0;
+    let quote: string | null = null;
+    while (i < clean.length) {
+      const c = clean[i];
+      if (quote) {
+        if (c === "\\" && i + 1 < clean.length) {
+          i += 2;
+          continue;
+        }
+        if (c === quote) quote = null;
+        i++;
+        continue;
+      }
+      if (c === "'" || c === '"' || c === "`") {
+        quote = c;
+        i++;
+        continue;
+      }
+      if (c === "{") {
+        braceDepth++;
+        i++;
+        continue;
+      }
+      if (c === "}") {
+        if (braceDepth > 0) braceDepth--;
+        i++;
+        continue;
+      }
+      if (c === ">" && braceDepth === 0) break;
+      i++;
+    }
+    const attrs = clean.slice(tm.index + tm[0].length, i);
+    for (const match of attrs.matchAll(/\bsize=\{([^}]+)\}/g)) {
+      const expr = match[1].trim();
+      if (/\b\d+\b/.test(expr) || !expr.includes("ICON")) {
+        violations.push(`<${tagName} size={${expr}}>`);
+      }
+    }
+  }
+  return violations;
+}
+
 function listRelativeFiles(dir: string, root = dir): string[] {
   const results: string[] = [];
   for (const entry of readdirSync(dir)) {
@@ -379,7 +513,7 @@ describe("PR-4 design tokens & WCAG AA contrast", () => {
 
   it("enforces @layer blocks, token-only font-size declarations, standard font weights, and zero raw hex colors outside tokens.css", () => {
     for (const file of cssFiles) {
-      const content = readFileSync(join(srcDir, file), "utf8");
+      const content = stripCssComments(readFileSync(join(srcDir, file), "utf8"));
       expect(content, `${file} must declare @layer`).toMatch(/@layer\s+\w+/);
       for (const match of content.matchAll(/font-size\s*:\s*([^;}\n]+)/gi)) {
         const value = match[1].trim();
@@ -449,7 +583,7 @@ describe("PR-4 design tokens & WCAG AA contrast", () => {
 
     for (const file of cssFiles) {
       if (file === "tokens.css") continue;
-      const content = readFileSync(join(srcDir, file), "utf8");
+      const content = stripCssComments(readFileSync(join(srcDir, file), "utf8"));
       fontXsCount += [...content.matchAll(/var\(--font-xs\)/g)].length;
 
       for (const m of content.matchAll(
@@ -514,17 +648,18 @@ describe("PR-5 CSS cleanup, unified focus, icon scale & self-hosted DM Sans", ()
         (f.endsWith(".ts") || f.endsWith(".tsx")) &&
         !f.endsWith(".test.ts") &&
         !f.endsWith(".test.tsx") &&
-        !f.endsWith(".generated.ts") &&
-        !f.endsWith(".generated.tsx"),
+        !isGeneratedTs(f),
     );
     let corpus =
       readFileSync(join(srcDir, "..", "index.html"), "utf8") + "\n";
     for (const f of tsFiles) {
-      corpus += readFileSync(join(srcDir, f), "utf8") + "\n";
+      corpus += stripTsComments(readFileSync(join(srcDir, f), "utf8")) + "\n";
     }
     for (const cssFile of cssFiles) {
       if (cssFile === "tokens.css") continue;
-      const content = readFileSync(join(srcDir, cssFile), "utf8");
+      const content = stripCssComments(
+        readFileSync(join(srcDir, cssFile), "utf8"),
+      );
       const classes = new Set<string>();
       for (const m of content.matchAll(/\.([a-zA-Z_-][a-zA-Z0-9_-]*)/g)) {
         classes.add(m[1]);
@@ -551,8 +686,9 @@ describe("PR-5 CSS cleanup, unified focus, icon scale & self-hosted DM Sans", ()
 
     const definedClasses = new Set<string>();
     for (const cssFile of cssFiles) {
-      const content = readFileSync(join(srcDir, cssFile), "utf8");
-      const lineCount = content.split("\n").length;
+      const rawContent = readFileSync(join(srcDir, cssFile), "utf8");
+      const content = stripCssComments(rawContent);
+      const lineCount = rawContent.split("\n").length;
       expect(
         lineCount,
         `${cssFile} (${lineCount} lines) exceeds modular 700-line ceiling`,
@@ -571,7 +707,8 @@ describe("PR-5 CSS cleanup, unified focus, icon scale & self-hosted DM Sans", ()
       (f) =>
         (f.endsWith(".ts") || f.endsWith(".tsx")) &&
         !f.endsWith(".test.ts") &&
-        !f.endsWith(".test.tsx"),
+        !f.endsWith(".test.tsx") &&
+        !isGeneratedTs(f),
     );
     for (const file of nonTestSourceFiles) {
       const lineCount = readFileSync(join(srcDir, file), "utf8").split(
@@ -586,7 +723,7 @@ describe("PR-5 CSS cleanup, unified focus, icon scale & self-hosted DM Sans", ()
     const nonTestTsx = nonTestSourceFiles.filter((f) => f.endsWith(".tsx"));
     const undefinedTokens: string[] = [];
     for (const file of nonTestTsx) {
-      const content = readFileSync(join(srcDir, file), "utf8");
+      const content = stripTsComments(readFileSync(join(srcDir, file), "utf8"));
       for (const m of content.matchAll(/className="([^"{}$]+)"/g)) {
         for (const token of m[1].trim().split(/\s+/)) {
           if (token && !definedClasses.has(token)) {
@@ -631,7 +768,7 @@ describe("PR-5 CSS cleanup, unified focus, icon scale & self-hosted DM Sans", ()
     expect(tokensCss).toContain("outline: var(--focus-ring);");
     for (const file of cssFiles) {
       if (file === "tokens.css") continue;
-      const content = readFileSync(join(srcDir, file), "utf8");
+      const content = stripCssComments(readFileSync(join(srcDir, file), "utf8"));
       // --focus-ring is a full outline shorthand; nesting it in another
       // shorthand makes the declaration invalid and drops the ring.
       expect(content, `${file} invalid nested focus ring`).not.toMatch(
@@ -695,28 +832,59 @@ describe("PR-5 CSS cleanup, unified focus, icon scale & self-hosted DM Sans", ()
       xl: 24,
     });
     const tsxFiles = listRelativeFiles(srcDir).filter(
-      (f) => f.endsWith(".tsx") && !f.endsWith(".test.tsx"),
+      (f) =>
+        f.endsWith(".tsx") && !f.endsWith(".test.tsx") && !isGeneratedTs(f),
     );
     for (const file of tsxFiles) {
       const content = readFileSync(join(srcDir, file), "utf8");
-      for (const match of content.matchAll(/size=\{([^}]+)\}/g)) {
-        const expr = match[1].trim();
-        expect(
-          /\b\d+\b/.test(expr),
-          `${file}: raw numeric icon size expression size={${expr}}`,
-        ).toBe(false);
-        expect(
-          expr.includes("ICON"),
-          `${file}: icon size={${expr}} must use ICON scale`,
-        ).toBe(true);
-      }
+      expect(
+        findLucideIconSizeViolations(content),
+        `${file}: Lucide icon size must use ICON scale`,
+      ).toEqual([]);
     }
+  });
+
+  it("strips CSS/TS comments accurately and isolates Lucide icon size checks from non-Lucide components", () => {
+    const strippedCss = stripCssComments(
+      "/* #ff0000\n rgb(1,2,3) */\ncolor: var(--text);",
+    );
+    expect(strippedCss.split("\n")).toHaveLength(3);
+    expect(strippedCss).not.toContain("#ff0000");
+    expect(strippedCss).not.toContain("rgb(");
+    expect(strippedCss.trim()).toBe("color: var(--text);");
+    expect(
+      stripTsComments(
+        'const url = "https://example.test/path"; // comment #fff\n/* block */ const x = 1;',
+      ),
+    ).toContain('const url = "https://example.test/path";');
+    expect(
+      stripTsComments('const s = "ok"; // import "./cycle"\n/* #123 */'),
+    ).not.toContain("./cycle");
+
+    const sample = `
+      import { Search, Plus as PlusIcon, type LucideProps } from "lucide-react";
+      // <Search size={16} />
+      export function Demo() {
+        return (
+          <div>
+            <Search size={ICON.sm} />
+            <Search size={16} />
+            <PlusIcon size={customSize} />
+            <Avatar size={32} />
+          </div>
+        );
+      }
+    `;
+    expect(findLucideIconSizeViolations(sample)).toEqual([
+      "<Search size={16}>",
+      "<PlusIcon size={customSize}>",
+    ]);
   });
 
   it("enforces @teamie/api-client <=700-line module bounds, zero frontend import cycles (SCCs > 1), and root CSS consolidation", () => {
     const apiClientSrcDir = join(srcDir, "../../../packages/api-client/src");
     const apiClientFiles = listRelativeFiles(apiClientSrcDir).filter(
-      (f) => f.endsWith(".ts") && f !== "generated.ts",
+      (f) => f.endsWith(".ts") && !isGeneratedTs(f),
     );
     expect(apiClientFiles.length).toBeGreaterThanOrEqual(4);
     for (const file of apiClientFiles) {
@@ -750,7 +918,8 @@ describe("PR-5 CSS cleanup, unified focus, icon scale & self-hosted DM Sans", ()
       (f) =>
         (f.endsWith(".ts") || f.endsWith(".tsx")) &&
         !f.endsWith(".test.ts") &&
-        !f.endsWith(".test.tsx"),
+        !f.endsWith(".test.tsx") &&
+        !isGeneratedTs(f),
     );
     const fullPathSet = new Set(
       nonTestSourceFiles.map((f) => join(srcDir, f)),
@@ -769,7 +938,7 @@ describe("PR-5 CSS cleanup, unified focus, icon scale & self-hosted DM Sans", ()
     const adjacency = new Map<string, string[]>();
     for (const rel of nonTestSourceFiles) {
       const full = join(srcDir, rel);
-      const content = readFileSync(full, "utf8");
+      const content = stripTsComments(readFileSync(full, "utf8"));
       const deps = new Set<string>();
       for (const m of content.matchAll(
         /(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?["'](\.[^"']+)["']/g,
