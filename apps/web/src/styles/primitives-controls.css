@@ -332,7 +332,7 @@
     position: absolute;
     top: 0;
     bottom: 1px;
-    width: 28px;
+    width: var(--space-12);
     pointer-events: none;
     z-index: var(--z-raised);
     opacity: 0;
@@ -340,15 +340,51 @@
   }
   .page-tabs-shell::before {
     left: 0;
-    background: linear-gradient(to right, var(--surface), transparent);
+    background: linear-gradient(to right, var(--surface) 44%, transparent);
   }
   .page-tabs-shell::after {
     right: 0;
-    background: linear-gradient(to left, var(--surface), transparent);
+    background: linear-gradient(to left, var(--surface) 44%, transparent);
   }
   .page-tabs-shell[data-can-scroll-left="true"]::before,
   .page-tabs-shell[data-can-scroll-right="true"]::after {
     opacity: 1;
+  }
+  .page-tabs-scroll-btn {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: var(--z-local);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--control-h-sm);
+    height: var(--control-h-sm);
+    padding: 0;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--r-pill);
+    background-color: var(--surface-sunken);
+    color: var(--text-strong);
+    box-shadow: var(--shadow-sm);
+    transition:
+      background-color var(--dur-fast) var(--ease-standard),
+      color var(--dur-fast) var(--ease-standard),
+      border-color var(--dur-fast) var(--ease-standard);
+  }
+  .page-tabs-scroll-btn:hover {
+    background-color: var(--hover-bg);
+    color: var(--brand-text);
+    border-color: var(--brand-muted);
+  }
+  .page-tabs-scroll-btn:focus-visible {
+    outline: var(--focus-ring);
+    outline-offset: var(--focus-ring-offset);
+  }
+  .page-tabs-scroll-btn.is-left {
+    left: var(--space-1_5);
+  }
+  .page-tabs-scroll-btn.is-right {
+    right: var(--space-1_5);
   }
   .page-tabs {
     display: flex;

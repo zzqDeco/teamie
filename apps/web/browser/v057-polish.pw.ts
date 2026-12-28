@@ -108,6 +108,7 @@ async function mountAdminFixture(page: Page) {
         baseUrl: "https://llm.example.test/v1",
         model: "gpt-4o-mini",
         contextWindowTokens: 64000,
+        supportsVision: false,
         hasApiKey: true,
         enabled: true,
         effectiveEnabled: true,
@@ -429,28 +430,53 @@ test("gateway usage table, scroll hint, sticky first column, and 24h chart ticks
     expect(chart.ticks[i]!.left).toBeGreaterThanOrEqual(chart.ticks[i - 1]!.right - 1);
   }
 
-  const tableInfo = await page.evaluate(() => {
-    const shell = document.querySelector<HTMLElement>(".gateway-usage-table-shell")!;
-    const wrap = shell.querySelector<HTMLElement>(".gateway-usage-table-wrap")!;
-    const headers = Array.from(wrap.querySelectorAll<HTMLElement>("thead th"));
-    const lastTh = headers.at(-1)!;
-    const firstTd = wrap.querySelector<HTMLElement>("tbody td:first-child")!;
+  const { modelTable: tableInfo, providerTable } = await page.evaluate(() => {
+    const shells = Array.from(
+      document.querySelectorAll<HTMLElement>(".gateway-usage-table-shell"),
+    );
+    const inspect = (shell: HTMLElement) => {
+      const wrap = shell.querySelector<HTMLElement>(".gateway-usage-table-wrap")!;
+      const headers = Array.from(wrap.querySelectorAll<HTMLElement>("thead th"));
+      const lastTh = headers.at(-1)!;
+      const firstTd = wrap.querySelector<HTMLElement>("tbody td:first-child")!;
+      return {
+        overflow: wrap.scrollWidth - wrap.clientWidth,
+        canScrollRight: shell.dataset.canScrollRight,
+        canScrollLeft: shell.dataset.canScrollLeft,
+        lastHeaderText: lastTh.textContent?.trim() ?? "",
+        lastThRight: lastTh.getBoundingClientRect().right,
+        wrapRight: wrap.getBoundingClientRect().right,
+        firstTdPosition: getComputedStyle(firstTd).position,
+        afterWidth: getComputedStyle(shell, "::after").width,
+      };
+    };
+    const providerShell = document.querySelector<HTMLElement>(
+      ".gateway-usage-split .gateway-usage-table-shell",
+    )!;
     return {
-      overflow: wrap.scrollWidth - wrap.clientWidth,
-      canScrollRight: shell.dataset.canScrollRight,
-      canScrollLeft: shell.dataset.canScrollLeft,
-      lastThRight: lastTh.getBoundingClientRect().right,
-      wrapRight: wrap.getBoundingClientRect().right,
-      firstTdPosition: getComputedStyle(firstTd).position,
+      modelTable: inspect(shells[0]!),
+      providerTable: inspect(providerShell),
     };
   });
 
   expect(tableInfo.firstTdPosition).toBe("sticky");
+  expect(providerTable.firstTdPosition).toBe("sticky");
+  expect(providerTable.lastHeaderText).toBe("P95");
+  if (viewport.width >= 1024) {
+    // Full-width provider summary card displays all 6 columns including P95 without horizontal scrolling.
+    expect(providerTable.overflow).toBeLessThanOrEqual(1);
+    expect(providerTable.canScrollRight).toBe("false");
+    expect(providerTable.lastThRight).toBeLessThanOrEqual(providerTable.wrapRight + 1);
+  } else if (providerTable.overflow > 2) {
+    expect(providerTable.canScrollRight).toBe("true");
+    expect(Number.parseFloat(providerTable.afterWidth)).toBeGreaterThanOrEqual(40);
+  }
   if (viewport.width >= 1440) {
     expect(tableInfo.overflow).toBeLessThanOrEqual(1);
     expect(tableInfo.lastThRight).toBeLessThanOrEqual(tableInfo.wrapRight + 1);
   } else if (tableInfo.overflow > 2) {
     expect(tableInfo.canScrollRight).toBe("true");
+    expect(Number.parseFloat(tableInfo.afterWidth)).toBeGreaterThanOrEqual(40);
     await page.evaluate(() => {
       const wrap = document.querySelector<HTMLElement>(".gateway-usage-table-wrap")!;
       wrap.scrollLeft = 80;
@@ -475,47 +501,92 @@ test("admin primary tabs show scroll fade hints and scroll active tab into view 
   page,
 }) => {
   const viewport = page.viewportSize()!;
-  test.skip(viewport.width > 780, "Mobile tab overflow check runs on narrow viewports");
-
   await mountAdminFixture(page);
   await page.goto("/app/admin");
   await expect(page.locator(".page-tabs")).toBeVisible();
   await page.waitForTimeout(100);
 
-  const initial = await page.evaluate(() => {
-    const shell = document.querySelector<HTMLElement>(".page-tabs-shell")!;
-    const nav = shell.querySelector<HTMLElement>(".page-tabs")!;
-    return {
-      overflow: nav.scrollWidth - nav.clientWidth,
-      canScrollLeft: shell.dataset.canScrollLeft,
-      canScrollRight: shell.dataset.canScrollRight,
-    };
-  });
-  expect(initial.overflow).toBeGreaterThan(2);
-  expect(initial.canScrollLeft).toBe("false");
-  expect(initial.canScrollRight).toBe("true");
+  if (viewport.width >= 1024) {
+    const desktopTabs = await page.evaluate(() => {
+      const shell = document.querySelector<HTMLElement>(".page-tabs-shell")!;
+      const nav = shell.querySelector<HTMLElement>(".page-tabs")!;
+      return {
+        overflow: nav.scrollWidth - nav.clientWidth,
+        canScrollLeft: shell.dataset.canScrollLeft,
+        canScrollRight: shell.dataset.canScrollRight,
+      };
+    });
+    expect(desktopTabs.overflow).toBeLessThanOrEqual(1);
+    expect(desktopTabs.canScrollLeft).toBe("false");
+    expect(desktopTabs.canScrollRight).toBe("false");
+    await expect(page.locator(".page-tabs-scroll-btn")).toHaveCount(0);
+    return;
+  }
 
-  await page.goto("/app/admin/announcements");
-  await expect(page.locator('.page-tabs a[aria-current="page"]')).toBeVisible();
-  await page.waitForTimeout(100);
+  for (const width of [viewport.width, 360]) {
+    if (width !== viewport.width) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto("/app/admin");
+      await expect(page.locator(".page-tabs")).toBeVisible();
+      await page.waitForTimeout(100);
+    }
 
-  const lastTab = await page.evaluate(() => {
-    const shell = document.querySelector<HTMLElement>(".page-tabs-shell")!;
-    const nav = shell.querySelector<HTMLElement>(".page-tabs")!;
-    const active = nav.querySelector<HTMLElement>('a[aria-current="page"]')!;
-    const nRect = nav.getBoundingClientRect();
-    const aRect = active.getBoundingClientRect();
-    return {
-      canScrollLeft: shell.dataset.canScrollLeft,
-      activeLeft: aRect.left,
-      activeRight: aRect.right,
-      navLeft: nRect.left,
-      navRight: nRect.right,
-    };
-  });
-  expect(lastTab.canScrollLeft).toBe("true");
-  expect(lastTab.activeLeft).toBeGreaterThanOrEqual(lastTab.navLeft - 1);
-  expect(lastTab.activeRight).toBeLessThanOrEqual(lastTab.navRight + 1);
+    const initial = await page.evaluate(() => {
+      const shell = document.querySelector<HTMLElement>(".page-tabs-shell")!;
+      const nav = shell.querySelector<HTMLElement>(".page-tabs")!;
+      return {
+        overflow: nav.scrollWidth - nav.clientWidth,
+        canScrollLeft: shell.dataset.canScrollLeft,
+        canScrollRight: shell.dataset.canScrollRight,
+        afterWidth: getComputedStyle(shell, "::after").width,
+      };
+    });
+    expect(initial.overflow).toBeGreaterThan(2);
+    expect(initial.canScrollLeft).toBe("false");
+    expect(initial.canScrollRight).toBe("true");
+    expect(Number.parseFloat(initial.afterWidth)).toBeGreaterThanOrEqual(44);
+
+    const rightBtn = page.getByRole("button", { name: "向右滚动标签" });
+    const leftBtn = page.getByRole("button", { name: "向左滚动标签" });
+    await expect(rightBtn).toBeVisible();
+    await expect(leftBtn).toHaveCount(0);
+    const rightBox = await rightBtn.boundingBox();
+    expect(rightBox).not.toBeNull();
+    expect(rightBox!.width).toBeGreaterThanOrEqual(28);
+    expect(rightBox!.height).toBeGreaterThanOrEqual(28);
+    expect(rightBox!.x + rightBox!.width).toBeLessThanOrEqual(width + 1);
+
+    await rightBtn.click();
+    await expect
+      .poll(async () =>
+        page.evaluate(() => document.querySelector<HTMLElement>(".page-tabs")!.scrollLeft),
+      )
+      .toBeGreaterThan(40);
+    await expect(leftBtn).toBeVisible();
+
+    await page.goto("/app/admin/announcements");
+    await expect(page.locator('.page-tabs a[aria-current="page"]')).toBeVisible();
+    await page.waitForTimeout(100);
+
+    const lastTab = await page.evaluate(() => {
+      const shell = document.querySelector<HTMLElement>(".page-tabs-shell")!;
+      const nav = shell.querySelector<HTMLElement>(".page-tabs")!;
+      const active = nav.querySelector<HTMLElement>('a[aria-current="page"]')!;
+      const nRect = nav.getBoundingClientRect();
+      const aRect = active.getBoundingClientRect();
+      return {
+        canScrollLeft: shell.dataset.canScrollLeft,
+        activeLeft: aRect.left,
+        activeRight: aRect.right,
+        navLeft: nRect.left,
+        navRight: nRect.right,
+      };
+    });
+    expect(lastTab.canScrollLeft).toBe("true");
+    expect(lastTab.activeLeft).toBeGreaterThanOrEqual(lastTab.navLeft - 1);
+    expect(lastTab.activeRight).toBeLessThanOrEqual(lastTab.navRight + 1);
+    await expect(leftBtn).toBeVisible();
+  }
 });
 
 test("multi-select mode hides jump-latest floating pill until exited", async ({ page }) => {
