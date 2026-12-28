@@ -29,12 +29,15 @@ type UserRepository interface {
 	LockHumanForUpdate(ctx context.Context, userID string) (passwordHash string, found bool, err error)
 	LockHumanByEmailForUpdate(ctx context.Context, email string) (userID string, found bool, err error)
 	LockUsersForAdminReset(ctx context.Context, adminID, targetID string) (adminFound, adminEnabled bool, adminKind, adminRole string, targetFound bool, err error)
+	GetPrincipalAuthState(ctx context.Context, userID string) (found, active bool, kind, role string, err error)
+	GetActiveHumanPasswordHash(ctx context.Context, userID string) (passwordHash string, found bool, err error)
 	GetActiveHumanPlatformRole(ctx context.Context, userID string) (role string, found bool, err error)
 	UpdateDisplayName(ctx context.Context, userID, displayName string) (User, error)
 	UpdateStatus(ctx context.Context, userID string, status UserStatus) (User, error)
 	SetAvatar(ctx context.Context, userID, version, mediaType string, content []byte) (User, error)
 	DeleteAvatar(ctx context.Context, userID string) (User, error)
 	GetAvatar(ctx context.Context, userID string) (UserAvatar, bool, error)
+	GetAvatarVersion(ctx context.Context, userID string) (version string, found bool, err error)
 	UpdatePasswordHash(ctx context.Context, userID, passwordHash string) error
 	FindByIDs(ctx context.Context, ids []string) ([]User, error)
 	FindByIDsWithActive(ctx context.Context, ids []string) ([]User, map[string]bool, error)
@@ -64,6 +67,7 @@ type PasswordResetRepository interface {
 	RevokeActiveForUser(ctx context.Context, userID string) error
 	IssuePasswordReset(ctx context.Context, id, userID, tokenHash string, createdBy *string) (PasswordReset, error)
 	InspectActive(ctx context.Context, tokenHash string) (userID, displayName, email string, expiresAt time.Time, found bool, err error)
+	FindActiveResetTarget(ctx context.Context, tokenHash string) (userID, passwordHash string, found bool, err error)
 	FindUserIDByTokenHash(ctx context.Context, tokenHash string) (string, bool, error)
 	LockActiveForUpdate(ctx context.Context, tokenHash, userID string) (resetID string, found bool, err error)
 	MarkPasswordResetUsed(ctx context.Context, resetID string) error

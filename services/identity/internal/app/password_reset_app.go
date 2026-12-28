@@ -41,30 +41,45 @@ func (s *Service) issuePasswordReset(ctx context.Context, userID string, created
 	return reset, token, err
 }
 
-// AdminUsers returns a paginated list of active human accounts for an administrator.
+// AdminUsers returns a paginated list of active human accounts for an administrator
+// without acquiring write row locks on the administrator or session rows.
 func (s *Service) AdminUsers(ctx context.Context, adminID, sessionToken, cursor string, limit int, query string) (domain.AdminUserPage, error) {
 	page := domain.AdminUserPage{Users: []domain.User{}}
 	afterID, normLimit, normQuery, pattern, err := domain.ValidateAdminUsersQuery(cursor, limit, query)
 	if err != nil {
 		return page, err
 	}
-	err = s.Tx.WithinTx(ctx, func(txCtx context.Context) error {
-		if lockErr := s.lockResetAdmin(txCtx, adminID, sessionToken, adminID); lockErr != nil {
-			return lockErr
-		}
-		users, listErr := s.Users.ListAdminHumans(txCtx, afterID, normQuery, pattern, normLimit+1)
-		if listErr != nil {
-			return listErr
-		}
-		if len(users) > normLimit {
-			page.Users = users[:normLimit]
-			page.Cursor = domain.EncodeUsersCursor(page.Users[normLimit-1].ID)
-		} else {
-			page.Users = users
-		}
-		return nil
-	})
-	return page, err
+	adminFound, adminActive, adminKind, adminRole, err := s.Users.GetPrincipalAuthState(ctx, adminID)
+	if err != nil {
+		return page, err
+	}
+	if !adminFound || !adminActive {
+		return page, domain.ErrSessionExpiredOrRevoked()
+	}
+	if adminKind != "human" || adminRole != "admin" {
+		return page, domain.ErrAdminPermissionRequired()
+	}
+	if len(sessionToken) != 64 {
+		return page, domain.ErrUnauthenticatedSignIn()
+	}
+	sess, sessFound, err := s.Sessions.FindActiveHumanSession(ctx, s.Tokens.HashToken(sessionToken))
+	if err != nil {
+		return page, err
+	}
+	if !sessFound || sess.User.ID != adminID {
+		return page, domain.ErrSessionExpiredOrRevoked()
+	}
+	users, err := s.Users.ListAdminHumans(ctx, afterID, normQuery, pattern, normLimit+1)
+	if err != nil {
+		return page, err
+	}
+	if len(users) > normLimit {
+		page.Users = users[:normLimit]
+		page.Cursor = domain.EncodeUsersCursor(page.Users[normLimit-1].ID)
+	} else {
+		page.Users = users
+	}
+	return page, nil
 }
 
 // CreatePasswordResetLink issues a single-use 1-hour password reset link on behalf of an administrator.
@@ -145,18 +160,29 @@ func (s *Service) InspectPasswordReset(ctx context.Context, token string) (domai
 	}, nil
 }
 
-// ResetPassword redeems a password reset link, rotates the user's password, and revokes all active sessions.
+// ResetPassword redeems a password reset link, rotates the user's password, and revokes all active sessions,
+// executing expensive bcrypt verification and hashing outside the row-locking transaction.
 func (s *Service) ResetPassword(ctx context.Context, token, newPassword string) error {
 	if err := domain.ValidateResetTokenFormat(token); err != nil {
 		return err
 	}
 	hash := s.Tokens.HashToken(token)
-	userID, found, err := s.PasswordResets.FindUserIDByTokenHash(ctx, hash)
+	userID, snapshotHash, found, err := s.PasswordResets.FindActiveResetTarget(ctx, hash)
 	if err != nil {
 		return err
 	}
 	if !found {
 		return domain.ErrInvalidResetLink()
+	}
+	if err := domain.ValidatePassword(newPassword); err != nil {
+		return err
+	}
+	if s.Passwords.Compare(snapshotHash, newPassword) == nil {
+		return domain.ErrPasswordUnchanged()
+	}
+	nextHash, err := s.Passwords.Hash(newPassword)
+	if err != nil {
+		return err
 	}
 	return s.Tx.WithinTx(ctx, func(txCtx context.Context) error {
 		currentHash, userFound, lockErr := s.Users.LockHumanForUpdate(txCtx, userID)
@@ -173,15 +199,8 @@ func (s *Service) ResetPassword(ctx context.Context, token, newPassword string) 
 		if !resetFound {
 			return domain.ErrInvalidResetLink()
 		}
-		if err := domain.ValidatePassword(newPassword); err != nil {
-			return err
-		}
-		if s.Passwords.Compare(currentHash, newPassword) == nil {
+		if currentHash != snapshotHash && s.Passwords.Compare(currentHash, newPassword) == nil {
 			return domain.ErrPasswordUnchanged()
-		}
-		nextHash, hashErr := s.Passwords.Hash(newPassword)
-		if hashErr != nil {
-			return hashErr
 		}
 		if err := s.Users.UpdatePasswordHash(txCtx, userID, nextHash); err != nil {
 			return err

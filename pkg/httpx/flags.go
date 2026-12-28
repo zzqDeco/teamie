@@ -3,8 +3,10 @@ package httpx
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"strings"
+	"sync"
 )
 
 // Snapshot represents a loaded feature-flag configuration snapshot.
@@ -36,39 +38,116 @@ var defaultEnabledWhenOmitted = map[string]bool{
 	"im.push.web":              true,
 }
 
-// Load reads and intersects the feature-flag file with Implemented capabilities, failing closed on error.
-func (f Flags) Load() Snapshot {
-	s := Snapshot{Revision: "default-v1", Flags: map[string]bool{}}
+type cachedFlagsEntry struct {
+	info           os.FileInfo
+	modTimeNano    int64
+	size           int64
+	revision       string
+	immutableFlags map[string]bool
+}
+
+const maxCachedFlagPaths = 64
+
+var (
+	defaultImmutableFlags = buildDefaultFlags()
+	closedImmutableFlags  = buildClosedFlags()
+
+	flagsCacheMu sync.RWMutex
+	flagsCache   = map[string]cachedFlagsEntry{}
+)
+
+func buildDefaultFlags() map[string]bool {
+	out := make(map[string]bool, len(Implemented))
 	for k, v := range Implemented {
-		s.Flags[k] = v && k != "auth.public_signup" && !strings.HasPrefix(k, "agents.")
+		out[k] = v && k != "auth.public_signup" && !strings.HasPrefix(k, "agents.")
 	}
+	return out
+}
+
+func buildClosedFlags() map[string]bool {
+	out := make(map[string]bool, len(Implemented))
+	for k := range Implemented {
+		out[k] = false
+	}
+	return out
+}
+
+func (f Flags) loadImmutable() (string, map[string]bool) {
 	if f.Path == "" {
-		return s
+		return "default-v1", defaultImmutableFlags
 	}
-	b, err := os.ReadFile(f.Path)
+	info, err := os.Stat(f.Path)
+	if err != nil {
+		flagsCacheMu.Lock()
+		delete(flagsCache, f.Path)
+		flagsCacheMu.Unlock()
+		return "invalid-flags", closedImmutableFlags
+	}
+	modNano := info.ModTime().UnixNano()
+	size := info.Size()
+
+	flagsCacheMu.RLock()
+	entry, ok := flagsCache[f.Path]
+	flagsCacheMu.RUnlock()
+	if ok && os.SameFile(entry.info, info) && entry.modTimeNano == modNano && entry.size == size {
+		return entry.revision, entry.immutableFlags
+	}
+
+	b, readErr := os.ReadFile(f.Path)
 	var requested Snapshot
-	if err != nil || json.Unmarshal(b, &requested) != nil || requested.Revision == "" || requested.Flags == nil {
-		for k := range s.Flags {
-			s.Flags[k] = false
-		}
-		s.Revision = "invalid-flags"
-		return s
+	if readErr != nil || json.Unmarshal(b, &requested) != nil || requested.Revision == "" || requested.Flags == nil {
+		flagsCacheMu.Lock()
+		delete(flagsCache, f.Path)
+		flagsCacheMu.Unlock()
+		return "invalid-flags", closedImmutableFlags
 	}
-	s.Revision = requested.Revision
+	resolved := make(map[string]bool, len(Implemented))
 	for k, v := range Implemented {
 		flagVal, present := requested.Flags[k]
 		if !present && defaultEnabledWhenOmitted[k] {
 			flagVal = true
 		}
-		s.Flags[k] = v && flagVal
+		resolved[k] = v && flagVal
 	}
-	return s
+
+	flagsCacheMu.Lock()
+	if len(flagsCache) >= maxCachedFlagPaths {
+		clear(flagsCache)
+	}
+	flagsCache[f.Path] = cachedFlagsEntry{
+		info:           info,
+		modTimeNano:    modNano,
+		size:           size,
+		revision:       requested.Revision,
+		immutableFlags: resolved,
+	}
+	flagsCacheMu.Unlock()
+	return requested.Revision, resolved
+}
+
+// Load reads and intersects the feature-flag file with Implemented capabilities, failing closed on error.
+// The returned Flags map is always a fresh copy safe for callers to mutate.
+func (f Flags) Load() Snapshot {
+	rev, flags := f.loadImmutable()
+	return Snapshot{
+		Revision: rev,
+		Flags:    maps.Clone(flags),
+	}
+}
+
+// Enabled checks whether a single capability flag is enabled without allocating a snapshot copy.
+func (f Flags) Enabled(key string) bool {
+	_, flags := f.loadImmutable()
+	return flags[key]
 }
 
 // Validate checks that a configured FEATURE_FLAGS_FILE can be loaded cleanly.
 func (f Flags) Validate() error {
-	if f.Path != "" && f.Load().Revision == "invalid-flags" {
-		return fmt.Errorf("FEATURE_FLAGS_FILE is missing or invalid")
+	if f.Path != "" {
+		rev, _ := f.loadImmutable()
+		if rev == "invalid-flags" {
+			return fmt.Errorf("FEATURE_FLAGS_FILE is missing or invalid")
+		}
 	}
 	return nil
 }

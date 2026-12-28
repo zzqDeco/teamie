@@ -67,6 +67,7 @@ type WorkspaceRepository interface {
 // ConversationRepository defines persistence operations for conversations and sync streams.
 type ConversationRepository interface {
 	ListAuthorizedConversationIDs(ctx context.Context, userID, workspaceID string) ([]string, error)
+	ListAuthorizedConversations(ctx context.Context, userID, workspaceID string) ([]Conversation, error)
 	ConversationAccess(ctx context.Context, conversationID, userID string) (Conversation, error)
 	GetConversationScope(ctx context.Context, conversationID, userID string) (workspaceID string, workspaceOwnerID string, convType string, allowed bool, err error)
 	LockConversation(ctx context.Context, conversationID, userID string) (Conversation, error)
@@ -99,6 +100,7 @@ type ConversationRepository interface {
 	EnsureAndLockSyncHeads(ctx context.Context, userIDs []string) error
 	Fanout(ctx context.Context, userIDs []string, event Event) error
 	QuerySyncEvents(ctx context.Context, userID string, afterID, upToID int64, limit int) ([]Event, int64, error)
+	PruneExpiredSyncEvents(ctx context.Context) (int64, error)
 }
 
 // MembershipRepository defines persistence operations for principal workspace delegation.

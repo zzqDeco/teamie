@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -22,23 +21,7 @@ func (s *Service) ListConversations(ctx context.Context, userID, workspaceID str
 			return nil, domain.ErrWorkspaceUnavailable()
 		}
 	}
-	ids, err := s.Conversations.ListAuthorizedConversationIDs(ctx, userID, workspaceID)
-	if err != nil {
-		return nil, err
-	}
-	out := []domain.Conversation{}
-	for _, id := range ids {
-		c, accessErr := s.Conversations.ConversationAccess(ctx, id, userID)
-		if accessErr != nil {
-			var de *domain.Error
-			if errors.As(accessErr, &de) && de.Status == 404 {
-				continue
-			}
-			return nil, accessErr
-		}
-		out = append(out, c)
-	}
-	return out, nil
+	return s.Conversations.ListAuthorizedConversations(ctx, userID, workspaceID)
 }
 
 // ConversationAccess checks and returns user's access to a conversation.
@@ -55,6 +38,12 @@ func (s *Service) ConversationScope(ctx context.Context, conversationID, userID 
 func (s *Service) Head(ctx context.Context, userID string) (string, error) {
 	n, err := s.Conversations.SyncHead(ctx, userID)
 	return strconv.FormatInt(n, 10), err
+}
+
+// PruneExpiredSyncEvents deletes a bounded batch of sync events older than 30 days
+// strictly below each user's current sync head.
+func (s *Service) PruneExpiredSyncEvents(ctx context.Context) (int64, error) {
+	return s.Conversations.PruneExpiredSyncEvents(ctx)
 }
 
 // Sync returns a bounded page of durable sync events for user after cursor.

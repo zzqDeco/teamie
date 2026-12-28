@@ -56,6 +56,9 @@ var SchemaV14 string
 //go:embed migrations/015_im_management_pins_batch_forward.sql
 var SchemaV15 string
 
+//go:embed migrations/016_im_perf_indexes.sql
+var SchemaV16 string
+
 // Migrate applies all Chat PostgreSQL schema migrations under advisory lock 704102.
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	return postgres.Migrate(ctx, pool, 704102, "chat_schema_migrations", []postgres.Migration{
@@ -74,6 +77,7 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 		{Version: 13, SQL: SchemaV13},
 		{Version: 14, SQL: SchemaV14},
 		{Version: 15, SQL: SchemaV15},
+		{Version: 16, SQL: SchemaV16},
 	})
 }
 

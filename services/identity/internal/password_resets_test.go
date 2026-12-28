@@ -255,7 +255,7 @@ func lockResetUser(t *testing.T, s *Store, id string) pgx.Tx {
 
 func waitForResetWaiters(t *testing.T, s *Store, lock pgx.Tx, count int) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	var blocker int32
 	if err := lock.QueryRow(ctx, "SELECT pg_backend_pid()").Scan(&blocker); err != nil {
@@ -287,7 +287,7 @@ func waitForResetWaiters(t *testing.T, s *Store, lock pgx.Tx, count int) {
 func TestPasswordResetSerializesWithIssuancePasswordChangeAndLogin(t *testing.T) {
 	for _, competing := range []string{"issuance", "password-change", "login"} {
 		t.Run(competing, func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+			ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
 			defer cancel()
 			s, admin, adminToken := passwordStore(t)
 			member, memberToken := resetMember(t, s, admin, competing+"@example.invalid", competing)

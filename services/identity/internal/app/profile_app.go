@@ -78,3 +78,18 @@ func (s *Service) GetAvatar(ctx context.Context, userID string) (domain.UserAvat
 	}
 	return av, nil
 }
+
+// GetAvatarVersion loads only a user's active avatar version without fetching image bytes.
+func (s *Service) GetAvatarVersion(ctx context.Context, userID string) (string, error) {
+	if !domain.BoundedString(userID, 1, 128) {
+		return "", domain.ErrAvatarNotFound()
+	}
+	ver, found, err := s.Users.GetAvatarVersion(ctx, userID)
+	if err != nil {
+		return "", err
+	}
+	if !found {
+		return "", domain.ErrAvatarNotFound()
+	}
+	return ver, nil
+}

@@ -13,7 +13,7 @@ func New(f httpx.Flags) Adapter {
 }
 
 func (a Adapter) Enabled(key string) bool {
-	return a.Flags.Load().Flags[key]
+	return a.Flags.Enabled(key)
 }
 
 func (a Adapter) Snapshot() (string, map[string]bool) {

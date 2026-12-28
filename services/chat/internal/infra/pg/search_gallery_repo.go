@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/jackc/pgx/v5"
 	"teamie/services/chat/internal/domain"
 )
 
@@ -24,6 +25,20 @@ func escapeLikePattern(term string) string {
 	}
 	b.WriteByte('%')
 	return b.String()
+}
+
+// messageTextMatchSQL builds an index-friendly substring predicate for messages,
+// forwarded snapshots, bundle titles, and normalized bundle items. When useConcatTrgm
+// is true (>= 3 runes), it prefixes the per-field check with the messages_search_trgm_idx
+// expression so PostgreSQL can use the GIN trigram index while still rejecting cross-boundary matches.
+func messageTextMatchSQL(msgExpr, likeArg string, useConcatTrgm bool) string {
+	bodyAndForward := fmt.Sprintf("(lower(%s.body) LIKE %s ESCAPE '\\' OR lower(COALESCE(%s.forwarded->>'body','')) LIKE %s ESCAPE '\\')", msgExpr, likeArg, msgExpr, likeArg)
+	if useConcatTrgm {
+		bodyAndForward = fmt.Sprintf("(lower(%s.body || ' ' || COALESCE(%s.forwarded->>'body', '')) LIKE %s ESCAPE '\\' AND %s)", msgExpr, msgExpr, likeArg, bodyAndForward)
+	}
+	bundleTitle := fmt.Sprintf("(%s.forwarded_bundle IS NOT NULL AND (%s.forwarded_bundle->>'title') ILIKE %s ESCAPE '\\')", msgExpr, msgExpr, likeArg)
+	bundleItems := fmt.Sprintf("EXISTS(SELECT 1 FROM forwarded_bundle_items fbi WHERE fbi.message_id=%s.id AND ((fbi.body <> '' AND lower(fbi.body) LIKE %s ESCAPE '\\') OR lower(COALESCE(fbi.nested_forwarded->>'body','')) LIKE %s ESCAPE '\\'))", msgExpr, likeArg, likeArg)
+	return fmt.Sprintf("(%s OR %s OR %s)", bodyAndForward, bundleTitle, bundleItems)
 }
 
 const (
@@ -110,34 +125,24 @@ func appendGlobalSearchFilters(conds *[]string, args *[]any, q domain.GlobalSear
 	}
 	for _, term := range q.Terms {
 		lowerTerm := strings.ToLower(term)
-		rawArg := nextArg(lowerTerm)
-		bundleTextPred := fmt.Sprintf("(strpos(lower(COALESCE(m.forwarded_bundle->>'title','')),%s)>0 OR EXISTS(SELECT 1 FROM forwarded_bundle_items fbi WHERE fbi.message_id=m.id AND (strpos(lower(fbi.body),%s)>0 OR strpos(lower(COALESCE(fbi.nested_forwarded->>'body','')),%s)>0)))", rawArg, rawArg, rawArg)
+		likeArg := nextArg(escapeLikePattern(lowerTerm))
+		useConcatTrgm := utf8.RuneCountInString(lowerTerm) >= 3
+		textPred := messageTextMatchSQL("m", likeArg, useConcatTrgm)
 		if q.HasFiles {
 			if filePred != "" {
 				*conds = append(*conds, fmt.Sprintf(
-					"(strpos(lower(m.body),%s)>0 OR strpos(lower(COALESCE(m.forwarded->>'body','')),%s)>0 OR %s OR EXISTS(SELECT 1 FROM jsonb_array_elements(m.attachments||COALESCE(m.forwarded->'attachments','[]'::jsonb)) AS file WHERE (%s) AND strpos(lower(file->>'filename'),%s)>0) OR EXISTS(SELECT 1 FROM attachments a WHERE a.message_id=m.id AND a.conversation_id=m.conversation_id AND (%s) AND strpos(lower(a.filename),%s)>0))",
-					rawArg, rawArg, bundleTextPred, filePred, rawArg, attRowPred, rawArg,
+					"(%s OR EXISTS(SELECT 1 FROM jsonb_array_elements(m.attachments||COALESCE(m.forwarded->'attachments','[]'::jsonb)) AS file WHERE (%s) AND lower(file->>'filename') LIKE %s ESCAPE '\\') OR EXISTS(SELECT 1 FROM attachments a WHERE a.message_id=m.id AND a.message_id IS NOT NULL AND a.conversation_id=m.conversation_id AND (%s) AND lower(a.filename) LIKE %s ESCAPE '\\'))",
+					textPred, filePred, likeArg, attRowPred, likeArg,
 				))
 			} else {
 				*conds = append(*conds, fmt.Sprintf(
-					"(strpos(lower(m.body),%s)>0 OR strpos(lower(COALESCE(m.forwarded->>'body','')),%s)>0 OR %s OR EXISTS(SELECT 1 FROM jsonb_array_elements(m.attachments||COALESCE(m.forwarded->'attachments','[]'::jsonb)) AS file WHERE strpos(lower(file->>'filename'),%s)>0) OR EXISTS(SELECT 1 FROM attachments a WHERE a.message_id=m.id AND a.conversation_id=m.conversation_id AND strpos(lower(a.filename),%s)>0))",
-					rawArg, rawArg, bundleTextPred, rawArg, rawArg,
+					"(%s OR EXISTS(SELECT 1 FROM jsonb_array_elements(m.attachments||COALESCE(m.forwarded->'attachments','[]'::jsonb)) AS file WHERE lower(file->>'filename') LIKE %s ESCAPE '\\') OR EXISTS(SELECT 1 FROM attachments a WHERE a.message_id=m.id AND a.message_id IS NOT NULL AND a.conversation_id=m.conversation_id AND lower(a.filename) LIKE %s ESCAPE '\\'))",
+					textPred, likeArg, likeArg,
 				))
 			}
 			continue
 		}
-		if utf8.RuneCountInString(lowerTerm) >= 3 {
-			likeArg := nextArg(escapeLikePattern(lowerTerm))
-			*conds = append(*conds, fmt.Sprintf(
-				"((lower(m.body || ' ' || COALESCE(m.forwarded->>'body', '')) LIKE %s ESCAPE '\\' AND (strpos(lower(m.body),%s)>0 OR strpos(lower(COALESCE(m.forwarded->>'body','')),%s)>0)) OR strpos(lower(COALESCE(m.forwarded_bundle->>'title','')),%s)>0 OR EXISTS(SELECT 1 FROM forwarded_bundle_items fbi WHERE fbi.message_id=m.id AND ((lower(fbi.body) LIKE %s ESCAPE '\\' AND strpos(lower(fbi.body),%s)>0) OR strpos(lower(COALESCE(fbi.nested_forwarded->>'body','')),%s)>0)))",
-				likeArg, rawArg, rawArg, rawArg, likeArg, rawArg, rawArg,
-			))
-		} else {
-			*conds = append(*conds, fmt.Sprintf(
-				"(strpos(lower(m.body),%s)>0 OR strpos(lower(COALESCE(m.forwarded->>'body','')),%s)>0 OR %s)",
-				rawArg, rawArg, bundleTextPred,
-			))
-		}
+		*conds = append(*conds, textPred)
 	}
 }
 
@@ -263,7 +268,12 @@ func (r *Repository) ListConversationAttachments(ctx context.Context, conversati
 		cursorSeq = q.Cursor.Seq
 		cursorID = q.Cursor.ID
 	}
-	rows, err := r.DB.Conn(ctx).Query(ctx, `
+	var (
+		rows pgx.Rows
+		err  error
+	)
+	if q.Query == "" {
+		rows, err = r.DB.Conn(ctx).Query(ctx, `
 SELECT
   a.id, a.filename, a.media_type, a.size_bytes, a.sha256, a.image_width, a.image_height,
   m.id, m.seq, m.sender_id, m.sender_name, m.sender_kind, m.created_at,
@@ -279,11 +289,34 @@ WHERE a.conversation_id=$1
     OR ($2::text='image' AND (a.image_width IS NOT NULL OR a.media_type IN ('image/png','image/jpeg','image/gif','image/webp')))
     OR ($2::text='file' AND a.image_width IS NULL AND a.media_type NOT IN ('image/png','image/jpeg','image/gif','image/webp'))
   )
-  AND ($3::text='' OR strpos(lower(a.filename),lower($3))>0)
+  AND ($3::bigint=0 OR (m.seq,a.id)<($3,$4::text))
+ORDER BY m.seq DESC, a.id DESC
+LIMIT $5
+`, conversationID, q.Kind, cursorSeq, cursorID, limit)
+	} else {
+		likePattern := escapeLikePattern(strings.ToLower(q.Query))
+		rows, err = r.DB.Conn(ctx).Query(ctx, `
+SELECT
+  a.id, a.filename, a.media_type, a.size_bytes, a.sha256, a.image_width, a.image_height,
+  m.id, m.seq, m.sender_id, m.sender_name, m.sender_kind, m.created_at,
+  (a.copied_from IS NOT NULL) AS is_forwarded
+FROM attachments a
+JOIN messages m ON m.id=a.message_id
+WHERE a.conversation_id=$1
+  AND a.message_id IS NOT NULL
+  AND m.conversation_id=$1
+  AND m.retracted_at IS NULL
+  AND (
+    $2::text='all'
+    OR ($2::text='image' AND (a.image_width IS NOT NULL OR a.media_type IN ('image/png','image/jpeg','image/gif','image/webp')))
+    OR ($2::text='file' AND a.image_width IS NULL AND a.media_type NOT IN ('image/png','image/jpeg','image/gif','image/webp'))
+  )
+  AND lower(a.filename) LIKE $3 ESCAPE '\'
   AND ($4::bigint=0 OR (m.seq,a.id)<($4,$5::text))
 ORDER BY m.seq DESC, a.id DESC
 LIMIT $6
-`, conversationID, q.Kind, q.Query, cursorSeq, cursorID, limit)
+`, conversationID, q.Kind, likePattern, cursorSeq, cursorID, limit)
+	}
 	if err != nil {
 		return nil, err
 	}

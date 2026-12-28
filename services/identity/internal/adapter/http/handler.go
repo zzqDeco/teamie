@@ -470,9 +470,44 @@ func (a *Adapter) uploadAvatarHTTP(w http.ResponseWriter, r *http.Request, ctx c
 	return nil
 }
 
+func etagMatches(headerValue, etag string) bool {
+	for _, part := range strings.Split(headerValue, ",") {
+		tag := strings.TrimSpace(part)
+		if tag == "*" || tag == etag || strings.TrimPrefix(tag, "W/") == etag {
+			return true
+		}
+	}
+	return false
+}
+
+func writeAvatarHeaders(w http.ResponseWriter, r *http.Request, version, etag string) {
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'")
+	w.Header().Set("ETag", etag)
+	if r.URL.Query().Get("v") == version {
+		w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	} else {
+		w.Header().Set("Cache-Control", "private, no-cache")
+	}
+}
+
 func (a *Adapter) getUserAvatarHTTP(w http.ResponseWriter, r *http.Request, ctx context.Context, _ httpx.Session) error {
 	if r.Header.Get("Sec-Fetch-Site") == "cross-site" {
 		return httpx.Err(http.StatusForbidden, "untrusted_origin", "Untrusted request origin")
+	}
+	targetID := r.PathValue("id")
+	if ifNoneMatch := strings.TrimSpace(r.Header.Get("If-None-Match")); ifNoneMatch != "" {
+		ver, err := a.App.GetAvatarVersion(ctx, targetID)
+		if err != nil {
+			w.Header().Set("Cache-Control", "no-store")
+			return err
+		}
+		etag := `"` + ver + `"`
+		if etagMatches(ifNoneMatch, etag) {
+			writeAvatarHeaders(w, r, ver, etag)
+			w.WriteHeader(http.StatusNotModified)
+			return nil
+		}
 	}
 	waitCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
@@ -483,21 +518,14 @@ func (a *Adapter) getUserAvatarHTTP(w http.ResponseWriter, r *http.Request, ctx 
 		w.Header().Set("Retry-After", "1")
 		return httpx.Err(http.StatusTooManyRequests, "avatar_busy", "Avatar downloads are temporarily busy")
 	}
-	av, err := a.App.GetAvatar(ctx, r.PathValue("id"))
+	av, err := a.App.GetAvatar(ctx, targetID)
 	if err != nil {
 		w.Header().Set("Cache-Control", "no-store")
 		return err
 	}
 	etag := `"` + av.Version + `"`
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'")
-	w.Header().Set("ETag", etag)
-	if r.URL.Query().Get("v") == av.Version {
-		w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
-	} else {
-		w.Header().Set("Cache-Control", "private, no-cache")
-	}
-	if r.Header.Get("If-None-Match") == etag {
+	writeAvatarHeaders(w, r, av.Version, etag)
+	if etagMatches(r.Header.Get("If-None-Match"), etag) {
 		w.WriteHeader(http.StatusNotModified)
 		return nil
 	}

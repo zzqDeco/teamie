@@ -86,3 +86,62 @@ func TestDefaultFeatureFlagsEnableIMCollaborationCapabilities(t *testing.T) {
 		}
 	}
 }
+
+func TestFlagsCacheIsolatesMutationsAndFailsClosedOnChangeOrDelete(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "flags.json")
+	if err := os.WriteFile(path, []byte(`{"revision":"v1","flags":{"im.dm.create":true,"im.group.create":true}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	f := Flags{Path: path}
+
+	// Mutating the returned Load() map must never corrupt cached state or Enabled().
+	snap := f.Load()
+	if !snap.Flags["im.dm.create"] || !f.Enabled("im.dm.create") {
+		t.Fatal("expected im.dm.create to be enabled initially")
+	}
+	snap.Flags["im.dm.create"] = false
+	if !f.Load().Flags["im.dm.create"] || !f.Enabled("im.dm.create") {
+		t.Fatal("mutating Load().Flags corrupted cached flag state")
+	}
+
+	// Built-in default snapshot must also clone on Load().
+	defSnap := (Flags{}).Load()
+	defSnap.Flags["im.dm.create"] = false
+	if !(Flags{}).Load().Flags["im.dm.create"] || !(Flags{}).Enabled("im.dm.create") {
+		t.Fatal("mutating default Load().Flags corrupted built-in default state")
+	}
+
+	// Atomic file replacement (same size possible, new inode) must reload immediately.
+	tmpPath := path + ".next"
+	if err := os.WriteFile(tmpPath, []byte(`{"revision":"v2","flags":{"im.dm.create":false,"im.group.create":true}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(tmpPath, path); err != nil {
+		t.Fatal(err)
+	}
+	if f.Enabled("im.dm.create") || f.Load().Revision != "v2" {
+		t.Fatalf("expected atomic rename reload to v2 with im.dm.create=false, got rev=%q enabled=%v", f.Load().Revision, f.Enabled("im.dm.create"))
+	}
+
+	// Corrupting the file must immediately fail closed.
+	if err := os.WriteFile(path, []byte(`{bad json`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if f.Enabled("im.group.create") || f.Load().Revision != "invalid-flags" {
+		t.Fatal("expected corrupted flags file to fail closed immediately")
+	}
+
+	// Deleting the file after a valid load must fail closed immediately.
+	if err := os.WriteFile(path, []byte(`{"revision":"v3","flags":{"im.group.create":true}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if !f.Enabled("im.group.create") {
+		t.Fatal("expected v3 reload to re-enable im.group.create")
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if f.Enabled("im.group.create") || f.Load().Revision != "invalid-flags" {
+		t.Fatal("expected deleted flags file to fail closed immediately")
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -144,9 +145,26 @@ func TestProfileAvatarAndStatusLifecycleHTTPAndRPC(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	condBody, _ := io.ReadAll(condResp.Body)
 	condResp.Body.Close()
-	if condResp.StatusCode != 304 {
-		t.Fatalf("expected 304 Not Modified, got %d", condResp.StatusCode)
+	if condResp.StatusCode != 304 || len(condBody) != 0 {
+		t.Fatalf("expected 304 Not Modified with empty body, got status=%d len=%d", condResp.StatusCode, len(condBody))
+	}
+	if condResp.Header.Get("ETag") != `"`+ver+`"` || condResp.Header.Get("Cache-Control") != "private, max-age=31536000, immutable" {
+		t.Fatalf("unexpected 304 headers: etag=%q cache=%q", condResp.Header.Get("ETag"), condResp.Header.Get("Cache-Control"))
+	}
+
+	// Weak ETag match without ?v returns 304 with private, no-cache.
+	weakReq, _ := http.NewRequest(http.MethodGet, ts.URL+"/api/v1/auth/users/"+adminSess.User.ID+"/avatar", nil)
+	weakReq.AddCookie(&http.Cookie{Name: httpx.CookieName, Value: peerTok})
+	weakReq.Header.Set("If-None-Match", `W/"`+ver+`"`)
+	weakResp, err := http.DefaultClient.Do(weakReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	weakResp.Body.Close()
+	if weakResp.StatusCode != 304 || weakResp.Header.Get("Cache-Control") != "private, no-cache" {
+		t.Fatalf("expected 304 no-cache for weak ETag without ?v, got status=%d cache=%q", weakResp.StatusCode, weakResp.Header.Get("Cache-Control"))
 	}
 
 	// Unauthenticated request returns 401; cross-site request returns 403.
@@ -216,6 +234,14 @@ func TestProfileAvatarAndStatusLifecycleHTTPAndRPC(t *testing.T) {
 	afterDelResp.Body.Close()
 	if afterDelResp.StatusCode != 404 {
 		t.Fatalf("expected 404 after avatar deletion, got %d", afterDelResp.StatusCode)
+	}
+	afterDelCondReq, _ := http.NewRequest(http.MethodGet, ts.URL+"/api/v1/auth/users/"+adminSess.User.ID+"/avatar?v="+ver, nil)
+	afterDelCondReq.AddCookie(&http.Cookie{Name: httpx.CookieName, Value: peerTok})
+	afterDelCondReq.Header.Set("If-None-Match", `"`+ver+`"`)
+	afterDelCondResp, _ := http.DefaultClient.Do(afterDelCondReq)
+	afterDelCondResp.Body.Close()
+	if afterDelCondResp.StatusCode != 404 {
+		t.Fatalf("expected 404 for conditional GET after avatar deletion, got %d", afterDelCondResp.StatusCode)
 	}
 
 	// 6. Verify profile.updated hints fired on avatar upload, status update, and avatar deletion.

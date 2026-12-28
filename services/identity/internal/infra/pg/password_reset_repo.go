@@ -44,6 +44,22 @@ func (r *Repository) InspectActive(ctx context.Context, tokenHash string) (userI
 	return userID, displayName, email, expiresAt, true, nil
 }
 
+func (r *Repository) FindActiveResetTarget(ctx context.Context, tokenHash string) (userID, passwordHash string, found bool, err error) {
+	err = r.DB.Conn(ctx).QueryRow(ctx, `SELECT r.user_id,u.password_hash
+		FROM identity_password_resets r JOIN identity_users u ON u.id=r.user_id
+		WHERE r.token_hash=$1 AND r.used_at IS NULL AND r.revoked_at IS NULL AND r.expires_at>clock_timestamp()
+		AND u.kind='human' AND u.enabled AND u.deleted_at IS NULL`,
+		tokenHash,
+	).Scan(&userID, &passwordHash)
+	if postgres.IsNoRows(err) {
+		return "", "", false, nil
+	}
+	if err != nil {
+		return "", "", false, err
+	}
+	return userID, passwordHash, true, nil
+}
+
 func (r *Repository) FindUserIDByTokenHash(ctx context.Context, tokenHash string) (string, bool, error) {
 	var userID string
 	err := r.DB.Conn(ctx).QueryRow(ctx, "SELECT user_id FROM identity_password_resets WHERE token_hash=$1", tokenHash).Scan(&userID)
