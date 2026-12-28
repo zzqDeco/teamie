@@ -560,7 +560,10 @@ func (a *Adapter) handleWS(w http.ResponseWriter, r *http.Request) {
 			current, err := curSvc.Identity.Validate(ctx, client.Token())
 			if err != nil {
 				cancel()
-				return
+				if isUnauthenticated(err) {
+					return
+				}
+				continue
 			}
 			_ = curSvc.PublishTyping(ctx, a.ActiveClients, current.User, frame.GetConversationId(), frame.GetIsTyping())
 			cancel()
@@ -587,7 +590,10 @@ func (a *Adapter) handleWS(w http.ResponseWriter, r *http.Request) {
 			current, err := curSvc.Identity.Validate(ctx, client.Token())
 			if err != nil {
 				cancel()
-				return
+				if isUnauthenticated(err) {
+					return
+				}
+				continue
 			}
 			_ = curSvc.ReportPresence(ctx, a.ActiveClients, client, current.User, state)
 			cancel()
@@ -656,7 +662,7 @@ func (a *Adapter) writeLoop(client domain.Client, conn *websocket.Conn, queue <-
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			_, err := a.hubService().Identity.Validate(ctx, client.Token())
 			cancel()
-			if err != nil {
+			if err != nil && isUnauthenticated(err) {
 				_ = conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.ClosePolicyViolation, "session expired"), time.Now().Add(time.Second))
 				return
 			}
@@ -666,6 +672,14 @@ func (a *Adapter) writeLoop(client domain.Client, conn *websocket.Conn, queue <-
 			}
 		}
 	}
+}
+
+func isUnauthenticated(err error) bool {
+	if err == nil {
+		return false
+	}
+	var coded interface{ StatusCode() int }
+	return errors.As(err, &coded) && coded.StatusCode() == http.StatusUnauthorized
 }
 
 type typingClientFrame struct {

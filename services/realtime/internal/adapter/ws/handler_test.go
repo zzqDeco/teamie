@@ -954,3 +954,128 @@ func TestDrainSynchronizesAdmissionDuringValidateAndUpgrade(t *testing.T) {
 		}
 	})
 }
+
+type flakyValidator struct {
+	mu      sync.Mutex
+	user    domain.User
+	nextErr error
+	calls   atomic.Int32
+}
+
+func (v *flakyValidator) Validate(_ context.Context, _ string) (domain.Session, error) {
+	v.calls.Add(1)
+	v.mu.Lock()
+	err := v.nextErr
+	u := v.user
+	v.mu.Unlock()
+	if err != nil {
+		return domain.Session{}, err
+	}
+	return domain.Session{User: u, CSRFToken: "csrf"}, nil
+}
+
+func (v *flakyValidator) Ping(context.Context) error { return nil }
+
+func TestTransientIdentity503KeepsWebSocketAliveWhile401ClosesWithPolicyViolation(t *testing.T) {
+	validator := &flakyValidator{
+		user: domain.User{ID: "alice", DisplayName: "Alice", Kind: "human"},
+	}
+	access := &stubAccess{members: []string{"alice", "bob"}}
+	var policy domain.TypingTracker
+	svc := &app.StreamApp{
+		Identity: validator,
+		Chat:     access,
+		Policy:   &policy,
+	}
+	adapter := &Adapter{
+		App:                  svc,
+		Origin:               "https://app.example.test",
+		RevalidationInterval: func() time.Duration { return 30 * time.Millisecond },
+	}
+	svc.Clients = adapter.ActiveClients
+	srv := httptest.NewServer(adapter.Routes())
+	defer srv.Close()
+	defer adapter.CloseAll()
+
+	h := http.Header{
+		"Origin": {"https://app.example.test"},
+		"Cookie": {httpx.CookieName + "=" + strings.Repeat("a", 64)},
+	}
+	conn, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(srv.URL, "http")+"/api/v1/ws", h)
+	if err != nil {
+		t.Fatalf("dial ws: %v", err)
+	}
+	defer conn.Close()
+
+	// Drain initial ready + sync.required frames.
+	readInitialWSFrames(t, conn)
+
+	// Inject transient 503 identity_unavailable and wait past multiple 30ms revalidation ticks + a typing frame.
+	validator.mu.Lock()
+	validator.nextErr = httpx.Err(503, "identity_unavailable", "Identity service is temporarily unavailable")
+	validator.mu.Unlock()
+
+	if err := conn.WriteJSON(map[string]any{"type": "typing", "conversationId": "conv-1", "isTyping": true}); err != nil {
+		t.Fatalf("send typing during 503: %v", err)
+	}
+	beforeCalls := validator.calls.Load()
+	deadline := time.Now().Add(time.Second)
+	for validator.calls.Load() < beforeCalls+2 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if validator.calls.Load() < beforeCalls+2 {
+		t.Fatalf("expected revalidation ticks during 503, calls=%d", validator.calls.Load())
+	}
+
+	// Restore healthy Identity and verify the same WS still receives delivered events (not closed).
+	validator.mu.Lock()
+	validator.nextErr = nil
+	validator.mu.Unlock()
+
+	delivered := make(chan map[string]any, 1)
+	go func() {
+		_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+		for {
+			var frame map[string]any
+			if err := conn.ReadJSON(&frame); err != nil {
+				return
+			}
+			if frame["type"] == "receipts.changed" {
+				delivered <- frame
+				return
+			}
+		}
+	}()
+	svc.Deliver(context.Background(), adapter.ActiveClients(), domain.Event{
+		Type:           "receipts.changed",
+		ConversationID: "conv-1",
+		UserIDs:        []string{"alice"},
+	})
+	select {
+	case frame := <-delivered:
+		if frame["conversationId"] != "conv-1" {
+			t.Fatalf("unexpected receipts.changed frame: %+v", frame)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("WebSocket was closed or failed to deliver after transient 503 recovered")
+	}
+
+	// Now return genuine 401 unauthenticated -> must close with 1008 Policy Violation.
+	validator.mu.Lock()
+	validator.nextErr = httpx.Err(401, "unauthenticated", "Session expired or revoked")
+	validator.mu.Unlock()
+
+	_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	var readErr error
+	for {
+		var frame map[string]any
+		readErr = conn.ReadJSON(&frame)
+		if readErr != nil {
+			break
+		}
+	}
+	var closeErr *websocket.CloseError
+	if !errors.As(readErr, &closeErr) || closeErr.Code != websocket.ClosePolicyViolation {
+		t.Fatalf("expected ClosePolicyViolation (1008) on 401, got %v", readErr)
+	}
+}
