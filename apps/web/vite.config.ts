@@ -4,32 +4,46 @@ import { join } from "node:path";
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath, URL } from "node:url";
+import { collectCorePrecacheAssets } from "./src/pwa/sw-precache.ts";
+import type { BundleChunkInfo } from "./src/pwa/sw-precache.ts";
 
 function stampServiceWorkerVersion() {
   let outDir = "dist";
+  let corePrecacheAssets: string[] | null = null;
   return {
     name: "teamie-stamp-sw-version",
+    enforce: "post" as const,
     configResolved(config: { build: { outDir: string } }) {
       outDir = config.build.outDir;
+    },
+    generateBundle(_options: unknown, bundle: Record<string, BundleChunkInfo>) {
+      corePrecacheAssets = collectCorePrecacheAssets(bundle);
     },
     closeBundle() {
       const swPath = join(outDir, "sw.js");
       if (!existsSync(swPath)) return;
       const hash = createHash("sha256");
       const indexPath = join(outDir, "index.html");
+      let indexHtml = "";
       if (existsSync(indexPath)) {
-        hash.update(readFileSync(indexPath));
+        indexHtml = readFileSync(indexPath, "utf8");
+        hash.update(indexHtml);
       }
       const assetsDir = join(outDir, "assets");
-      const precacheAssets: string[] = [];
+      const allAssets: string[] = [];
       if (existsSync(assetsDir)) {
         for (const name of readdirSync(assetsDir).sort()) {
           hash.update(name);
           if (name.endsWith(".js") || name.endsWith(".css")) {
-            precacheAssets.push(`/assets/${name}`);
+            allAssets.push(`/assets/${name}`);
           }
         }
       }
+      const precacheSet = new Set<string>(corePrecacheAssets ?? allAssets);
+      for (const match of indexHtml.matchAll(/(?:src|href)=["'](\/assets\/[^"']+\.(?:js|css))["']/g)) {
+        precacheSet.add(match[1]);
+      }
+      const precacheAssets = [...precacheSet].sort();
       const version = hash.digest("hex").slice(0, 12);
       const source = readFileSync(swPath, "utf8");
       const stamped = source

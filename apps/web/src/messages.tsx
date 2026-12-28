@@ -7,7 +7,8 @@ import { defaultAttachmentLimits, isWorkspaceOwner as isWsOwner } from "@teamie/
 import type { Conversation, Member, Mention, Message } from "@teamie/api-client";
 import { useAttachmentDraft } from "./attachments";
 import { useAuth } from "./auth";
-import { useChat, useChatState } from "./chat";
+import { useChat } from "./chat";
+import { useAllConversationsWhen, useConversationChatSlice } from "./chat/use-chat-slice";
 import { chatStore, isUserMentioned, pinMessageId, reconcileMessages } from "./store";
 import type { LocalMessage } from "./store";
 import { projectReactionList } from "./reactions";
@@ -49,7 +50,6 @@ import { preferredScrollBehavior } from "./a11y";
 /** How long a located (deep-linked/searched) message stays highlighted. */
 export const LOCATED_HIGHLIGHT_MS = 2500;
 
-const noMessages: LocalMessage[] = [];
 const noMembers: Member[] = [];
 const noMentions: Mention[] = [];
 
@@ -70,11 +70,11 @@ export function ConversationView({
   const uploadsEnabled = !!data?.capabilities["im.attachments.upload"];
   const attachmentBlocked =
     attachments.blocked || (attachments.files.length > 0 && !uploadsEnabled);
-  const snapshot = useChatState();
-  const allMessages = snapshot.messages[conversation.id] || noMessages;
-  const storeConv = snapshot.conversations[conversation.id];
+  const slice = useConversationChatSlice(conversation.id);
+  const allMessages = slice.allMessages;
+  const storeConv = slice.liveConversation;
   const manualUnreadSeq =
-    snapshot.manualUnreadByConversation?.[conversation.id] ||
+    slice.manualUnreadSeq ||
     storeConv?.manualUnreadSeq ||
     conversation.manualUnreadSeq;
   const hasManualUnread = Boolean(manualUnreadSeq && manualUnreadSeq > 0);
@@ -102,13 +102,16 @@ export function ConversationView({
   const locatedScrollSettled = useRef<LocatedScrollState | null>(null);
   const [located, setLocated] = useState<LocalMessage[] | null>(null);
   const [resolvedTargets, setResolvedTargets] = useState<Record<string, Message>>({});
+  const conversationReactions = slice.conversationReactions;
   const messages = useMemo(() => {
     const ids = located ? new Set(located.map((l) => l.id)) : null;
     const base = !located
       ? allMessages
       : reconcileMessages(located, allMessages.filter((m) => ids!.has(m.id)));
-    return projectReactionList(base, snapshot.reactionStates);
-  }, [located, allMessages, snapshot.reactionStates]);
+    return conversationReactions
+      ? projectReactionList(base, { [conversation.id]: conversationReactions })
+      : base;
+  }, [located, allMessages, conversation.id, conversationReactions]);
   const [highlightId, setHighlightId] = useState("");
   const [focusedMessageId, setFocusedMessageId] = useState("");
   const [locating, setLocating] = useState(false);
@@ -164,8 +167,7 @@ export function ConversationView({
     lastRead = useRef(readSeq);
   const userId = user!.id;
   const generation = chatStore.generation;
-  const canReadConversation =
-    snapshot.userId === userId && !!snapshot.conversations[conversation.id];
+  const canReadConversation = slice.userId === userId && !!storeConv;
   const { reply, replyError } = useComposerReply({
     conversationId: conversation.id, initialMessageId, replyToId, userId,
     canReadConversation, allMessages, located,
@@ -189,7 +191,7 @@ export function ConversationView({
   const storeLatestSeq = allMessages.reduce((max, m) => (m.status ? max : Math.max(max, m.seq)), 0);
   const currentLastSeq = Math.max(
     conversation.lastSeq,
-    snapshot.conversations[conversation.id]?.lastSeq ?? 0,
+    storeConv?.lastSeq ?? 0,
     latest,
     storeLatestSeq,
   );
@@ -305,9 +307,10 @@ export function ConversationView({
     conversation.type !== "direct" &&
     (conversation as { kind?: string }).kind !== "dm" &&
     (conversation.type !== "channel" || Boolean(canUseChannelBroadcast));
-  const conversationPins = useMemo(() => snapshot.pinsByConversation?.[conversation.id] || [], [snapshot.pinsByConversation, conversation.id]);
+  const conversationPins = slice.pins;
   const pinnedIdSet = useMemo(() => new Set(conversationPins.map((p) => pinMessageId(p))), [conversationPins]);
-  const savedIdSet = useMemo(() => new Set(snapshot.savedByConversation?.[conversation.id] || []), [snapshot.savedByConversation, conversation.id]);
+  const savedIdSet = useMemo(() => new Set(slice.savedIds), [slice.savedIds]);
+  const forwardConversations = useAllConversationsWhen(Boolean(forwardingMessage || batchForwardMode));
   const latestOwnMessageId = useMemo(() => {
     for (let i = messages.length - 1; i >= 0; i--) {
       const m = messages[i];
@@ -658,7 +661,7 @@ export function ConversationView({
         <ForwardMessageModal
           message={forwardingMessage}
           currentConversation={conversation}
-          conversations={Object.values(snapshot.conversations).length > 0 ? Object.values(snapshot.conversations) : data?.conversations || [conversation]}
+          conversations={forwardConversations.length > 0 ? forwardConversations : data?.conversations || [conversation]}
           members={members} userId={userId} mentionsEnabled={mentionsEnabled}
           allowBroadcastMentions={data?.capabilities["im.mentions.broadcast"] !== false}
           isWorkspaceOwner={Boolean(canUseChannelBroadcast)} allowHereMention={presenceEnabled}
@@ -670,7 +673,7 @@ export function ConversationView({
           initialMode={batchForwardMode}
           messages={selection.selectedMessages}
           currentConversation={conversation}
-          conversations={Object.values(snapshot.conversations).length > 0 ? Object.values(snapshot.conversations) : data?.conversations || [conversation]}
+          conversations={forwardConversations.length > 0 ? forwardConversations : data?.conversations || [conversation]}
           members={members} userId={userId} mentionsEnabled={mentionsEnabled}
           allowBroadcastMentions={data?.capabilities["im.mentions.broadcast"] !== false}
           isWorkspaceOwner={Boolean(canUseChannelBroadcast)} allowHereMention={presenceEnabled}

@@ -1,6 +1,7 @@
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import katex from "katex";
 import type { Mention } from "@teamie/api-client";
+import { getLoadedKatex, loadKatex } from "./katex-loader";
 
 export type ValidMention = {
   index: number;
@@ -174,7 +175,11 @@ export function restoreMentionsText(text: string, ctx: ParseContext): string {
 // LRU avoids re-typesetting repeated formulas across rows and remounts.
 const KATEX_CACHE_LIMIT = 500;
 const katexCache = new Map<string, string>();
-function renderKatex(formula: string, displayMode: boolean): string {
+function renderKatex(
+  katexLib: NonNullable<ReturnType<typeof getLoadedKatex>>,
+  formula: string,
+  displayMode: boolean,
+): string {
   const key = `${displayMode ? "display" : "inline"}\u0000${formula}`;
   const cached = katexCache.get(key);
   if (cached !== undefined) {
@@ -182,7 +187,7 @@ function renderKatex(formula: string, displayMode: boolean): string {
     katexCache.set(key, cached);
     return cached;
   }
-  const html = katex.renderToString(formula, {
+  const html = katexLib.renderToString(formula, {
     displayMode,
     throwOnError: false,
     trust: false,
@@ -196,6 +201,52 @@ function renderKatex(formula: string, displayMode: boolean): string {
   return html;
 }
 
+function LazyMathNode({
+  formula,
+  displayMode,
+}: {
+  formula: string;
+  displayMode: boolean;
+}) {
+  const [loaded, setLoaded] = useState(getLoadedKatex);
+  useEffect(() => {
+    if (loaded) return;
+    let active = true;
+    void loadKatex()
+      .then((lib) => {
+        if (active) setLoaded(() => lib);
+      })
+      .catch(() => {
+        // Keep readable plain formula fallback if chunk load fails offline.
+      });
+    return () => {
+      active = false;
+    };
+  }, [loaded]);
+
+  const className = displayMode
+    ? "markdown-math-display"
+    : "markdown-math-inline";
+  if (!loaded) {
+    return <span className={className}>{formula}</span>;
+  }
+  let html: string | null = null;
+  try {
+    html = renderKatex(loaded, formula.trim(), displayMode);
+  } catch {
+    html = null;
+  }
+  if (html === null) {
+    return <span className="katex-error">{formula}</span>;
+  }
+  return (
+    <span
+      className={className}
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
+  );
+}
+
 export function renderMathNode(
   rawFormula: string,
   displayMode: boolean,
@@ -203,8 +254,12 @@ export function renderMathNode(
 ): ReactNode {
   const formula = restoreMentionsText(rawFormula, ctx);
   const key = ctx.nextKey();
+  const loaded = getLoadedKatex();
+  if (!loaded) {
+    return <LazyMathNode key={key} formula={formula} displayMode={displayMode} />;
+  }
   try {
-    const html = renderKatex(formula.trim(), displayMode);
+    const html = renderKatex(loaded, formula.trim(), displayMode);
     return (
       <span
         key={key}

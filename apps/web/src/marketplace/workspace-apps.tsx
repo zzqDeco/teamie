@@ -84,10 +84,7 @@ export function WorkspaceAppsPanel({
   });
   const developerAppsQuery = useQuery({
     queryKey: ["developerMarketplaceApps", "modal"],
-    queryFn: () =>
-      Promise.resolve()
-        .then(() => api.developerMarketplaceApps())
-        .catch(() => ({ apps: [] as DeveloperMarketplaceApp[] })),
+    queryFn: () => api.developerMarketplaceApps(),
     enabled: canManage,
   });
 

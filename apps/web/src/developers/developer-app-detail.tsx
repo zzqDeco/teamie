@@ -75,11 +75,7 @@ export function DeveloperAppDetail({
 
   const fallbackBootstrap = useQuery({
     queryKey: ["developerBootstrapWorkspaces", user!.id],
-    queryFn: () =>
-      api
-        .bootstrap()
-        .then((res) => res.workspaces)
-        .catch(() => [] as Workspace[]),
+    queryFn: () => api.bootstrap().then((res) => res.workspaces),
     enabled: !workspaces,
   });
 

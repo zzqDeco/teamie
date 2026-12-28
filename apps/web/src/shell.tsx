@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, isWorkspaceOwner } from "@teamie/api-client";
-import type { Member, Workspace } from "@teamie/api-client";
+import type { Agent, Member, Workspace } from "@teamie/api-client";
 import { useAuth } from "./auth";
 import { useChat, useChatState } from "./chat";
 import { errorText } from "./errors";
@@ -37,12 +37,11 @@ import {
   useShellViewportAndFocus,
 } from "./shell-sidebar";
 import { RouteBoundary } from "./route-boundary";
-import { RemoveMemberModal, ShellMembersPane } from "./shell-members-pane";
-import { ConversationGalleryPane } from "./chat/conversation-gallery-pane";
+import { RemoveMemberModal } from "./shell-members-pane";
+import { ShellRightPanes } from "./shell/shell-right-panes";
 import { logoutAndCleanup } from "./logout-cleanup";
 import {
   clearPersistedAppPaneWidth,
-  ConversationAppsPane,
   ConversationAppTabsProvider,
   useConversationAppTabsController,
 } from "./marketplace/conversation-apps";
@@ -66,6 +65,8 @@ import { sortDirectConversations, sortWorkspaceChannels } from "./shell/workspac
 import { WorkspaceManagementModals } from "./workspace-management-modals";
 import type { ChannelLifecycleAction } from "./workspace-management-modals";
 export { parseInviteCode, clearPersistedShellNav };
+
+const EMPTY_AGENTS: Agent[] = [];
 
 export function Shell() {
   const { user, logout } = useAuth();
@@ -151,7 +152,7 @@ export function Shell() {
   const membersQuery = useQuery({ queryKey: ["members", user!.id, workspace?.id], queryFn: () => api.members(workspace!.id), enabled: !!workspace && !chat.offlineMode, refetchInterval: 60_000 });
   const discoveryAllowed = !!chat.data?.capabilities["agents.discover"];
   const workspaceAgentsQuery = useQuery({ queryKey: ["workspaceAgents", user!.id, workspace?.id], queryFn: () => api.workspaceAgents(workspace!.id), enabled: !!workspace && discoveryAllowed && !chat.offlineMode, refetchInterval: 30_000 });
-  const workspaceAgents = discoveryAllowed ? workspaceAgentsQuery.data?.agents || [] : [];
+  const workspaceAgents = discoveryAllowed ? (workspaceAgentsQuery.data?.agents ?? EMPTY_AGENTS) : EMPTY_AGENTS;
   const presenceAllowed = !!chat.data?.capabilities["im.presence.publish"];
   const workspacePresenceQuery = useQuery({ queryKey: ["workspacePresence", user!.id, workspace?.id], queryFn: () => api.workspacePresence(workspace!.id), enabled: !!workspace && presenceAllowed && !chat.offlineMode, refetchInterval: 60_000 });
   useEffect(() => {
@@ -165,14 +166,17 @@ export function Shell() {
     workspace?.id,
     membersQuery.data?.members,
   );
-  const members: Participant[] = enrichParticipants(
-    cachedOrLiveMembers,
-    workspaceAgents,
+  const members: Participant[] = useMemo(
+    () => enrichParticipants(cachedOrLiveMembers, workspaceAgents),
+    [cachedOrLiveMembers, workspaceAgents],
   );
-  const visibleMembers: Participant[] =
-    conversation && conversation.type !== "channel"
-      ? members.filter((m) => conversation.memberIds.includes(m.userId))
-      : members;
+  const visibleMembers: Participant[] = useMemo(
+    () =>
+      conversation && conversation.type !== "channel"
+        ? members.filter((m) => conversation.memberIds.includes(m.userId))
+        : members,
+    [conversation, members],
+  );
   const closeDialog = useCallback(() => setDialog(null), []),
     closeRemoving = useCallback(() => setRemoving(null), []),
     closeGroupManager = useCallback(() => setManagingGroup(false), []),
@@ -485,7 +489,9 @@ export function Shell() {
         ) : routes.isNotFound ? (
           <NotFoundView onOpenNavigation={() => setSidebar(true)} />
         ) : isAttentionPage ? (
-          <AttentionInbox key={user!.id} onMenu={() => setSidebar(true)} />
+          <RouteBoundary resetKey={`attention:${user!.id}`}>
+            <AttentionInbox key={user!.id} onMenu={() => setSidebar(true)} />
+          </RouteBoundary>
         ) : isSearchPage ? (
           <RouteBoundary>
             <GlobalSearchView key={user!.id} onMenu={() => setSidebar(true)} />
@@ -511,41 +517,43 @@ export function Shell() {
             }}
           />
         ) : conversation && workspace && conversation.workspaceId === workspace.id ? (
-          <ConversationView
-            key={`${user!.id}:${conversation.id}:${viewKey.target}`}
-            conversation={conversation} initialMessageId={initialMessageId}
-            onClearMessageTarget={() => navigate(location.pathname, { replace: true })}
-            members={members}
-            onMembers={() => {
-              const next = rightPane === "members" ? null : "members";
-              setSidebar(false);
-              setDirectError("");
-              if (next) appTabs.setPaneOpen(conversation.id, false);
-              setRightPane(next);
-            }}
-            membersOpen={rightPane === "members"}
-            galleryOpen={rightPane === "gallery"}
-            onGallery={() => {
-              const next = rightPane === "gallery" ? null : "gallery";
-              setSidebar(false);
-              if (next) appTabs.setPaneOpen(conversation.id, false);
-              setRightPane(next);
-            }}
-            appsOpen={appsVisible}
-            onApps={
-              conversation.type === "group"
-                ? () => {
-                    setSidebar(false);
-                    setRightPane(null);
-                    appTabs.setPaneOpen(conversation.id, !appsVisible);
-                  }
-                : undefined
-            }
-            onMenu={() => setSidebar(true)}
-            isWorkspaceOwner={owner} onInvite={() => openDialog("invite")}
-            onEditConversation={() => setEditingConversation(true)}
-            onChannelAction={(action) => setChannelAction(action)}
-          />
+          <RouteBoundary resetKey={`conv:${conversation.id}:${viewKey.target}`}>
+            <ConversationView
+              key={`${user!.id}:${conversation.id}:${viewKey.target}`}
+              conversation={conversation} initialMessageId={initialMessageId}
+              onClearMessageTarget={() => navigate(location.pathname, { replace: true })}
+              members={members}
+              onMembers={() => {
+                const next = rightPane === "members" ? null : "members";
+                setSidebar(false);
+                setDirectError("");
+                if (next) appTabs.setPaneOpen(conversation.id, false);
+                setRightPane(next);
+              }}
+              membersOpen={rightPane === "members"}
+              galleryOpen={rightPane === "gallery"}
+              onGallery={() => {
+                const next = rightPane === "gallery" ? null : "gallery";
+                setSidebar(false);
+                if (next) appTabs.setPaneOpen(conversation.id, false);
+                setRightPane(next);
+              }}
+              appsOpen={appsVisible}
+              onApps={
+                conversation.type === "group"
+                  ? () => {
+                      setSidebar(false);
+                      setRightPane(null);
+                      appTabs.setPaneOpen(conversation.id, !appsVisible);
+                    }
+                  : undefined
+              }
+              onMenu={() => setSidebar(true)}
+              isWorkspaceOwner={owner} onInvite={() => openDialog("invite")}
+              onEditConversation={() => setEditingConversation(true)}
+              onChannelAction={(action) => setChannelAction(action)}
+            />
+          </RouteBoundary>
         ) : chat.data?.workspaces.length === 0 ? (
           <Welcome
             onCreate={() => openDialog("workspace")}
@@ -563,48 +571,27 @@ export function Shell() {
           />
         )}
       </main>
-      {membersVisible && workspace && conversation && (
-        <ShellMembersPane
-          membersRef={membersRef} overlayMembers={overlayMembers} mobile={mobile}
-          sidebar={sidebar} workspace={workspace} conversation={conversation}
-          userId={user!.id} owner={owner} caps={caps} busy={busy}
-          directBusyId={directBusyId} directError={directError}
-          members={members} visibleMembers={visibleMembers}
-          isLoading={membersQuery.isLoading} hasError={!!membersQuery.error}
-          onClose={closeDetails} onStartDirect={(member) => void startDirect(member)}
-          onRequestRemove={(member, fromGroup) => {
-            setRemoving(member);
-            setRemovingFromGroup(fromGroup);
-            setError("");
-          }}
-          onManageGroup={() => setManagingGroup(true)}
-          onLeaveGroup={() => setGroupExit("leave")}
-          onDissolveGroup={() => setGroupExit("dissolve")}
-          onInvite={() => setDialog("invite")}
-        />
-      )}
-      {galleryVisible && workspace && conversation && (
-        <ConversationGalleryPane
-          key={`${user!.id}:${conversation.id}`}
-          paneRef={membersRef} overlayMembers={overlayMembers} mobile={mobile} sidebar={sidebar}
-          conversation={conversation} onClose={closeDetails}
-          onLocateMessage={(id) => navigate(`${route(conversation)}?message=${encodeURIComponent(id)}`)}
-        />
-      )}
-      <ConversationAppsPane
-        paneRef={appsVisible ? membersRef : undefined}
-        visible={appsVisible}
-        tabsController={appTabs}
-        overlayMembers={overlayMembers}
-        mobile={mobile}
-        sidebar={sidebar}
-        workspace={appsAvailable ? workspace : undefined}
-        conversation={appsAvailable ? conversation : undefined}
-        user={user!}
-        owner={owner}
-        onClose={() => {
-          if (conversation) appTabs.setPaneOpen(conversation.id, false);
+      <ShellRightPanes
+        membersVisible={membersVisible} galleryVisible={galleryVisible}
+        appsVisible={appsVisible} appsAvailable={appsAvailable}
+        membersRef={membersRef} overlayMembers={overlayMembers} mobile={mobile}
+        sidebar={sidebar} workspace={workspace} conversation={conversation}
+        user={user!} owner={owner} caps={caps} busy={busy}
+        directBusyId={directBusyId} directError={directError}
+        members={members} visibleMembers={visibleMembers}
+        membersLoading={membersQuery.isLoading} membersHasError={!!membersQuery.error}
+        appTabs={appTabs} onCloseDetails={closeDetails}
+        onStartDirect={(member) => void startDirect(member)}
+        onRequestRemove={(member, fromGroup) => {
+          setRemoving(member);
+          setRemovingFromGroup(fromGroup);
+          setError("");
         }}
+        onManageGroup={() => setManagingGroup(true)}
+        onLeaveGroup={() => setGroupExit("leave")}
+        onDissolveGroup={() => setGroupExit("dissolve")}
+        onInvite={() => setDialog("invite")}
+        onNavigate={(to) => navigate(to)}
         onOpenWorkspaceApps={() => setManagingWorkspaceApps(true)}
       />
       {managingWorkspaceApps && marketplaceEnabled && appsAvailable && workspace && (

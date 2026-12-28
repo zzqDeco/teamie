@@ -1,6 +1,5 @@
 import { memo, useMemo } from "react";
 import type { ReactNode } from "react";
-import "katex/dist/katex.min.css";
 import type { Mention } from "@teamie/api-client";
 import { CodeBlock } from "./markdown/code-block";
 import {
