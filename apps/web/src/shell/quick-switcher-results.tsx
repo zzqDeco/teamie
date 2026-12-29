@@ -1,6 +1,4 @@
-import type { RefObject } from "react";
 import {
-  ArrowUpRight,
   AtSign,
   Bell,
   Blocks,
@@ -11,256 +9,23 @@ import {
   Hash,
   Keyboard,
   MessageCircle,
-  Search,
   Settings,
   ShieldCheck,
   Users,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import type { Conversation, Message, WorkspaceSearchItem } from "@teamie/api-client";
-import { AgentBadge } from "../agent-ui";
+import type { Conversation } from "@teamie/api-client";
 import { ICON } from "../icons";
-import { MultiTermHighlight, parseSearchTerms } from "../search/search-highlight";
-import { Button, date, Modal, Notice, time } from "../ui";
 import type { ConversationUnreadSummary } from "../notification-model";
+import { Modal } from "../ui";
 import { UnreadBadge } from "../unread-badge";
 import type { QuickGroup, QuickItem } from "./quick-switcher-items";
-
-export type QuickSearchItem = WorkspaceSearchItem & {
-  workspaceName?: string;
-};
-
-export type MessageOption = {
-  id: string;
-  message: Message;
-  conversation: WorkspaceSearchItem["conversation"];
-  conversationLabel: string;
-  workspaceName?: string;
-  path: string;
-};
-
-export type GroupedMessageResult = {
-  conversationId: string;
-  conversationType: Conversation["type"];
-  conversationLabel: string;
-  workspaceName?: string;
-  options: MessageOption[];
-};
-
-export type WorkspaceSearchState = {
-  key: string;
-  items: QuickSearchItem[];
-  cursor?: string;
-  error: string;
-  loadingMore: boolean;
-};
-
-export function Highlight({ text, query }: { text: string; query: string }) {
-  return <MultiTermHighlight text={text} query={query} maxLength={140} />;
-}
-
-export function QuickSwitcherMessageResults({
-  searchPending,
-  trimmedQuery,
-  searchScope = "workspace",
-  fullSearchPath = "/app/search",
-  groupedMessageResults,
-  listRef,
-  activeItemId,
-  setActiveId,
-  onSelect,
-  currentSearchPage,
-  onLoadMore,
-  onRetry,
-}: {
-  searchPending: boolean;
-  trimmedQuery: string;
-  searchScope?: "workspace" | "all";
-  fullSearchPath?: string;
-  groupedMessageResults: GroupedMessageResult[];
-  listRef: RefObject<HTMLUListElement | null>;
-  activeItemId?: string;
-  setActiveId: (id: string) => void;
-  onSelect: (path: string) => void;
-  currentSearchPage: WorkspaceSearchState | null;
-  onLoadMore: () => void;
-  onRetry: () => void;
-}) {
-  const terms = parseSearchTerms(trimmedQuery);
-  return (
-    <div className="quick-switcher-search-body" aria-busy={searchPending}>
-      {!trimmedQuery ? (
-        <div className="quick-switcher-empty" role="status">
-          {searchScope === "all"
-            ? "输入关键词搜索全部已授权工作空间的消息"
-            : "输入关键词搜索当前工作空间的消息"}
-        </div>
-      ) : searchPending ? (
-        <div className="quick-switcher-empty" role="status">
-          正在搜索消息…
-        </div>
-      ) : (
-        <>
-          {groupedMessageResults.length > 0 ? (
-            <ul
-              id="quick-switcher-listbox"
-              ref={listRef}
-              className="quick-switcher-list quick-switcher-message-groups"
-              role="listbox"
-              aria-label={
-                searchScope === "all" ? "全局消息搜索结果" : "工作空间消息搜索结果"
-              }
-            >
-              {groupedMessageResults.map((group) => (
-                <li
-                  key={group.conversationId}
-                  className="quick-switcher-group"
-                  role="presentation"
-                >
-                  <div className="quick-switcher-group-header">
-                    {searchScope === "all" && group.workspaceName && (
-                      <span className="quick-switcher-group-workspace">
-                        {group.workspaceName}
-                      </span>
-                    )}
-                    {group.conversationType === "channel" ? (
-                      <Hash size={ICON.xs} aria-hidden="true" />
-                    ) : group.conversationType === "group" ? (
-                      <Users size={ICON.xs} aria-hidden="true" />
-                    ) : (
-                      <MessageCircle size={ICON.xs} aria-hidden="true" />
-                    )}
-                    <span>{group.conversationLabel}</span>
-                  </div>
-                  <ul
-                    className="quick-switcher-group-items"
-                    role="group"
-                    aria-label={group.conversationLabel}
-                  >
-                    {group.options.map((opt) => {
-                      const selected = opt.id === activeItemId;
-                      const forwarded = opt.message.forwarded;
-                      const bodyLower = opt.message.body.toLowerCase();
-                      const forwardedLower = (forwarded?.body || "").toLowerCase();
-                      const bodyMatches = Boolean(
-                        opt.message.body &&
-                          (!terms.length ||
-                            terms.some((t) => bodyLower.includes(t.toLowerCase()))),
-                      );
-                      const forwardedMatches = Boolean(
-                        forwarded?.body &&
-                          (!terms.length ||
-                            terms.some((t) =>
-                              forwardedLower.includes(t.toLowerCase()),
-                            )),
-                      );
-                      const showForwarded = Boolean(
-                        forwarded?.body && (forwardedMatches || !bodyMatches),
-                      );
-                      return (
-                        <li
-                          key={opt.id}
-                          id={`quick-switcher-opt-${opt.id}`}
-                          role="option"
-                          aria-selected={selected}
-                          className={`quick-switcher-option quick-switcher-message-option ${selected ? "selected" : ""}`}
-                          onMouseMove={() => { if (!selected) setActiveId(opt.id); }}
-                          onClick={() => onSelect(opt.path)}
-                          onKeyDown={(event) => {
-                            if (event.key === "Enter" || event.key === " ") {
-                              event.preventDefault();
-                              onSelect(opt.path);
-                            }
-                          }}
-                        >
-                            <div className="quick-switcher-message-meta">
-                              <b>{opt.message.senderName}</b>
-                              {opt.message.senderKind === "agent" && (
-                                <AgentBadge />
-                              )}
-                              <time dateTime={opt.message.createdAt}>
-                                {date(opt.message.createdAt)}{" "}
-                                {time(opt.message.createdAt)}
-                              </time>
-                            </div>
-                            {(opt.message.body || (!showForwarded && !opt.message.forwardedBundle)) && (
-                              <p className="quick-switcher-message-snippet">
-                                <Highlight
-                                  text={opt.message.body}
-                                  query={trimmedQuery}
-                                />
-                              </p>
-                            )}
-                            {opt.message.forwardedBundle && (
-                              <p className="quick-switcher-message-snippet">
-                                [聊天记录] {opt.message.forwardedBundle.title}（共{" "}
-                                {opt.message.forwardedBundle.itemCount} 条）
-                              </p>
-                            )}
-                            {showForwarded && forwarded && (
-                              <p className="quick-switcher-message-snippet">
-                                转发自 {forwarded.senderName}：
-                                <Highlight
-                                  text={forwarded.body}
-                                  query={trimmedQuery}
-                                />
-                              </p>
-                            )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </li>
-              ))}
-            </ul>
-          ) : !currentSearchPage?.error ? (
-            <div className="quick-switcher-empty" role="status">
-              没有找到匹配的消息
-            </div>
-          ) : null}
-          {currentSearchPage?.error && (
-            <Notice kind="error">{currentSearchPage.error}</Notice>
-          )}
-          {currentSearchPage?.cursor ? (
-            <Button
-              type="button"
-              variant="secondary"
-              className="quick-switcher-more"
-              busy={currentSearchPage.loadingMore}
-              onClick={onLoadMore}
-            >
-              加载更多
-            </Button>
-          ) : currentSearchPage?.error ? (
-            <Button
-              type="button"
-              variant="secondary"
-              className="quick-switcher-more"
-              onClick={onRetry}
-            >
-              重试
-            </Button>
-          ) : null}
-        </>
-      )}
-      <button
-        type="button"
-        className="quick-switcher-full-search"
-        onClick={() => onSelect(fullSearchPath)}
-      >
-        <span>在完整搜索页查看与筛选</span>
-        <ArrowUpRight size={ICON.sm} aria-hidden="true" />
-      </button>
-    </div>
-  );
-}
 
 const PAGE_ICONS: Record<string, LucideIcon> = {
   members: Users,
   apps: Blocks,
   attention: AtSign,
   saved: Bookmark,
-  search: Search,
   agents: Bot,
   settings: Settings,
   developers: Code2,
@@ -277,31 +42,30 @@ function QuickItemIcon({ item }: { item: QuickItem }) {
           ? MessageCircle
           : item.kind === "workspace"
             ? Building2
-            : PAGE_ICONS[item.page || ""] || (item.page?.startsWith("admin") ? ShieldCheck : Bell);
+            : PAGE_ICONS[item.page || ""] ||
+              (item.page?.startsWith("admin") ? ShieldCheck : Bell);
   return <Icon size={ICON.sm} />;
 }
 
 /**
- * Jump results as a listbox: grouped (with headers) for the empty query,
- * otherwise one ranked group. Each `li[role=option]` handles its own click;
- * options contain no nested interactive controls.
+ * Renders jump/navigation source groups directly as `li[role=presentation]`
+ * children of the shared `#quick-switcher-listbox`. Each `li[role=option]`
+ * handles its own click with no nested interactive controls.
  */
-export function QuickSwitcherJumpResults({
+export function UnifiedSearchJumpGroups({
   groups,
-  listRef,
   activeItemId,
   setActiveId,
   onSelect,
   summaryOf,
 }: {
   groups: QuickGroup[];
-  listRef: RefObject<HTMLUListElement | null>;
   activeItemId?: string;
   setActiveId: (id: string) => void;
   onSelect: (path: string) => void;
   summaryOf: (conversation: Conversation) => ConversationUnreadSummary;
 }) {
-  const option = (item: QuickItem) => {
+  const renderOption = (item: QuickItem) => {
     const selected = item.id === activeItemId;
     return (
       <li
@@ -310,7 +74,9 @@ export function QuickSwitcherJumpResults({
         role="option"
         aria-selected={selected}
         className={`quick-switcher-option ${selected ? "selected" : ""}`}
-        onMouseMove={() => { if (!selected) setActiveId(item.id); }}
+        onMouseMove={() => {
+          if (!selected) setActiveId(item.id);
+        }}
         onClick={() => onSelect(item.path)}
         onKeyDown={(event) => {
           if (event.key === "Enter" || event.key === " ") {
@@ -337,35 +103,41 @@ export function QuickSwitcherJumpResults({
       </li>
     );
   };
+
   return (
-    <ul
-      id="quick-switcher-listbox"
-      ref={listRef}
-      className="quick-switcher-list"
-      role="listbox"
-      aria-label="跳转结果"
-    >
+    <>
       {groups.map((group) =>
         group.label ? (
-          <li key={group.id} role="presentation" className="quick-switcher-group">
-            <div className="quick-switcher-group-header" id={`quick-switcher-group-${group.id}`}>
+          <li
+            key={group.id}
+            role="presentation"
+            className="quick-switcher-group"
+          >
+            <div
+              className="quick-switcher-group-header"
+              id={`quick-switcher-group-${group.id}`}
+            >
               {group.label}
             </div>
-            <ul className="quick-switcher-group-items" role="group" aria-labelledby={`quick-switcher-group-${group.id}`}>
-              {group.items.map(option)}
+            <ul
+              className="quick-switcher-group-items"
+              role="group"
+              aria-labelledby={`quick-switcher-group-${group.id}`}
+            >
+              {group.items.map(renderOption)}
             </ul>
           </li>
         ) : (
-          group.items.map(option)
+          group.items.map(renderOption)
         ),
       )}
-    </ul>
+    </>
   );
 }
 
 const shortcuts = [
-  { keys: ["⌘ / Ctrl", "K"], description: "打开快速跳转与工作空间搜索" },
-  { keys: ["⌘ / Ctrl", "Shift", "F"], description: "打开跨工作空间全局搜索" },
+  { keys: ["⌘ / Ctrl", "K"], description: "打开搜索（会话、页面、消息与文件）" },
+  { keys: ["⌘ / Ctrl", "Shift", "F"], description: "打开搜索并筛选消息" },
   { keys: ["Alt", "↑ / ↓"], description: "切换到上一个或下一个对话" },
   { keys: ["Alt", "Shift", "↑ / ↓"], description: "跳转到上一个或下一个未读对话" },
   { keys: ["↑"], description: "在空输入框中编辑上一条自己发送的消息" },
@@ -376,7 +148,11 @@ const shortcuts = [
 
 export function KeyboardShortcutsModal({ onClose }: { onClose: () => void }) {
   return (
-    <Modal title="键盘快捷键" subtitle="使用键盘更快地切换对话和处理消息" onClose={onClose}>
+    <Modal
+      title="键盘快捷键"
+      subtitle="使用键盘更快地搜索、切换对话和处理消息"
+      onClose={onClose}
+    >
       <dl className="shortcuts-list">
         {shortcuts.map((item) => (
           <div key={item.description} className="shortcuts-row">

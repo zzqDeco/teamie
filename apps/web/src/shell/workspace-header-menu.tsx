@@ -1,7 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { Blocks, ChevronDown, Hash, Settings, UserPlus, Users } from "lucide-react";
+import {
+  Blocks,
+  Hash,
+  MoreHorizontal,
+  Settings,
+  UserPlus,
+  Users,
+} from "lucide-react";
 import type { Workspace } from "@teamie/api-client";
 import type { DialogKind } from "../dialogs";
 import { ICON } from "../icons";
@@ -68,13 +75,7 @@ export function WorkspaceHeaderMenu({
     };
   }, [open]);
 
-  if (!workspace) {
-    return (
-      <div className="workspace-title">
-        <b>我的 Teamie</b>
-      </div>
-    );
-  }
+  if (!workspace) return null;
 
   function handleMenuKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     const items = Array.from(
@@ -99,21 +100,18 @@ export function WorkspaceHeaderMenu({
   }
 
   return (
-    <div className="workspace-title" ref={wrapRef} title={workspace.name}>
+    <div className="workspace-menu-wrap" ref={wrapRef}>
       <button
         ref={triggerRef}
         type="button"
-        className="workspace-title-trigger"
+        className="icon-button workspace-menu-trigger"
+        title="工作空间菜单"
+        aria-label="工作空间菜单"
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
-        <b>{workspace.name}</b>
-        <ChevronDown
-          size={ICON.xs}
-          className={open ? "open" : undefined}
-          aria-hidden="true"
-        />
+        <MoreHorizontal size={ICON.md} aria-hidden="true" />
       </button>
       {open && (
         // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- focus moves into menuitem on open
@@ -124,6 +122,11 @@ export function WorkspaceHeaderMenu({
           aria-label="工作空间菜单"
           onKeyDown={handleMenuKeyDown}
         >
+          <div className="workspace-menu-info" role="presentation">
+            <b>{workspace.name}</b>
+            <small>{owner ? "当前工作空间 · 所有者" : "当前工作空间 · 成员"}</small>
+          </div>
+          <div className="menu-separator" role="separator" />
           <button
             type="button"
             role="menuitem"

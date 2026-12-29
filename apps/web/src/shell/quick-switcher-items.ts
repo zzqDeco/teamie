@@ -58,7 +58,6 @@ export function buildPageItems({
       : []),
     page("attention", "提及与回复", "收件箱", "/app/attention"),
     page("saved", "收藏", "收藏的消息", "/app/attention?tab=saved"),
-    page("search", "全局消息搜索", "跨工作空间检索与筛选", "/app/search"),
     page("agents", "个人 Agent", "管理你的 Agent", "/app/agents"),
     page("settings", "账号设置", "个人资料与密码", "/app/settings"),
     page("developers", "开发者平台", "应用开发与提审", "/app/developers"),
@@ -129,4 +128,52 @@ export function rankItems(items: QuickItem[], query: string, toPinyin?: PinyinCo
     .filter((entry) => entry.rank >= 0)
     .sort((a, b) => a.rank - b.rank || a.index - b.index)
     .map((entry) => entry.item);
+}
+
+/**
+ * Group non-empty query matches by source (channels, direct/group chats, and
+ * workspaces/pages) so federated search lists each source clearly underneath.
+ */
+export function groupQueryResults({
+  conversations,
+  workspaces,
+  pages,
+  query,
+  toPinyin,
+  limitPerGroup = GROUP_LIMIT,
+}: {
+  conversations: QuickItem[];
+  workspaces: QuickItem[];
+  pages: QuickItem[];
+  query: string;
+  toPinyin?: PinyinConverter | null;
+  limitPerGroup?: number;
+}): QuickGroup[] {
+  const matchedConvs = rankItems(conversations, query, toPinyin);
+  const matchedSpacesAndPages = rankItems(
+    [...workspaces, ...pages],
+    query,
+    toPinyin,
+  );
+  return [
+    {
+      id: "channels",
+      label: "频道",
+      items: matchedConvs
+        .filter((i) => i.kind === "channel")
+        .slice(0, limitPerGroup),
+    },
+    {
+      id: "direct",
+      label: "私信与小组",
+      items: matchedConvs
+        .filter((i) => i.kind !== "channel")
+        .slice(0, limitPerGroup),
+    },
+    {
+      id: "workspaces-pages",
+      label: "工作空间与页面",
+      items: matchedSpacesAndPages.slice(0, limitPerGroup),
+    },
+  ].filter((group) => group.items.length > 0);
 }

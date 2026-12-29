@@ -40,7 +40,6 @@ const modularFeatureFiles = [
   "styles/attention.css",
   "styles/attachments.css",
   "styles/connection-banner.css",
-  "styles/conversation-search.css",
   "styles/gallery.css",
   "styles/global-search.css",
   "styles/mentions.css",

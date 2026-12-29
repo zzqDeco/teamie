@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Hash } from "lucide-react";
 import type { Conversation, Member, Workspace } from "@teamie/api-client";
 import { chatStore, compareTimestampsDesc } from "../store";
+import type { SearchSourceFilter } from "../search/use-unified-search-messages";
 import { syncAppBadge } from "../pwa/badge";
 import {
   readOfflineWorkspaceMembers,
@@ -350,6 +351,63 @@ export function useMediaQuery(query: string) {
   return matches;
 }
 
+export type SearchModalState = {
+  open: boolean;
+  nonce: number;
+  initialSource?: SearchSourceFilter;
+  initialWorkspaceId?: string;
+  initialConversationId?: string;
+};
+
+export function useUnifiedSearchModal(userId?: string) {
+  const [searchModal, setSearchModal] = useState<SearchModalState>({
+    open: false,
+    nonce: 0,
+  });
+  useEffect(() => {
+    setSearchModal((prev) =>
+      prev.open ? { open: false, nonce: prev.nonce } : prev,
+    );
+  }, [userId]);
+  const openSearchModal = useCallback(
+    (init: Omit<SearchModalState, "open" | "nonce"> = {}) => {
+      setSearchModal((prev) => ({
+        open: true,
+        nonce: prev.nonce + 1,
+        ...init,
+      }));
+    },
+    [],
+  );
+  const closeSearchModal = useCallback(
+    () => setSearchModal((prev) => ({ open: false, nonce: prev.nonce })),
+    [],
+  );
+  const toggleSearchModal = useCallback(() => {
+    setSearchModal((prev) =>
+      prev.open
+        ? { open: false, nonce: prev.nonce }
+        : { open: true, nonce: prev.nonce + 1, initialSource: "all" },
+    );
+  }, []);
+  const openSearchMessages = useCallback(() => {
+    setSearchModal((prev) => {
+      if (prev.open) {
+        window.dispatchEvent(new CustomEvent("teamie:focus-unified-search"));
+        return prev;
+      }
+      return { open: true, nonce: prev.nonce + 1, initialSource: "messages" };
+    });
+  }, []);
+  return {
+    searchModal,
+    openSearchModal,
+    closeSearchModal,
+    toggleSearchModal,
+    openSearchMessages,
+  };
+}
+
 export function UnavailableConversationView({
   hasMatch,
   onOpenSidebar,
@@ -379,14 +437,15 @@ export function UnavailableConversationView({
 export function useShellKeyboardShortcuts({
   channels, direct, workspace, conversationsById, workspaces, conversationId,
   hasOverlayModal, quickSwitcherOpen, shortcutsOpen,
-  setShortcutsOpen, setQuickSwitcherOpen, navigate, isUnread,
+  setShortcutsOpen, onToggleSearch, onOpenSearchMessages, navigate, isUnread,
 }: {
   channels: Conversation[]; direct: Conversation[]; workspace?: Workspace;
   conversationsById: Record<string, Conversation>; workspaces?: Workspace[];
   conversationId?: string; hasOverlayModal: boolean;
   quickSwitcherOpen: boolean; shortcutsOpen: boolean;
   setShortcutsOpen: (value: boolean | ((open: boolean) => boolean)) => void;
-  setQuickSwitcherOpen: (value: boolean | ((open: boolean) => boolean)) => void;
+  onToggleSearch: () => void;
+  onOpenSearchMessages: () => void;
   navigate: (to: string) => void;
   /** Sidebar unread judgement (`summary.hasUnread`) for Alt+Shift+↑/↓. */
   isUnread?: (conversation: Conversation) => boolean;
@@ -408,7 +467,7 @@ export function useShellKeyboardShortcuts({
         if (anyModalOpen && !quickSwitcherOpen && !shortcutsOpen) return;
         event.preventDefault();
         setShortcutsOpen(false);
-        setQuickSwitcherOpen((open) => !open);
+        onToggleSearch();
         return;
       }
       if (
@@ -420,19 +479,7 @@ export function useShellKeyboardShortcuts({
         if (anyModalOpen && !quickSwitcherOpen && !shortcutsOpen) return;
         event.preventDefault();
         setShortcutsOpen(false);
-        setQuickSwitcherOpen(false);
-        if (window.location.pathname.replace(/\/+$/, "") === "/app/search") {
-          const dispatchFocus = () => {
-            window.dispatchEvent(new CustomEvent("teamie:focus-global-search"));
-          };
-          if (quickSwitcherOpen || shortcutsOpen) {
-            requestAnimationFrame(dispatchFocus);
-          } else {
-            dispatchFocus();
-          }
-        } else {
-          navigate("/app/search");
-        }
+        onOpenSearchMessages();
         return;
       }
       const target = event.target as HTMLElement | null;
@@ -491,6 +538,6 @@ export function useShellKeyboardShortcuts({
   }, [
     channels, direct, workspace, conversationsById, workspaces, conversationId,
     hasOverlayModal, quickSwitcherOpen, shortcutsOpen,
-    setShortcutsOpen, setQuickSwitcherOpen, navigate,
+    setShortcutsOpen, onToggleSearch, onOpenSearchMessages, navigate,
   ]);
 }

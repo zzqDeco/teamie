@@ -16,7 +16,7 @@ import { MultiSelectBar } from "./chat/multi-select-bar";
 import { BatchForwardModal } from "./chat/batch-forward-modal";
 import { ForwardedBundleCard } from "./chat/forwarded-bundle-card";
 import { useMessageSelection } from "./chat/use-message-selection";
-import { ConversationSearch } from "./conversation-search";
+import { QuickSwitcher } from "./quick-switcher";
 
 vi.mock("./chat", async (original) => ({
   ...(await original<typeof import("./chat")>()),
@@ -459,7 +459,7 @@ describe("PR 3 multi-select, merged/batch forward, and batch save", () => {
     expect(latestHook.active).toBe(false);
   });
 
-  it("preserves server-confirmed merged-forward bundle hits in ConversationSearch even when match is outside DTO preview", async () => {
+  it("preserves server-confirmed merged-forward bundle hits in unified search even when match is outside DTO preview", async () => {
     vi.useFakeTimers();
     try {
       const bundleHit = makeMessage(12, {
@@ -475,17 +475,34 @@ describe("PR 3 multi-select, merged/batch forward, and batch save", () => {
         },
       });
       vi.spyOn(api, "members").mockResolvedValue({ members });
-      vi.spyOn(api, "searchMessages").mockResolvedValue({
-        messages: [bundleHit],
-        hasMore: false,
+      vi.spyOn(api, "searchGlobalMessages").mockResolvedValue({
+        items: [
+          {
+            message: bundleHit,
+            conversation: {
+              id: dstConv.id,
+              workspaceId: dstConv.workspaceId,
+              name: dstConv.name,
+              type: dstConv.type,
+            },
+            workspaceName: "研发空间",
+          },
+        ],
       });
 
       await act(async () => {
         root.render(
-          <ConversationSearch
-            conversationId="c-dst"
-            onClose={vi.fn()}
+          <QuickSwitcher
+            workspaces={[]}
+            conversations={[srcConv, dstConv]}
+            currentWorkspaceId="ws-1"
+            initialConversationId="c-dst"
+            members={members}
+            userId="u-1"
+            recentConversationIds={[]}
+            onSelect={vi.fn()}
             onLocate={vi.fn()}
+            onClose={vi.fn()}
           />,
         );
       });
@@ -506,7 +523,7 @@ describe("PR 3 multi-select, merged/batch forward, and batch save", () => {
     }
   });
 
-  it("preserves merged-forward bundle attachment hits in ConversationSearch files mode", async () => {
+  it("preserves merged-forward bundle attachment hits in unified search files mode", async () => {
     vi.useFakeTimers();
     try {
       const bundleFileHit = makeMessage(14, {
@@ -523,24 +540,41 @@ describe("PR 3 multi-select, merged/batch forward, and batch save", () => {
         },
       });
       vi.spyOn(api, "members").mockResolvedValue({ members });
-      vi.spyOn(api, "searchMessages").mockResolvedValue({
-        messages: [bundleFileHit],
-        hasMore: false,
+      vi.spyOn(api, "searchGlobalMessages").mockResolvedValue({
+        items: [
+          {
+            message: bundleFileHit,
+            conversation: {
+              id: dstConv.id,
+              workspaceId: dstConv.workspaceId,
+              name: dstConv.name,
+              type: dstConv.type,
+            },
+            workspaceName: "研发空间",
+          },
+        ],
       });
 
       await act(async () => {
         root.render(
-          <ConversationSearch
-            conversationId="c-dst"
-            onClose={vi.fn()}
+          <QuickSwitcher
+            workspaces={[]}
+            conversations={[srcConv, dstConv]}
+            currentWorkspaceId="ws-1"
+            initialConversationId="c-dst"
+            members={members}
+            userId="u-1"
+            recentConversationIds={[]}
+            onSelect={vi.fn()}
             onLocate={vi.fn()}
+            onClose={vi.fn()}
           />,
         );
       });
 
-      const filesTab = Array.from(host.querySelectorAll<HTMLButtonElement>("button")).find(
-        (b) => b.textContent?.trim() === "文件",
-      )!;
+      const filesTab = Array.from(
+        host.querySelectorAll<HTMLButtonElement>(".unified-search-chip"),
+      ).find((b) => b.textContent?.trim() === "文件")!;
       await act(async () => {
         filesTab.click();
       });

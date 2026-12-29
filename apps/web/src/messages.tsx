@@ -16,7 +16,7 @@ import { MessageBody } from "./markdown";
 export { MessageBody };
 import { Notice } from "./ui";
 import { toast } from "./toast";
-import { ConversationSearch } from "./conversation-search";
+import { QuickSwitcher } from "./quick-switcher";
 import { ICON } from "./icons";
 import {
   clearComposerDrafts, composerDraftEpoch, conversationName, extendHistoryBoundary,
@@ -54,11 +54,11 @@ const noMembers: Member[] = [];
 const noMentions: Mention[] = [];
 
 export function ConversationView({
-  conversation, members, onMembers, membersOpen, galleryOpen = false, onGallery, appsOpen = false, onApps, onMenu,
+  conversation, members, onMembers, membersOpen, galleryOpen = false, onGallery, appsOpen = false, onApps, onMenu, onOpenSearch,
   initialMessageId = "", onClearMessageTarget, isWorkspaceOwner, onInvite, onEditConversation, onChannelAction,
 }: {
   conversation: Conversation; members: Member[]; onMembers: () => void;
-  membersOpen: boolean; galleryOpen?: boolean; onGallery?: () => void; appsOpen?: boolean; onApps?: () => void; onMenu: () => void; initialMessageId?: string;
+  membersOpen: boolean; galleryOpen?: boolean; onGallery?: () => void; appsOpen?: boolean; onApps?: () => void; onMenu: () => void; onOpenSearch?: () => void; initialMessageId?: string;
   onClearMessageTarget?: () => void; isWorkspaceOwner?: boolean; onInvite?: () => void;
   onEditConversation?: () => void; onChannelAction?: (action: ChannelLifecycleAction) => void;
 }) {
@@ -462,7 +462,7 @@ export function ConversationView({
       <ConversationHeader
         conversation={conversation} name={name} membersOpen={membersOpen}
         galleryOpen={galleryOpen} onGallery={onGallery} appsOpen={appsOpen} onApps={onApps}
-        onMenu={onMenu} onSearchOpen={() => setSearchOpen(true)} onMembers={onMembers}
+        onMenu={onMenu} onSearchOpen={() => (onOpenSearch ? onOpenSearch() : setSearchOpen(true))} onMembers={onMembers}
         members={mentionMembers} userId={userId}
         canConfigureNotifications={canConfigureNotifications} presenceEnabled={presenceEnabled}
         canEditMeta={(conversation.type === "channel" && Boolean(canUseChannelBroadcast)) || (conversation.type === "group" && Boolean(conversation.canManageMembers))}
@@ -481,11 +481,18 @@ export function ConversationView({
           onMarkRead={markLatestRead}
         />
       )}
-      {searchOpen && (
-        <ConversationSearch
+      {!onOpenSearch && searchOpen && (
+        <QuickSwitcher
           key={`${user!.id}:${conversation.id}`}
-          conversationId={conversation.id}
-          onClose={closeSearch}
+          workspaces={data?.workspaces || []}
+          conversations={data?.conversations || [conversation]}
+          currentWorkspaceId={conversation.workspaceId}
+          initialWorkspaceId={conversation.workspaceId}
+          initialConversationId={conversation.id}
+          members={mentionMembers}
+          userId={userId}
+          recentConversationIds={[]}
+          onSelect={() => setSearchOpen(false)}
           onLocate={(id) => {
             const token = chatStore.generation;
             const operation = navigation.current;
@@ -495,6 +502,7 @@ export function ConversationView({
                 void locate(id);
             });
           }}
+          onClose={closeSearch}
         />
       )}
       <ConversationBanners

@@ -284,11 +284,14 @@ describe("member and account navigation", () => {
 
   it("opens quick switching from the visible sidebar action and restores focus on Escape", async () => {
     await mount("/app/w/team/c/general");
+    expect(container.querySelector('.navigation-sidebar a[href="/app/search"]')).toBeNull();
+    expect(container.querySelector(".workspace-title button")).toBeNull();
+    expect(container.querySelector(".workspace-menu-trigger")).not.toBeNull();
     const launcher = find<HTMLButtonElement>(".sidebar-quick-switcher");
     expect(launcher.getAttribute("aria-keyshortcuts")).toBe("Control+K Meta+K");
     await click(".sidebar-quick-switcher");
     expect(find('.modal input')).toBe(document.activeElement);
-    expect(find('.modal').textContent).toContain("快速跳转");
+    expect(find('.modal').textContent).toContain("搜索");
     await escape();
     expect(container.querySelector(".modal")).toBeNull();
     expect(document.activeElement).toBe(launcher);

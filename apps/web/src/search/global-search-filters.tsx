@@ -3,10 +3,11 @@ import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Check, ChevronDown, Paperclip, RotateCcw, Search, X } from "lucide-react";
 import type { Conversation, SearchFileType, Workspace } from "@teamie/api-client";
 import { ICON } from "../icons";
-import { conversationName } from "../messages";
+import { conversationName } from "../composer-drafts";
 import type { Participant } from "../participants";
 import { SEARCH_FILE_TYPE_OPTIONS } from "./search-filters-util";
 import type { DatePreset } from "./search-filters-util";
+import "../styles/global-search.css";
 
 export type { DatePreset } from "./search-filters-util";
 

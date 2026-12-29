@@ -46,7 +46,13 @@ describe("formatDateTime", () => {
     expect(sameLocalDay(new Date(2026, 0, 1, 23, 59), new Date(2026, 0, 2, 0, 1))).toBe(false);
   });
   it("is the only date formatter in chat surfaces (no ad-hoc toLocale*(\"zh-CN\"))", () => {
-    for (const file of ["ui.tsx", "message-item.tsx", "conversation-search.tsx", "chat/conversation-chrome.tsx"]) {
+    for (const file of [
+      "ui.tsx",
+      "message-item.tsx",
+      "quick-switcher.tsx",
+      "search/global-search-results.tsx",
+      "chat/conversation-chrome.tsx",
+    ]) {
       const source = readFileSync(join(__dirname, file), "utf8");
       expect(source, file).not.toMatch(/toLocale(?:Date|Time)?String\(/);
     }

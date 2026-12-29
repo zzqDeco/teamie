@@ -29,7 +29,6 @@ import { useShellRoutes } from "./shell/shell-routes";
 import {
   computePageTitle,
   computeShellAttention,
-  GlobalSearchView,
   resolveWorkspaceTarget,
   route,
   ShellManagementView,
@@ -58,6 +57,7 @@ import {
   useShellKeyboardShortcuts,
   useShellPersistedNav,
   useSyncShellPersistedNav,
+  useUnifiedSearchModal,
 } from "./shell/shell-hooks";
 import { PwaInstallBanner } from "./pwa/install-prompt";
 import { MAX_WIDTH_QUERY } from "./breakpoints";
@@ -83,7 +83,14 @@ export function Shell() {
   const navigate = useNavigate();
   const nav = useShellPersistedNav(user?.id, clearPersistedAppPaneWidth);
   const { lastChatPath, rememberedByWorkspace, recentConversationIds } = nav;
-  const [quickSwitcherOpen, setQuickSwitcherOpen] = useState(false);
+  const {
+    searchModal,
+    openSearchModal,
+    closeSearchModal: closeQuickSwitcher,
+    toggleSearchModal: toggleSearch,
+    openSearchMessages,
+  } = useUnifiedSearchModal(user?.id);
+  const quickSwitcherOpen = searchModal.open;
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [statusOpen, setStatusOpen] = useState(false);
   const [announcementsHistoryOpen, setAnnouncementsHistoryOpen] = useState(false);
@@ -122,7 +129,6 @@ export function Shell() {
     ? snapshot.conversations[match.params.conversationId]
     : undefined;
   useEffect(() => {
-    setQuickSwitcherOpen(false);
     setShortcutsOpen(false);
     setStatusOpen(false);
     setAnnouncementsHistoryOpen(false);
@@ -180,7 +186,6 @@ export function Shell() {
   const closeDialog = useCallback(() => setDialog(null), []),
     closeRemoving = useCallback(() => setRemoving(null), []),
     closeGroupManager = useCallback(() => setManagingGroup(false), []),
-    closeQuickSwitcher = useCallback(() => setQuickSwitcherOpen(false), []),
     closeShortcuts = useCallback(() => setShortcutsOpen(false), []),
     closeStatus = useCallback(() => setStatusOpen(false), []);
   const accountModalFallbackFocus = useCallback(() => {
@@ -221,7 +226,6 @@ export function Shell() {
     setDirectError("");
     if (
       location.pathname === "/app/attention" ||
-      location.pathname === "/app/search" ||
       new URLSearchParams(location.search).has("message")
     )
       setRightPane(null);
@@ -235,7 +239,7 @@ export function Shell() {
   }, [closeAllOpenAppPanes, conversation, setAppPaneOpen]);
   const baseOverlayModal =
     !!dialog || quickSwitcherOpen || shortcutsOpen || statusOpen || managingGroup || !!groupExit || managingWorkspaceApps || !!removing || workspaceSettingsOpen || editingConversation || !!channelAction;
-  const { isAnnouncementsAdminPage, isAttentionPage, isSearchPage, isAgentsPage, isManagement } = routes;
+  const { isAnnouncementsAdminPage, isAttentionPage, isAgentsPage, isManagement } = routes;
   const announcementPopupVisible =
     !announcementsHistoryOpen &&
     !baseOverlayModal &&
@@ -259,7 +263,7 @@ export function Shell() {
     channels, direct, workspace, conversationsById: snapshot.conversations,
     workspaces: chat.data?.workspaces, conversationId: conversation?.id,
     hasOverlayModal, quickSwitcherOpen, shortcutsOpen,
-    setShortcutsOpen, setQuickSwitcherOpen, navigate,
+    setShortcutsOpen, onToggleSearch: toggleSearch, onOpenSearchMessages: openSearchMessages, navigate,
     isUnread: (c) =>
       conversationUnreadSummary(c, snapshot, user!.id, attentionCount.data?.attentionUnreadByConversation).hasUnread,
   });
@@ -443,7 +447,7 @@ export function Shell() {
         navigationRef={navigationRef} mobile={mobile} sidebar={sidebar}
         hasOverlayModal={hasOverlayModal} user={user!} busy={busy}
         connection={chat.connection} connectionLabel={connectionLabel}
-        isAttentionPage={isAttentionPage} isSearchPage={isSearchPage} isAgentsPage={isAgentsPage}
+        isAttentionPage={isAttentionPage} isAgentsPage={isAgentsPage}
         isAccountPage={routes.isAccountPage} isAppsPage={routes.isAppsPage}
         attentionUnreadCount={attentionCount.data?.unreadCount}
         attentionProjection={attentionCount.data?.attentionUnreadByConversation}
@@ -457,7 +461,7 @@ export function Shell() {
         onOpenWorkspaceSettings={() => { setSidebar(false); setWorkspaceSettingsOpen(true); }}
         onSignOut={() => void signOut()} onOpenStatus={() => setStatusOpen(true)}
         onShortcuts={() => setShortcutsOpen(true)}
-        onOpenQuickSwitcher={() => setQuickSwitcherOpen(true)}
+        onOpenQuickSwitcher={() => openSearchModal({ initialSource: "all" })}
         onOpenAnnouncements={() => setAnnouncementsHistoryOpen(true)}
         hasUnreadAnnouncement={announcements.hasUnread}
       />
@@ -479,7 +483,7 @@ export function Shell() {
       >
         <ConnectionBanner
           connection={chat.connection} offlineCached={chat.offlineMode} syncError={chat.syncError}
-          showSyncError={!conversation || isManagement || isAttentionPage || isSearchPage || routes.isNotFound}
+          showSyncError={!conversation || isManagement || isAttentionPage || routes.isNotFound}
           onRetry={chat.reconnect ?? chat.sync}
         />
         <PwaInstallBanner mobile={mobile} />
@@ -491,10 +495,6 @@ export function Shell() {
         ) : isAttentionPage ? (
           <RouteBoundary resetKey={`attention:${user!.id}`}>
             <AttentionInbox key={user!.id} onMenu={() => setSidebar(true)} />
-          </RouteBoundary>
-        ) : isSearchPage ? (
-          <RouteBoundary>
-            <GlobalSearchView key={user!.id} onMenu={() => setSidebar(true)} />
           </RouteBoundary>
         ) : isManagement ? (
           <ShellManagementView
@@ -549,6 +549,13 @@ export function Shell() {
                   : undefined
               }
               onMenu={() => setSidebar(true)}
+              onOpenSearch={() =>
+                openSearchModal({
+                  initialSource: "all",
+                  initialWorkspaceId: workspace.id,
+                  initialConversationId: conversation.id,
+                })
+              }
               isWorkspaceOwner={owner} onInvite={() => openDialog("invite")}
               onEditConversation={() => setEditingConversation(true)}
               onChannelAction={(action) => setChannelAction(action)}
@@ -604,16 +611,20 @@ export function Shell() {
       {dialog && <WorkspaceDialog kind={dialog} workspace={workspace} onClose={closeDialog} />}
       {quickSwitcherOpen && (
         <QuickSwitcher
+          key={searchModal.nonce}
           workspaces={chat.data?.workspaces || []}
           conversations={allAuthorizedConversations}
           currentWorkspaceId={workspace?.id}
+          initialSource={searchModal.initialSource}
+          initialWorkspaceId={searchModal.initialWorkspaceId}
+          initialConversationId={searchModal.initialConversationId}
           discoveryAllowed={discoveryAllowed}
           members={members} userId={user!.id}
           recentConversationIds={recentConversationIds}
           isPlatformAdmin={canConfigureModelGateway(user)}
           attentionProjection={attentionCount.data?.attentionUnreadByConversation}
           onSelect={(path) => {
-            setQuickSwitcherOpen(false);
+            closeQuickSwitcher();
             setSidebar(false);
             if (path === SHORTCUTS_ENTRY) {
               setShortcutsOpen(true);

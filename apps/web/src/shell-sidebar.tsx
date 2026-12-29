@@ -14,7 +14,6 @@ import {
   PinOff,
   Plus,
   Search,
-  TextSearch,
   Users,
   X,
 } from "lucide-react";
@@ -52,7 +51,6 @@ import { WorkspaceHeaderMenu } from "./shell/workspace-header-menu";
 import {
   computePageTitle,
   computeShellAttention,
-  GlobalSearchView,
   pickAdjacentConversation,
   resolveWorkspaceTarget,
   route,
@@ -62,7 +60,6 @@ import {
 export {
   computePageTitle,
   computeShellAttention,
-  GlobalSearchView,
   pickAdjacentConversation,
   resolveWorkspaceTarget,
   route,
@@ -314,7 +311,6 @@ export function ShellSidebar({
   connection,
   connectionLabel,
   isAttentionPage,
-  isSearchPage = false,
   isAgentsPage,
   isAccountPage = false,
   isAppsPage = false,
@@ -350,7 +346,6 @@ export function ShellSidebar({
   connection: Connection;
   connectionLabel: string;
   isAttentionPage: boolean;
-  isSearchPage?: boolean;
   isAgentsPage: boolean;
   /** Settings, developer platform and admin pages (reached from the avatar menu). */
   isAccountPage?: boolean;
@@ -520,16 +515,9 @@ export function ShellSidebar({
       </nav>
       <aside className="navigation-sidebar" aria-label="空间导航">
         <div className="workspace-header">
-          <WorkspaceHeaderMenu
-            key={`workspace-menu-${workspace?.id || "none"}`}
-            workspace={workspace}
-            owner={owner}
-            canCreateChannel={!!caps["im.channel.create"]}
-            active={(!mobile || sidebar) && !hasOverlayModal}
-            onOpenDialog={onOpenDialog}
-            onOpenWorkspaceSettings={onOpenWorkspaceSettings}
-            onNavigate={onCloseSidebar}
-          />
+          <div className="workspace-title" title={workspace?.name || "我的 Teamie"}>
+            <b>{workspace?.name || "我的 Teamie"}</b>
+          </div>
           {workspace && (caps["im.dm.create"] || caps["im.group.create"]) && (
             <ConversationActions
               key={`conversation-actions-${workspace.id}`}
@@ -537,6 +525,18 @@ export function ShellSidebar({
               canDirect={!!caps["im.dm.create"]}
               canGroup={!!caps["im.group.create"]}
               onSelect={onOpenDialog}
+            />
+          )}
+          {workspace && (
+            <WorkspaceHeaderMenu
+              key={`workspace-menu-${workspace.id}`}
+              workspace={workspace}
+              owner={owner}
+              canCreateChannel={!!caps["im.channel.create"]}
+              active={(!mobile || sidebar) && !hasOverlayModal}
+              onOpenDialog={onOpenDialog}
+              onOpenWorkspaceSettings={onOpenWorkspaceSettings}
+              onNavigate={onCloseSidebar}
             />
           )}
           <IconButton
@@ -556,25 +556,10 @@ export function ShellSidebar({
             onClick={onOpenQuickSwitcher}
           >
             <Search size={ICON.sm} aria-hidden="true" />
-            <span>搜索与切换</span>
+            <span>搜索</span>
             <kbd aria-hidden="true">{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ K" : "Ctrl K"}</kbd>
           </button>
         </div>
-        <Link
-          to="/app/search"
-          className={`sidebar-page-link ${isSearchPage ? "active" : ""}`}
-          title={
-            /Mac|iPhone|iPad/.test(navigator.platform)
-              ? "全局搜索 (⌘⇧F)"
-              : "全局搜索 (Ctrl+Shift+F)"
-          }
-          aria-keyshortcuts="Control+Shift+F Meta+Shift+F"
-          aria-current={isSearchPage ? "page" : undefined}
-          onClick={onCloseSidebar}
-        >
-          <TextSearch size={ICON.sm} aria-hidden="true" />
-          <span>全局搜索</span>
-        </Link>
         {workspace && (
           <Link
             to={`/app/w/${workspace.id}/apps`}
