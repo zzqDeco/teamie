@@ -372,13 +372,14 @@ for (const theme of ["light", "dark"] as const) {
         await expect(page.locator(".reaction-picker-popover")).toBeHidden();
       }
 
-      // 2. Search modal inside conversation
+      // 2. Unified search modal opened from conversation header (pre-scoped to current conversation)
       await page.locator('button[aria-label="搜索会话"]').click();
-      const searchInput = page.locator('.conversation-search input[type="search"]');
+      const searchInput = page.locator('.unified-search-modal input[type="search"]');
       await expect(searchInput).toBeVisible();
+      await expect(page.locator(".unified-search-scope-pill")).toContainText("产品评审小组");
       await searchInput.fill("对比度");
-      await expect(page.locator(".search-message-result")).toBeVisible();
-      await expectNoSeriousA11yViolations(page, `search modal (${theme})`);
+      await expect(page.locator('.unified-search-modal .global-search-card[role="option"]')).toBeVisible();
+      await expectNoSeriousA11yViolations(page, `conversation-scoped search modal (${theme})`);
       await page.keyboard.press("Escape");
       await expect(searchInput).toBeHidden();
 
@@ -402,10 +403,32 @@ for (const theme of ["light", "dark"] as const) {
       await expect(page.locator(".admin-view")).toBeVisible();
       await expectNoSeriousA11yViolations(page, `admin (${theme})`);
 
-      // 7. Global search page
-      await page.goto("/app/search");
-      await expect(page.locator(".global-search-view")).toBeVisible();
-      await expectNoSeriousA11yViolations(page, `global search (${theme})`);
+      // 7. Workspace header menu & unified global search modal (no duplicate /app/search sidebar button)
+      await page.goto("/app/w/workspace/c/group");
+      await expect(page.locator("#message-m2")).toBeVisible();
+      await expect(page.locator('.navigation-sidebar a[href="/app/search"]')).toHaveCount(0);
+      await expect(page.locator(".workspace-title button")).toHaveCount(0);
+
+      const mobileMenuBtn = page.locator('button[aria-label="打开导航"]');
+      if (await mobileMenuBtn.isVisible()) {
+        await mobileMenuBtn.click();
+      }
+      await page.locator('button[aria-label="工作空间菜单"]').click();
+      await expect(page.locator(".workspace-title-menu")).toBeVisible();
+      await expectNoSeriousA11yViolations(page, `workspace header menu (${theme})`);
+      await page.keyboard.press("Escape");
+      await expect(page.locator(".workspace-title-menu")).toBeHidden();
+
+      await page.locator(".sidebar-quick-switcher").click();
+      const globalInput = page.locator('.unified-search-modal input[type="search"]');
+      await expect(globalInput).toBeVisible();
+      await globalInput.fill("对比度");
+      await page.locator(".unified-search-filter-toggle").click();
+      await expect(page.locator(".global-search-filters")).toBeVisible();
+      await expect(page.locator('.unified-search-modal .global-search-card[role="option"]')).toBeVisible();
+      await expectNoSeriousA11yViolations(page, `unified global search modal (${theme})`);
+      await page.keyboard.press("Escape");
+      await expect(globalInput).toBeHidden();
     });
   });
 }

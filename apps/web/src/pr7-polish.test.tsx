@@ -190,9 +190,14 @@ describe("PR 7 polish & IA", () => {
       );
     });
 
-    const trigger = host.querySelector<HTMLButtonElement>(".workspace-title-trigger")!;
-    expect(trigger.textContent).toContain("研发空间");
+    const trigger = host.querySelector<HTMLButtonElement>(".workspace-menu-trigger")!;
+    expect(trigger).not.toBeNull();
+    expect(trigger.getAttribute("aria-label")).toBe("工作空间菜单");
     await act(async () => trigger.click());
+
+    const info = host.querySelector(".workspace-menu-info");
+    expect(info?.textContent).toContain("研发空间");
+    expect(info?.textContent).toContain("所有者");
 
     const ownerItems = Array.from(
       host.querySelectorAll<HTMLButtonElement>('.workspace-title-menu [role="menuitem"]'),
@@ -227,8 +232,9 @@ describe("PR 7 polish & IA", () => {
       );
     });
     await act(async () => {
-      host.querySelector<HTMLButtonElement>(".workspace-title-trigger")!.click();
+      host.querySelector<HTMLButtonElement>(".workspace-menu-trigger")!.click();
     });
+    expect(host.querySelector(".workspace-menu-info")?.textContent).toContain("成员");
     const memberItems = Array.from(
       host.querySelectorAll<HTMLButtonElement>('.workspace-title-menu [role="menuitem"]'),
     );

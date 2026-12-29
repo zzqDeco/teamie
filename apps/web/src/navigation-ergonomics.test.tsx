@@ -504,7 +504,7 @@ describe("PR-3 navigation & notification ergonomics", () => {
       );
     });
     const searchInput = document.querySelector<HTMLInputElement>(
-      'input[aria-label="快速跳转搜索"]',
+      'input[aria-label="搜索会话、页面、消息或文件"]',
     );
     expect(searchInput).toBeTruthy();
     expect(document.activeElement).toBe(searchInput);

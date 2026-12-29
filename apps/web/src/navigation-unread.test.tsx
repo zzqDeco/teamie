@@ -97,7 +97,7 @@ async function openSwitcher() {
   await settle(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true })));
 }
 async function typeQuery(value: string) {
-  const input = document.querySelector<HTMLInputElement>('input[aria-label="快速跳转搜索"]')!;
+  const input = document.querySelector<HTMLInputElement>('input[aria-label="搜索会话、页面、消息或文件"]')!;
   await settle(() => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
     input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -203,7 +203,7 @@ describe("quick switcher", () => {
     expect(location()).toBe("/app/w/team/apps");
     await openSwitcher();
     await typeQuery("键盘快捷键");
-    const input = document.querySelector<HTMLInputElement>('input[aria-label="快速跳转搜索"]')!;
+    const input = document.querySelector<HTMLInputElement>('input[aria-label="搜索会话、页面、消息或文件"]')!;
     await settle(() => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
     expect(document.querySelector(".modal h2")?.textContent).toBe("键盘快捷键");
   });

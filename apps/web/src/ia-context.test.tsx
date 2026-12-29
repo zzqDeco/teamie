@@ -208,8 +208,8 @@ describe("current workspace context", () => {
     await click('.rail-attention');
     expect(find(".workspace-button.selected").getAttribute("aria-label")).toContain(beta.name);
     await click(".sidebar-quick-switcher");
-    await click(".quick-switcher-modes button:last-child");
-    expect(document.querySelector<HTMLInputElement>(".quick-switcher input")?.placeholder).toContain(beta.name);
+    expect(document.querySelector(".unified-search-modal")?.textContent).toContain(beta.name);
+    expect(document.querySelector(".unified-search-modal")?.textContent).toContain("beta-ops");
     await settle(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
     await settle(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", altKey: true, bubbles: true })));
     expect(location()).toMatch(/^\/app\/w\/beta\/c\//);

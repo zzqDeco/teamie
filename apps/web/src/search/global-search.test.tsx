@@ -2,7 +2,6 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
-import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@teamie/api-client";
@@ -15,10 +14,9 @@ import type {
   User,
   Workspace,
 } from "@teamie/api-client";
-import { ConversationSearch } from "../conversation-search";
 import { QuickSwitcher } from "../quick-switcher";
+import type { SearchSourceFilter } from "../quick-switcher";
 import { chatStore } from "../store";
-import { GlobalSearchView } from "./global-search";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;
@@ -122,12 +120,7 @@ function makeMessage(
   };
 }
 
-function LocationProbe() {
-  const loc = useLocation();
-  return <output data-testid="loc">{`${loc.pathname}${loc.search}`}</output>;
-}
-
-describe("PR-2 global cross-conversation search UI", () => {
+describe("Unified federated search UI", () => {
   let host: HTMLDivElement;
   let root: Root;
   let queryClient: QueryClient;
@@ -175,7 +168,10 @@ describe("PR-2 global cross-conversation search UI", () => {
     });
   }
 
-  function setInputValue(el: HTMLInputElement | HTMLSelectElement, value: string) {
+  function setInputValue(
+    el: HTMLInputElement | HTMLSelectElement,
+    value: string,
+  ) {
     const proto =
       el instanceof HTMLSelectElement
         ? HTMLSelectElement.prototype
@@ -186,7 +182,40 @@ describe("PR-2 global cross-conversation search UI", () => {
     el.dispatchEvent(new Event("change", { bubbles: true }));
   }
 
+  async function renderUnifiedSearch(props: {
+    modalKey?: string;
+    initialSource?: SearchSourceFilter;
+    initialWorkspaceId?: string;
+    initialConversationId?: string;
+    onSelect?: (path: string) => void;
+    onLocate?: (messageId: string) => void;
+  } = {}) {
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <QuickSwitcher
+            key={props.modalKey ?? "default"}
+            workspaces={[ws1, ws2]}
+            conversations={[conv1, conv2]}
+            currentWorkspaceId="ws-1"
+            initialSource={props.initialSource ?? "all"}
+            initialWorkspaceId={props.initialWorkspaceId}
+            initialConversationId={props.initialConversationId}
+            discoveryAllowed
+            members={membersWs1}
+            userId={currentUser.id}
+            recentConversationIds={["c-1"]}
+            onSelect={props.onSelect ?? vi.fn()}
+            onLocate={props.onLocate}
+            onClose={vi.fn()}
+          />
+        </QueryClientProvider>,
+      );
+    });
+  }
+
   it("searches across workspaces with multi-term highlights, filters, cursor pagination, and live reconciliation", async () => {
+    const onSelect = vi.fn();
     const hit1: GlobalSearchItem = {
       message: makeMessage("m-1", "c-1", 10, "发布 v0.4.11 架构评审通过", {
         attachments: [
@@ -237,15 +266,12 @@ describe("PR-2 global cross-conversation search UI", () => {
         return { items: [hit1, hit2], cursor: "page-2" };
       });
 
+    await renderUnifiedSearch({ initialSource: "messages", onSelect });
+    const searchInput = host.querySelector<HTMLInputElement>(
+      '.quick-switcher-input input[type="search"]',
+    )!;
     await act(async () => {
-      root.render(
-        <QueryClientProvider client={queryClient}>
-          <MemoryRouter initialEntries={["/app/search?q=%E5%8F%91%E5%B8%83%20v0.4.11"]}>
-            <GlobalSearchView onMenu={vi.fn()} />
-            <LocationProbe />
-          </MemoryRouter>
-        </QueryClientProvider>,
-      );
+      setInputValue(searchInput, "发布 v0.4.11");
     });
 
     await flush(300);
@@ -254,10 +280,8 @@ describe("PR-2 global cross-conversation search UI", () => {
       expect.any(AbortSignal),
     );
 
-    const cards = host.querySelectorAll(".global-search-card");
+    const cards = host.querySelectorAll<HTMLElement>(".global-search-card");
     expect(cards).toHaveLength(2);
-    expect(cards[0].getAttribute("href")).toBe("/app/w/ws-1/c/c-1?message=m-1");
-    expect(cards[1].getAttribute("href")).toBe("/app/w/ws-2/c/c-2?message=m-2");
     expect(host.textContent).toContain("研发工作空间");
     expect(host.textContent).toContain("运维工作空间");
     expect(host.textContent).toContain("release_v0411.pdf");
@@ -268,6 +292,12 @@ describe("PR-2 global cross-conversation search UI", () => {
     );
     expect(marks).toContain("发布");
     expect(marks).toContain("v0.4.11");
+
+    // Clicking first card navigates to /app/w/ws-1/c/c-1?message=m-1
+    await act(async () => {
+      cards[0].click();
+    });
+    expect(onSelect).toHaveBeenCalledWith("/app/w/ws-1/c/c-1?message=m-1");
 
     // Load next page via cursor
     const moreBtn = host.querySelector<HTMLButtonElement>(".global-search-more");
@@ -290,7 +320,7 @@ describe("PR-2 global cross-conversation search UI", () => {
     });
     expect(host.querySelectorAll(".global-search-card")).toHaveLength(2);
 
-    // Toggle "仅含附件" filter updates URL & triggers filtered API call
+    // Toggle "仅含附件" filter triggers filtered API call
     const filesChip = host.querySelector<HTMLButtonElement>(".search-filter-chip")!;
     await act(async () => {
       filesChip.click();
@@ -300,12 +330,8 @@ describe("PR-2 global cross-conversation search UI", () => {
       { q: "发布 v0.4.11", hasFiles: true, limit: 20 },
       expect.any(AbortSignal),
     );
-    expect(host.querySelector('[data-testid="loc"]')?.textContent).toContain(
-      "hasFiles=true",
-    );
 
     // Clear query while keeping hasFiles=true -> pure filter-only search still runs!
-    const searchInput = host.querySelector<HTMLInputElement>("#global-search-input")!;
     await act(async () => {
       setInputValue(searchInput, "");
     });
@@ -316,12 +342,12 @@ describe("PR-2 global cross-conversation search UI", () => {
     );
   });
 
-  it("supports switching QuickSwitcher message search to all workspaces and opening /app/search", async () => {
+  it("groups federated results by source under '全部' and filters cleanly by source chip", async () => {
     const onSelect = vi.fn();
     const globalSpy = vi.spyOn(api, "searchGlobalMessages").mockResolvedValue({
       items: [
         {
-          message: makeMessage("m-9", "c-2", 7, "跨空间 发布 验证"),
+          message: makeMessage("m-9", "c-2", 7, "值班 交接记录"),
           conversation: {
             id: "c-2",
             workspaceId: "ws-2",
@@ -332,113 +358,145 @@ describe("PR-2 global cross-conversation search UI", () => {
         },
       ],
     });
-    vi.spyOn(api, "searchWorkspaceMessages").mockResolvedValue({ items: [] });
 
-    await act(async () => {
-      root.render(
-        <QueryClientProvider client={queryClient}>
-          <QuickSwitcher
-            workspaces={[ws1, ws2]}
-            conversations={[conv1, conv2]}
-            currentWorkspaceId="ws-1"
-            members={membersWs1}
-            userId="u-1"
-            recentConversationIds={["c-1"]}
-            onSelect={onSelect}
-            onClose={vi.fn()}
-          />
-        </QueryClientProvider>,
-      );
-    });
-
-    // Switch to "搜索消息" tab
-    const modeButtons = host.querySelectorAll<HTMLButtonElement>(
-      ".quick-switcher-modes button",
-    );
-    await act(async () => {
-      modeButtons[1].click();
-    });
-
-    // Switch scope to "全部工作空间"
-    const scopeButtons = host.querySelectorAll<HTMLButtonElement>(
-      ".quick-switcher-scope-btn",
-    );
-    expect(scopeButtons).toHaveLength(2);
-    await act(async () => {
-      scopeButtons[1].click();
-    });
-
+    await renderUnifiedSearch({ initialSource: "all", onSelect });
     const input = host.querySelector<HTMLInputElement>(
       '.quick-switcher-input input[type="search"]',
     )!;
     await act(async () => {
-      setInputValue(input, "发布 验证");
+      setInputValue(input, "值班");
     });
     await flush(300);
 
+    // Both "私信与小组" and "消息" source groups render beneath the same search input!
+    const headers = Array.from(
+      host.querySelectorAll(".quick-switcher-group-header"),
+    ).map((el) => el.textContent?.trim());
+    expect(headers).toEqual(["私信与小组", "消息"]);
     expect(globalSpy).toHaveBeenCalledWith(
-      { q: "发布 验证", limit: 20 },
+      { q: "值班", limit: 20 },
       expect.any(AbortSignal),
     );
-    expect(host.textContent).toContain("运维工作空间");
-    expect(host.textContent).toContain("值班小组");
 
-    // Clicking "在完整搜索页查看与筛选" navigates to /app/search?q=...
-    const fullBtn = host.querySelector<HTMLButtonElement>(
-      ".quick-switcher-full-search",
-    )!;
+    // Clicking "会话与页面" hides message group
+    const chips = Array.from(
+      host.querySelectorAll<HTMLButtonElement>(".unified-search-chip"),
+    );
     await act(async () => {
-      fullBtn.click();
+      chips.find((c) => c.textContent?.trim() === "会话与页面")!.click();
     });
-    expect(onSelect).toHaveBeenCalledWith(
-      `/app/search?q=${encodeURIComponent("发布 验证").replace(/%20/g, "+")}`,
+    expect(host.querySelectorAll(".global-search-card")).toHaveLength(0);
+    expect(host.querySelectorAll(".quick-switcher-option")).toHaveLength(1);
+
+    // Clicking "文件" immediately triggers hasFiles=true search even with empty query
+    await act(async () => {
+      setInputValue(input, "");
+    });
+    await act(async () => {
+      chips.find((c) => c.textContent?.trim() === "文件")!.click();
+    });
+    await flush(50);
+    expect(globalSpy).toHaveBeenLastCalledWith(
+      { hasFiles: true, limit: 20 },
+      expect.any(AbortSignal),
     );
   });
 
-  it("preserves literal matching in ConversationSearch including quoted literals and drops non-matching edits", async () => {
-    const serverHit = makeMessage("m-20", "c-1", 11, '检查 "" 空引号字面量');
-    const unrelatedMock = makeMessage("m-21", "c-1", 12, "无关讨论内容");
-    vi.spyOn(api, "searchMessages").mockResolvedValue({
-      messages: [serverHit, unrelatedMock],
-      hasMore: false,
+  it("prioritizes current conversation scope pill, drops non-matching local edits, and widens when scope pill is removed", async () => {
+    const onLocate = vi.fn();
+    const serverHit = makeMessage("m-20", "c-1", 11, "检查 审批流程 变更");
+    const searchSpy = vi.spyOn(api, "searchGlobalMessages").mockResolvedValue({
+      items: [
+        {
+          message: serverHit,
+          conversation: {
+            id: "c-1",
+            workspaceId: "ws-1",
+            name: "general",
+            type: "channel",
+          },
+          workspaceName: "研发工作空间",
+        },
+      ],
     });
 
-    await act(async () => {
-      root.render(
-        <ConversationSearch
-          conversationId="c-1"
-          onClose={vi.fn()}
-          onLocate={vi.fn()}
-        />,
-      );
+    await renderUnifiedSearch({
+      initialSource: "all",
+      initialWorkspaceId: "ws-1",
+      initialConversationId: "c-1",
+      onLocate,
     });
+
+    const scopePill = host.querySelector<HTMLButtonElement>(
+      ".unified-search-scope-pill",
+    )!;
+    expect(scopePill).not.toBeNull();
+    expect(scopePill.textContent).toContain("对话：general");
 
     const input = host.querySelector<HTMLInputElement>('input[type="search"]')!;
     await act(async () => {
-      setInputValue(input, '""');
+      setInputValue(input, "审批流程");
     });
-    await flush(350);
-    // Literal `""` hit is preserved while non-matching row is filtered out.
-    expect(host.querySelectorAll("[data-search-result]")).toHaveLength(1);
+    await flush(300);
 
-    // Local sync edit removing the literal substring drops the stale hit.
+    expect(searchSpy).toHaveBeenLastCalledWith(
+      { q: "审批流程", workspaceId: "ws-1", conversationId: "c-1", limit: 20 },
+      expect.any(AbortSignal),
+    );
+    expect(host.querySelectorAll(".global-search-card")).toHaveLength(1);
+    expect(
+      host.querySelector(".quick-switcher-group-header")?.textContent,
+    ).toContain("当前对话消息 · general");
+
+    // Clicking result uses fast-path onLocate for current conversation
+    await act(async () => {
+      host.querySelector<HTMLElement>(".global-search-card")!.click();
+    });
+    expect(onLocate).toHaveBeenCalledWith("m-20");
+
+    // Local sync edit removing the matched term drops the stale hit
     await act(async () => {
       chatStore.merge([
-        { ...serverHit, body: "已修改为无关内容", editedAt: "2026-11-24T09:10:00Z" },
+        {
+          ...serverHit,
+          body: "已修改为无关内容",
+          editedAt: "2026-11-24T09:10:00Z",
+        },
       ]);
     });
-    expect(host.querySelectorAll("[data-search-result]")).toHaveLength(0);
+    expect(host.querySelectorAll(".global-search-card")).toHaveLength(0);
+
+    // Removing the scope pill widens search to all conversations/workspaces
+    await act(async () => {
+      scopePill.click();
+    });
+    await flush(300);
+    expect(host.querySelector(".unified-search-scope-pill")).toBeNull();
+    expect(searchSpy).toHaveBeenLastCalledWith(
+      { q: "审批流程", limit: 20 },
+      expect.any(AbortSignal),
+    );
   });
 
-  it("handles external URL navigation, final conversation revocation, empty-page pagination, and selected sender preservation", async () => {
+  it("handles empty-page pagination, final conversation revocation, selected sender preservation, and local custom dates", async () => {
     const hitA: GlobalSearchItem = {
       message: makeMessage("m-a", "c-1", 10, "first-query hit"),
-      conversation: { id: "c-1", workspaceId: "ws-1", name: "general", type: "channel" },
+      conversation: {
+        id: "c-1",
+        workspaceId: "ws-1",
+        name: "general",
+        type: "channel",
+      },
       workspaceName: "研发工作空间",
     };
     const hitB: GlobalSearchItem = {
-      message: makeMessage("m-b", "c-1", 9, "second-query page2"),
-      conversation: { id: "c-1", workspaceId: "ws-1", name: "general", type: "channel" },
+      message: makeMessage("m-b", "c-1", 9, "first-query page2"),
+      conversation: {
+        id: "c-1",
+        workspaceId: "ws-1",
+        name: "general",
+        type: "channel",
+      },
       workspaceName: "研发工作空间",
     };
 
@@ -451,46 +509,17 @@ describe("PR-2 global cross-conversation search UI", () => {
         return { items: [hitA], cursor: "next-page" };
       });
 
-    function NavTrigger() {
-      const navigate = useNavigate();
-      return (
-        <button
-          type="button"
-          data-testid="ext-nav"
-          onClick={() => navigate("/app/search?q=second")}
-        >
-          nav
-        </button>
-      );
-    }
-
+    await renderUnifiedSearch({ initialSource: "messages" });
+    const searchInput = host.querySelector<HTMLInputElement>(
+      '.quick-switcher-input input[type="search"]',
+    )!;
     await act(async () => {
-      root.render(
-        <QueryClientProvider client={queryClient}>
-          <MemoryRouter initialEntries={["/app/search?q=first"]}>
-            <GlobalSearchView onMenu={vi.fn()} />
-            <LocationProbe />
-            <NavTrigger />
-          </MemoryRouter>
-        </QueryClientProvider>,
-      );
+      setInputValue(searchInput, "first-query");
     });
     await flush(300);
     expect(host.querySelectorAll(".global-search-card")).toHaveLength(1);
 
-    // 1) External navigation to /app/search?q=second is adopted cleanly without being overwritten by old state.
-    await act(async () => {
-      host.querySelector<HTMLButtonElement>('[data-testid="ext-nav"]')!.click();
-    });
-    await flush(300);
-    expect(host.querySelector('[data-testid="loc"]')?.textContent).toBe(
-      "/app/search?q=second",
-    );
-    expect(
-      host.querySelector<HTMLInputElement>("#global-search-input")?.value,
-    ).toBe("second");
-
-    // 2) Retracting every hit on page 1 while cursor exists keeps "加载更多" visible and loads page 2!
+    // 1) Retracting every hit on page 1 while cursor exists keeps "加载更多" visible and loads page 2!
     await act(async () => {
       chatStore.merge([
         { ...hitA.message, body: "", retractedAt: "2026-11-24T09:30:00Z" },
@@ -504,18 +533,18 @@ describe("PR-2 global cross-conversation search UI", () => {
       await Promise.resolve();
     });
     expect(searchSpy).toHaveBeenLastCalledWith(
-      { q: "second", cursor: "next-page", limit: 20 },
+      { q: "first-query", cursor: "next-page", limit: 20 },
       expect.any(AbortSignal),
     );
     expect(host.querySelectorAll(".global-search-card")).toHaveLength(1);
 
-    // 3) Authoritative empty conversation list after final membership revocation hides all hits!
+    // 2) Authoritative empty conversation list after final membership revocation hides all hits!
     await act(async () => {
       chatStore.replaceConversations([]);
     });
     expect(host.querySelectorAll(".global-search-card")).toHaveLength(0);
 
-    // 4) Selected sender stays represented in unified searchable sender picker when pinyin filter narrows options, and clears on workspace change.
+    // 3) Selected sender stays represented in searchable sender picker when filter narrows options, and clears on workspace switch.
     const senderTrigger = host.querySelector<HTMLButtonElement>(
       "#global-search-sender-select",
     )!;
@@ -544,10 +573,13 @@ describe("PR-2 global cross-conversation search UI", () => {
     expect(
       Array.from(
         host.querySelectorAll<HTMLButtonElement>(".search-sender-option"),
-      ).some((opt) => opt.getAttribute("aria-selected") === "true" && opt.textContent?.includes("陈工")),
+      ).some(
+        (opt) =>
+          opt.getAttribute("aria-selected") === "true" &&
+          opt.textContent?.includes("陈工"),
+      ),
     ).toBe(true);
 
-    // Switching workspace clears senderId cleanly.
     const wsSelect = host.querySelector<HTMLSelectElement>(
       'select[aria-label="按工作空间筛选"]',
     )!;
@@ -555,28 +587,25 @@ describe("PR-2 global cross-conversation search UI", () => {
       setInputValue(wsSelect, "ws-2");
     });
     expect(senderTrigger.textContent).toContain("全部成员");
-    expect(host.querySelector('[data-testid="loc"]')?.textContent).not.toContain(
-      "senderId=",
-    );
 
-    // 5) Custom date boundaries use local calendar-day start/end rather than hardcoded UTC.
+    // 4) Custom date boundaries use local calendar-day start/end rather than hardcoded UTC.
     const dateSelect = host.querySelector<HTMLSelectElement>(
       'select[aria-label="按时间范围筛选"]',
     )!;
     await act(async () => {
       setInputValue(dateSelect, "custom");
     });
-    const afterInput = host.querySelector<HTMLInputElement>(
-      'input[aria-label="起始日期"]',
-    )!;
-    const beforeInput = host.querySelector<HTMLInputElement>(
-      'input[aria-label="结束日期"]',
-    )!;
     await act(async () => {
-      setInputValue(afterInput, "2026-11-24");
+      setInputValue(
+        host.querySelector<HTMLInputElement>('input[aria-label="起始日期"]')!,
+        "2026-11-24",
+      );
     });
     await act(async () => {
-      setInputValue(beforeInput, "2026-11-24");
+      setInputValue(
+        host.querySelector<HTMLInputElement>('input[aria-label="结束日期"]')!,
+        "2026-11-24",
+      );
     });
     await flush(300);
     expect(searchSpy).toHaveBeenLastCalledWith(
@@ -588,7 +617,7 @@ describe("PR-2 global cross-conversation search UI", () => {
     );
   });
 
-  it("supports fileType filter, freezes 7d/today window across loadMore, supports custom time-of-day, and filters ConversationSearch via global search", async () => {
+  it("supports fileType filter, freezes 7d window across loadMore, supports custom time-of-day, and filters conversation-scoped search via global search", async () => {
     const docHit: GlobalSearchItem = {
       message: makeMessage("m-doc-1", "c-1", 15, "架构方案文档", {
         attachments: [
@@ -627,17 +656,14 @@ describe("PR-2 global cross-conversation search UI", () => {
         return { items: [docHit], cursor: "c-next" };
       });
 
+    await renderUnifiedSearch({ initialSource: "messages" });
+    const dateSelect = host.querySelector<HTMLSelectElement>(
+      'select[aria-label="按时间范围筛选"]',
+    )!;
     await act(async () => {
-      root.render(
-        <QueryClientProvider client={queryClient}>
-          <MemoryRouter initialEntries={["/app/search?range=7d"]}>
-            <GlobalSearchView onMenu={vi.fn()} />
-            <LocationProbe />
-          </MemoryRouter>
-        </QueryClientProvider>,
-      );
+      setInputValue(dateSelect, "7d");
     });
-    await flush(300);
+    await flush(50);
 
     const initialAfter = searchSpy.mock.calls[0]?.[0]?.after;
     expect(initialAfter).toBeTruthy();
@@ -663,19 +689,13 @@ describe("PR-2 global cross-conversation search UI", () => {
     await act(async () => {
       setInputValue(fileTypeSelect, "document");
     });
-    await flush(300);
+    await flush(50);
     expect(searchSpy).toHaveBeenLastCalledWith(
       expect.objectContaining({ fileType: "document" }),
       expect.any(AbortSignal),
     );
-    expect(host.querySelector('[data-testid="loc"]')?.textContent).toContain(
-      "fileType=document",
-    );
 
     // Switch to custom date + time-of-day
-    const dateSelect = host.querySelector<HTMLSelectElement>(
-      'select[aria-label="按时间范围筛选"]',
-    )!;
     await act(async () => {
       setInputValue(dateSelect, "custom");
     });
@@ -703,7 +723,7 @@ describe("PR-2 global cross-conversation search UI", () => {
         "18:15",
       );
     });
-    await flush(300);
+    await flush(50);
     expect(searchSpy).toHaveBeenLastCalledWith(
       expect.objectContaining({
         after: new Date(2026, 10, 24, 9, 30, 0, 0).toISOString(),
@@ -729,20 +749,15 @@ describe("PR-2 global cross-conversation search UI", () => {
     });
     expect(document.activeElement?.className).toContain("search-sender-option");
 
-    // In-conversation search routes sender/fileType filters through searchGlobalMessages
-    await act(async () => {
-      root.render(
-        <ConversationSearch
-          conversationId="c-1"
-          onClose={vi.fn()}
-          onLocate={vi.fn()}
-        />,
-      );
+    // Conversation-scoped unified search routes fileType filter through searchGlobalMessages
+    await renderUnifiedSearch({
+      modalKey: "conv-scoped",
+      initialSource: "messages",
+      initialWorkspaceId: "ws-1",
+      initialConversationId: "c-1",
     });
-    await flush(50);
-
     const convFileType = host.querySelector<HTMLSelectElement>(
-      '.conv-search-filters select[aria-label="按附件类型筛选"]',
+      '.global-search-filters select[aria-label="按附件类型筛选"]',
     )!;
     await act(async () => {
       setInputValue(convFileType, "document");
